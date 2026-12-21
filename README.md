@@ -25,6 +25,11 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
 ## Screenshots
 
 <p align="center">
+  <img src="docs/screenshots/demo.gif" alt="RemoteHub demo — SSH workspace, dual-pane SFTP file browser and settings" width="75%">
+  <br>
+  <em>Short demo: SSH workspace, dual-pane SFTP file browser and settings</em>
+</p>
+<p align="center">
   <img src="docs/screenshots/ssh-workspace.png" alt="SSH workspace with session explorer" width="48%">
   <img src="docs/screenshots/sftp-file-browser.png" alt="Dual-pane SFTP file browser" width="48%">
   <br>
