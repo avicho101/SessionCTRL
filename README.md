@@ -20,6 +20,22 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
 
 ---
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/ssh-workspace.png" alt="SSH workspace with session explorer" width="48%">
+  <img src="docs/screenshots/sftp-file-browser.png" alt="Dual-pane SFTP file browser" width="48%">
+  <br>
+  <em>SSH workspace and session explorer</em> &nbsp;·&nbsp; <em>Dual-pane SFTP file browser</em>
+</p>
+<p align="center">
+  <img src="docs/screenshots/settings-general.png" alt="RemoteHub settings — General" width="48%">
+  <br>
+  <em>Settings — startup, reconnect and privacy defaults</em>
+</p>
+
+---
+
 ## 1. Install and run
 
 **Requirements:** Windows 10 version 2004 (build 19041) or later, 64-bit (Windows 10 22H2 and Windows 11
@@ -494,6 +510,7 @@ src/RemoteHub.App             WPF application, views, themes, terminal and RDP h
 tests/RemoteHub.Tests         xUnit tests (unit + live OpenSSH and loopback TFTP tests)
 installer/                    WiX v5 MSI project (banner, dialog and license artwork)
 branding/                     RemoteHub logo source image
+docs/screenshots/             screenshots used in this README
 build.ps1                     test + publish + package (+ optional signing)
 tools/make-branding.py        regenerates the icon, logo images and installer artwork from branding/
 THIRD-PARTY-NOTICES.md        licenses of bundled components
