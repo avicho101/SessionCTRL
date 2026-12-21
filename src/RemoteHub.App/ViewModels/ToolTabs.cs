@@ -1,0 +1,184 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using RemoteHub.App.Services;
+using RemoteHub.Core.Models;
+using RemoteHub.Core.Snippets;
+using RemoteHub.Infrastructure.Storage;
+
+namespace RemoteHub.App.ViewModels;
+
+/// <summary>Start page: recent sessions and the main entry points.</summary>
+public sealed partial class WelcomeViewModel : TabViewModel
+{
+    private readonly MainViewModel _main;
+    private readonly Hub _hub;
+
+    public WelcomeViewModel(MainViewModel main, Hub hub)
+    {
+        _main = main;
+        _hub = hub;
+        Title = "Start";
+        hub.Store.Changed += (_, e) => { if (e.Kind == DataKind.Sessions) Hub.OnUi(Refresh); };
+        Refresh();
+    }
+
+    public override string IconKey => "Icon.Home";
+    public MainViewModel Main => _main;
+    public ObservableCollection<SessionNode> Recent { get; } = new();
+    public ObservableCollection<SessionNode> Favorites { get; } = new();
+    [ObservableProperty] private int _sessionCount;
+    [ObservableProperty] private int _folderCount;
+    public bool HasSessions => SessionCount > 0;
+    public bool HasRecent => Recent.Count > 0;
+    public bool HasFavorites => Favorites.Count > 0;
+
+    public void Refresh()
+    {
+        var sessions = _hub.Store.Sessions;
+        SessionCount = sessions.Count;
+        FolderCount = _hub.Store.Folders.Count;
+        Recent.Clear();
+        foreach (var s in sessions.Where(s => s.LastConnectedUtc != null).OrderByDescending(s => s.LastConnectedUtc).Take(8)) Recent.Add(new SessionNode(s, 0));
+        Favorites.Clear();
+        foreach (var s in sessions.Where(s => s.IsFavorite).OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).Take(8)) Favorites.Add(new SessionNode(s, 0));
+        OnPropertyChanged(nameof(HasSessions));
+        OnPropertyChanged(nameof(HasRecent));
+        OnPropertyChanged(nameof(HasFavorites));
+    }
+
+    [RelayCommand] private void Connect(SessionNode? n) { if (n != null && _hub.Store.GetSession(n.Session.Id) is { } s) _main.Connect(s); }
+    [RelayCommand] private void NewSsh() => _main.NewSession(ConnectionProtocol.Ssh);
+    [RelayCommand] private void OpenTftp() => _main.OpenTftp();
+    [RelayCommand] private void OpenSmbCopy() => _main.OpenSmbCopy();
+    [RelayCommand] private void NewRdp() => _main.NewSession(ConnectionProtocol.Rdp);
+    [RelayCommand] private void NewSftp() => _main.NewSession(ConnectionProtocol.Sftp);
+    [RelayCommand] private void Import() => _main.ImportCommand.Execute(null);
+    [RelayCommand] private void QuickConnect() => _main.FocusQuickConnect();
+}
+
+public sealed partial class SnippetItem : ObservableObject
+{
+    public override string ToString() => Name ?? "";
+
+    public SnippetItem(Snippet s) { Model = s; }
+    public Snippet Model { get; }
+    public string Name => Model.Name;
+    public string Preview => Model.Body.Replace("\r", "").Replace('\n', ' ') is var p && p.Length > 80 ? p[..80] + "…" : Model.Body.Replace("\r", "").Replace('\n', ' ');
+}
+
+/// <summary>Snippet library: reusable commands with variables and secure prompts.</summary>
+public sealed partial class SnippetsViewModel : TabViewModel
+{
+    private readonly MainViewModel _main;
+    private readonly Hub _hub;
+
+    public SnippetsViewModel(MainViewModel main, Hub hub)
+    {
+        _main = main;
+        _hub = hub;
+        Title = "Snippets";
+        hub.Store.Changed += (_, e) => { if (e.Kind == DataKind.Snippets) Hub.OnUi(Reload); };
+        Reload();
+    }
+
+    public override string IconKey => "Icon.Snippet";
+    public ObservableCollection<SnippetItem> Items { get; } = new();
+    [ObservableProperty] private string _search = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasSelection))] private SnippetItem? _selected;
+    [ObservableProperty] private string _editName = "";
+    [ObservableProperty] private string _editBody = "";
+    [ObservableProperty] private string _editDescription = "";
+    [ObservableProperty] private bool _editAppendNewline = true;
+    [ObservableProperty] private string? _error;
+    [ObservableProperty] private bool _isNew;
+
+    public bool HasSelection => Selected != null || IsNew;
+    public bool IsEmpty => Items.Count == 0 && Search.Length == 0;
+    public string PromptSummary
+    {
+        get
+        {
+            var p = SnippetExpander.GetPrompts(EditBody);
+            return p.Count == 0 ? "No prompts." : "Asks for: " + string.Join(", ", p.Select(x => x.IsSecret ? x.Label + " (hidden)" : x.Label));
+        }
+    }
+
+    partial void OnSearchChanged(string value) => Reload();
+    partial void OnEditBodyChanged(string value) => OnPropertyChanged(nameof(PromptSummary));
+    partial void OnIsNewChanged(bool value) => OnPropertyChanged(nameof(HasSelection));
+
+    partial void OnSelectedChanged(SnippetItem? value)
+    {
+        if (value == null) return;
+        IsNew = false;
+        EditName = value.Model.Name;
+        EditBody = value.Model.Body;
+        EditDescription = value.Model.Description ?? "";
+        EditAppendNewline = value.Model.AppendNewline;
+        Error = null;
+    }
+
+    private void Reload()
+    {
+        var keep = Selected?.Model.Id;
+        Items.Clear();
+        foreach (var s in _hub.Store.Snippets)
+        {
+            if (Search.Length > 0 && Core.Search.FuzzyMatcher.BestScore(Search, (s.Name, 3), (s.Body, 1), (s.Description, 1)) <= 0) continue;
+            Items.Add(new SnippetItem(s));
+        }
+        Selected = Items.FirstOrDefault(i => i.Model.Id == keep);
+        OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    [RelayCommand]
+    private void New()
+    {
+        Selected = null;
+        IsNew = true;
+        EditName = "";
+        EditBody = "";
+        EditDescription = "";
+        EditAppendNewline = true;
+        Error = null;
+    }
+
+    [RelayCommand]
+    private void Save()
+    {
+        if (string.IsNullOrWhiteSpace(EditName)) { Error = "Give the snippet a name."; return; }
+        if (string.IsNullOrEmpty(EditBody)) { Error = "The snippet is empty."; return; }
+        if (EditBody.Length > 64 * 1024) { Error = "Snippets are limited to 64 KB."; return; }
+        var s = IsNew || Selected == null ? new Snippet() : Selected.Model;
+        s.Name = EditName.Trim();
+        s.Body = EditBody;
+        s.Description = string.IsNullOrWhiteSpace(EditDescription) ? null : EditDescription.Trim();
+        s.AppendNewline = EditAppendNewline;
+        s.UpdatedUtc = DateTimeOffset.UtcNow;
+        _hub.Store.SaveSnippet(s);
+        IsNew = false;
+        Selected = Items.FirstOrDefault(i => i.Model.Id == s.Id);
+        _hub.Notify.Success("Snippet saved", s.Name);
+    }
+
+    [RelayCommand]
+    private async Task Delete()
+    {
+        if (Selected == null) return;
+        if (!await _hub.Dialogs.ConfirmAsync("Delete snippet?", $"“{Selected.Name}” will be deleted.", "Delete", danger: true)) return;
+        _hub.Store.DeleteSnippet(Selected.Model.Id);
+        Selected = null;
+    }
+
+    [RelayCommand]
+    private void Run(SnippetItem? item)
+    {
+        var s = item?.Model ?? Selected?.Model;
+        if (s == null) return;
+        _hub.Fire(() => _main.RunSnippetAsync(s), "Snippet failed");
+    }
+
+    [RelayCommand]
+    private void InsertVariable(string token) => EditBody += token;
+}

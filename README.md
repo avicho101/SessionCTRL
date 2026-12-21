@@ -1,0 +1,500 @@
+# RemoteHub
+
+RemoteHub is an offline-first Windows desktop app for managing and opening **Remote Desktop (RDP)**,
+**SSH** and **SFTP/SCP** sessions in one tabbed workspace. It has no cloud service, account or
+telemetry. Everything stays on your PC, and secrets stay encrypted.
+
+- Session explorer with nested folders, tags, favorites, recent sessions, fuzzy search and filters
+- Folder defaults that sessions inherit, with every inherited and overridden value labelled
+- Reusable credential profiles (password, SSH key, SSH agent, or ask on connect)
+- Embedded RDP tabs that use the Windows Remote Desktop control
+- SSH terminal (xterm.js in WebView2) with split panes, search, logging, snippets, broadcast input, color schemes and **Save output**
+- Dual-pane SFTP browser with a persistent transfer queue (SCP fallback)
+- Host-key verification and RDP certificate checks; local, remote and dynamic (SOCKS) port forwarding
+- **Detachable tabs** for SSH terminals, file browsers and Remote Desktop, plus **full screen sessions** on the current or any other display, with an auto-hiding bar. Full screen never drops an RDP session: it resizes live when the server supports it and otherwise scales the picture
+- **Two-screen extended mode for RDP**: true multi-monitor RDP inside RemoteHub's full screen, where each connected display becomes its own extended remote monitor (appears as a toolbar button when 2+ displays are attached, and in the display menus)
+- **Quick Reconnect** button on the title of any tab whose session is disconnected or failed
+- Built-in tools: a **TFTP server** (with large-block options) and **fast SMB file copy** to, from or between Windows PCs, with a *This PC* picker for local drives and folders
+- Optional **Stay signed in while a session is connected** (Settings → General): keeps Windows from locking or signing out for inactivity mid-session, even under a domain inactivity policy
+- Import and export: RemoteHub JSON (optionally encrypted, with secrets), `.rdp` files, OpenSSH `config`
+
+---
+
+## 1. Install and run
+
+**Requirements:** Windows 10 version 2004 (build 19041) or later, 64-bit (Windows 10 22H2 and Windows 11
+are supported), and the Microsoft Edge WebView2 Runtime. WebView2 ships with Windows 11 and current
+Windows 10 builds. Without it, RDP and file transfer still work, but the terminal tells you to install
+the runtime from <https://go.microsoft.com/fwlink/p/?LinkId=2124703>.
+
+**Installer:** run `RemoteHub-<version>-x64.msi`. It installs per machine into
+`C:\Program Files\RemoteHub`, adds a **RemoteHub** Start menu entry, and appears in
+*Settings → Apps* for uninstall. Uninstalling leaves your data in `%LOCALAPPDATA%\RemoteHub`; delete
+that folder too to remove everything. The vault key is a Credential Manager entry named
+`RemoteHub/VaultKey/<id>`; you can delete it from *Settings → Advanced → Reset secret vault* before
+uninstalling, or in Windows Credential Manager.
+
+**Standalone exe (no install):** `artifacts\portable\RemoteHub.exe` is one self-contained file, with
+.NET included. Copy it anywhere and double-click it; no admin rights are needed. On first start it
+unpacks its runtime files to `%TEMP%\.net\RemoteHub\`, so the first launch takes a few seconds longer.
+It uses the same data folder as the installed app (`%LOCALAPPDATA%\RemoteHub`) unless you pass
+`--data-dir`.
+
+**Portable / side-by-side:** `RemoteHub.exe --data-dir D:\RemoteHubData` keeps the database, logs,
+backups and WebView2 cache in that folder. Each data folder runs as its own instance. The vault key still
+lives in Credential Manager, because Windows DPAPI protects it for your account.
+
+## 2. Build from source
+
+Prerequisites: .NET 8 SDK (x64) and Windows. The WiX Toolset 5 comes in automatically as an MSBuild SDK
+from NuGet.
+
+```powershell
+dotnet build RemoteHub.sln
+```
+
+```powershell
+dotnet test tests\RemoteHub.Tests\RemoteHub.Tests.csproj
+```
+
+```powershell
+dotnet run --project src\RemoteHub.App
+```
+
+```powershell
+.\build.ps1
+```
+
+`build.ps1` runs the tests, makes a self-contained ReadyToRun publish in `artifacts\publish`, builds
+the standalone single-file `artifacts\portable\RemoteHub.exe`, and builds
+`artifacts\installer\RemoteHub-<version>-x64.msi`. The MSI's Windows version check reads the real build
+number from the registry, because Windows Installer reports Windows 10 and 11 as build 9600. Options: `-SkipTests` and `-Version 1.2.0`.
+
+**SSH integration tests** start a real, throwaway OpenSSH server on 127.0.0.1 with generated keys.
+They need the Windows OpenSSH server binaries (`C:\Program Files\OpenSSH\sshd.exe`) and
+`ssh-keygen.exe`, and are skipped with a clear reason when those are missing. No admin rights or
+installed service are required.
+
+### Signed builds
+
+1. Get an Authenticode code-signing certificate (an OV or EV certificate from a public CA, or an
+   Azure Trusted Signing profile) and install it in `CurrentUser\My`, or use a hardware token.
+2. Install the Windows SDK, which provides `signtool.exe`.
+3. Run `$env:REMOTEHUB_SIGN_THUMBPRINT = "<certificate thumbprint>"; .\build.ps1`.
+   The script signs `RemoteHub.exe` before packaging and signs the MSI afterwards (SHA-256, RFC 3161
+   timestamp).
+4. For CI, keep the certificate in a secret store (Azure Key Vault plus AzureSignTool, or Trusted
+   Signing) and replace the `Sign` function in `build.ps1` with the matching call. Never commit
+   certificates or passwords.
+
+---
+
+## 3. Architecture
+
+```
+RemoteHub.Core            (net8.0, no UI, no I/O)
+  Models, SettingsBag + SettingsResolver (inheritance), validation, quick-connect parser,
+  .rdp / OpenSSH config / native JSON formats, fuzzy search, redaction, snippet expansion,
+  transfer conflict resolution, connection state model
+RemoteHub.Infrastructure  (net8.0-windows)
+  Storage: SQLite database with migrations, DataStore (in-memory cache + change events), AppPaths
+  Security: SecretVault (AES-256-GCM, DPAPI-protected key in Credential Manager)
+  Services: settings, credentials, audit history, app log, import/export
+  Ssh: SshConnector (jump hosts, proxies, auth, host keys), terminal sessions, tunnels, session logs, agent
+  Transfers: SFTP and SCP file systems, persistent TransferQueue
+  Tftp: TFTP server (RFC 1350, blksize/windowsize/tsize options)
+  Smb: SMB copy engine (UNC/local paths, temporary WNet credentials, conflict policies, progress, cancel)
+  Connections: ConnectionRegistry (single lifecycle and state for every open connection)
+RemoteHub.App             (WPF, net8.0-windows10.0.19041)
+  MVVM (CommunityToolkit.Mvvm) + Microsoft.Extensions.DependencyInjection
+  Views, themes, terminal host (WebView2 + xterm.js), RDP host (ActiveX), detached/full screen windows,
+  tool tabs (TFTP server, SMB copy), dialogs, toasts, palette, lock
+```
+
+- **Layering.** Core has no dependencies on Windows or the UI and is fully unit-tested. Infrastructure
+  does all I/O behind interfaces. The App layer only composes and presents.
+- **Connection lifecycle.** Every connection (terminal, file browser, RDP) registers a
+  `ConnectionHandle` with the `ConnectionRegistry`. The handle reports a single state:
+  Idle → Connecting → Connected → Reconnecting → Disconnected or Failed (with a `FailureKind` and a
+  suggested fix). The explorer, tab strip, details panel and status bar all read that state.
+- **Async everywhere.** Network and file work runs off the UI thread with `CancellationToken`s and
+  timeouts. Every connect screen has a Cancel button, and transfers can be paused and cancelled.
+- **Settings inheritance.** A session's effective settings are resolved as global defaults, then each
+  folder from the root down, then the session itself. The first explicit value wins. Editors show
+  where each inherited value comes from, and a Reset button returns it to inherited.
+- **Persistence.** One SQLite database, `remotehub.db`, in WAL mode. Schema migrations run at startup
+  and take a backup first. Workspace state (open tabs, layout, window position) is saved as you go and
+  restored at the next start.
+- **Airspace.** WebView2 and the RDP ActiveX control are native windows, so WPF content can't be drawn
+  over them. Dialogs, toasts, the command palette and the lock screen are separate owned windows. Tab
+  toolbars and status bars sit next to the native surface, never on top of it.
+- **Tabs host.** Every open tab's view stays alive, and only the selected one is visible. Switching
+  tabs therefore never reconnects or reloads a terminal. A 2 MB replay buffer lets a terminal that
+  moves to its own window redraw its history.
+- **Detach and full screen.** SSH terminal, file browser and Remote Desktop tabs can move to a
+  dedicated window (the connection stays open) and be reattached to the tab strip later; closing the
+  detached window closes the session. A new detached window opens near the main window (clamped inside
+  the desktop), is brought to the front and is not minimized by spurious minimize requests the RDP
+  control sends while it is being re-parented. Any connection tab can go full screen on the monitor it
+  is on or on a chosen display, at that monitor's real resolution. A small top-edge bar (separate
+  top-most window, because native surfaces cannot be overlapped) shows the session title, display
+  picker, Pin, Minimize and Exit full screen; F11 or Ctrl+Alt+Break also leaves full screen. RDP tabs
+  re-parent the live ActiveX host, so the session survives detach, full screen and reattach. Entering
+  or leaving full screen never reconnects an RDP session: the remote desktop is resized live when the
+  server supports dynamic resolution (`UpdateSessionDisplaySettings`), and when it doesn't the
+  picture is scaled with SmartSizing to fill the screen (and kept scaled in the tab while the remote
+  size differs), so the session stays connected throughout.
+- **Two screens (extended).** When two or more displays are connected, RDP tabs show a second
+  toolbar button that turns the session into true extended multi-monitor RDP across every display.
+  RemoteHub places one borderless window over the combined bounds of all displays and enables the
+  Remote Desktop control's multi-monitor mode (`IMsRdpClientNonScriptable5.UseMultimon`), so Windows
+  on the remote side sees each local display as its own monitor: separate wallpapers and taskbars,
+  and windows maximize per screen instead of one giant stretched desktop. The full screen bar stays
+  centred on one display (the primary screen inside the area) so it never straddles the seam between
+  monitors. Multi-monitor is a connection-time setting, so switching an already connected session
+  into or out of two-screen mode reconnects it once with a fresh control (using the saved credential,
+  or asking for the password when it isn't saved). It is also in the RDP full-screen icon's
+  right-click menu, the tab context menu (*Full screen on → All displays (extended)*), the full
+  screen bar's Display menu and the command palette (*Full screen across all displays (extended)*).
+  Leaving full screen returns the tab to the tab strip and reconnects once to a single-monitor view.
+  On a control that doesn't support multi-monitor, RemoteHub falls back to one wide desktop at the
+  combined resolution (SmartSizing if the server can't resize live). The external client's *Use all
+  monitors* RDP option remains available per session as *Open in Remote Desktop Connection*.
+- **Quick Reconnect.** When a session tab's connection is stopped, failed or idle, a Reconnect button
+  appears on the tab title (next to Close). One click reconnects that tab without selecting it first.
+- **Maximized window and the taskbar.** RemoteHub's borderless window sizes itself to the work area of
+  its display (the part above the taskbar), on every display and DPI, so the status bar is never hidden
+  behind the taskbar when maximized.
+- **Terminal color schemes.** Each SSH session inherits a terminal palette from its folder or global
+  defaults: RemoteHub Night, RemoteHub Day, Paper, Breeze, Ember, Glacier, Midnight or Contrast.
+  Schemes are stored in the session settings, so different sessions can use different palettes.
+  *Save output* (Ctrl+Shift+S) writes the active pane's scrollback and screen to a plain-text file
+  you choose.
+- **Appearance presets.** Besides *Standard* (follows the Theme setting) there are dark schemes
+  (Midnight blue, Graphite ember, Forest, Plum), light schemes (Arctic, Sandstone, Mint, Pearl,
+  Blossom, Lavender, Ocean, Sage) and mixed sidebar/workspace schemes. Every light preset derives its
+  surfaces, borders and text from its window color and picks a matching accent unless one is set
+  manually. The title-bar icons use a refined line set (panel, sparkles for the command palette,
+  diagonal key for the vault, home for the start page, a rounded gear for settings).
+- **Tool tabs.** TFTP server and SMB copy are ordinary tabs opened from *New*, the start page or the
+  command palette; they stay open in the workspace like other non-connection tabs.
+
+## 4. Security model
+
+| Concern | How it is handled |
+|---|---|
+| Secret storage | Passwords, key passphrases, private keys and other secrets are encrypted with **AES-256-GCM** and stored in the `secrets` table, separate from sessions and credential profiles, which only hold an opaque id. The 256-bit vault key is protected with **DPAPI (current user)** and stored in **Windows Credential Manager**. Copying the database to another account or PC does not reveal any secret. |
+| Plaintext | Secrets never go into settings, normal database rows, logs, crash reports, diagnostics or the secret-free exports. Password boxes are never data-bound; their contents go straight to the vault or the connection and are cleared when the dialog closes. Private key bytes are wiped after use where the library allows. |
+| Exports | *Without secrets* (the default) omits every password, passphrase and key. *With secrets* encrypts the whole file with a passphrase you choose (PBKDF2-SHA256 with 600,000 iterations, then AES-256-GCM). `.rdp` and OpenSSH config exports never contain passwords. |
+| Logs | Application logs, session logs, audit history and error messages pass through the redactor, which masks `password=`, `token=`, bearer and basic credentials, private-key blocks and similar values. Redaction is always on. Telemetry: none. |
+| SSH host keys | Unknown keys show the SHA-256 fingerprint and key type, with three choices: trust, connect once, or don't connect. A **changed key blocks the connection** and is never accepted automatically. It can only be replaced after you confirm you have verified it. An optional strict policy refuses every unknown host. Known hosts can be edited, imported and exported. |
+| RDP certificates | The control's server authentication level is set to *warn* by default, so certificate problems are shown to you. Per session you can choose *block* (refuse on any problem) or *don't verify* (for labs only; it is labelled as unsafe). |
+| Risky actions | Deleting sessions or folders, deleting remote files, overwriting files, multi-line pastes, broadcast input and resetting the vault all ask first and say exactly what will happen. Agent forwarding is not offered (see limitations). |
+| Untrusted input | Imported files are size-limited, schema-checked and length-truncated, and unknown enum values are skipped. Server-supplied file names are sanitized before any local path is built (no `..`, no device names, no path separators), and downloads are confined to the chosen folder. The terminal page is local-only: navigation away from it is blocked, and links open only after you confirm. |
+| App lock | Optional lock after idle time and when Windows locks or resumes. Unlocking requires **Windows Hello** (PIN, face or fingerprint). The lock screen disables the main window and every embedded surface. |
+| SMB copy credentials | Optional per-side user names and passwords are used for one copy only. They go straight from the password boxes to Windows (`WNetAddConnection2` with `CONNECT_TEMPORARY`), are never bound, logged or saved, and the boxes are cleared when the copy ends or the tab closes. Connections that Windows already has to a share are reused and left untouched. |
+| Built-in tools | The TFTP server has no authentication or encryption by design (the tab warns about this); uploads and overwriting are off by default and clients can only reach files inside the chosen folder. Saved terminal output and SMB copies are user-initiated local actions recorded in the activity history without file contents. |
+| Staying signed in | Off by default (*Settings → General → Stay signed in while a session is connected*). While enabled and at least one session is connected, RemoteHub holds the display/system execution state and resets Windows' last-input timer every 25 seconds with a two-step ±1 px mouse nudge (skipped while a mouse button is held; never sends keystrokes). This can defeat screensaver, idle-lock and domain machine-inactivity sign-out policies, so enable it only where that is acceptable. The status bar shows *Staying signed in* while it is active. |
+
+## 5. Keyboard shortcuts
+
+All of these can be changed under *Settings → Shortcuts*, and the editor detects conflicts.
+
+| Action | Default |
+|---|---|
+| Command palette | Ctrl+K, Ctrl+Shift+P |
+| Quick connect | Ctrl+L (Enter connects; Shift+Enter connects and saves) |
+| Search sessions | Ctrl+F |
+| New session / new folder | Ctrl+N / Ctrl+Shift+N |
+| Close tab | Ctrl+W, Ctrl+F4 |
+| Next / previous tab | Ctrl+Tab, Ctrl+PgDn / Ctrl+Shift+Tab, Ctrl+PgUp |
+| Go to tab 1–8 / last tab | Ctrl+1 … Ctrl+8 / Ctrl+9 |
+| Duplicate tab | Ctrl+Shift+D |
+| Reconnect | Ctrl+Shift+R |
+| Detach tab to its own window / reattach | Tab menu or tab toolbar button (command palette: *Detach tab to its own window*) |
+| Split terminal right / down | Alt+Shift+= / Alt+Shift+- |
+| Broadcast input | Ctrl+Shift+B |
+| Save terminal output to a file | Ctrl+Shift+S |
+| Toggle explorer / bottom panel / details | Ctrl+Shift+E / Ctrl+J / Ctrl+Shift+I |
+| Full screen | F11 (main window; a selected Remote Desktop session goes full screen at the monitor's resolution; in a detached window, toggles full screen) |
+| Full screen session on this monitor / on display 1–4 | Shift+F11 / command palette, tab menu or the full screen bar |
+| Full screen across all displays (extended, 2+ displays) | Two-screen button in the RDP tab toolbar, RDP full-screen icon right-click menu, tab menu → Full screen on → All displays (extended), full screen bar → Display, or command palette |
+| Settings | Ctrl+, |
+| Lock | Ctrl+Shift+L |
+| Explorer: connect / rename / delete / multi-select | Enter / F2 / Delete / Ctrl+click or Ctrl+Space |
+| Terminal: copy / paste / find | Ctrl+Shift+C / Ctrl+Shift+V (or right-click) / Ctrl+Shift+F |
+
+Command palette prefixes: `>` commands only, `@` sessions and open tabs, `#` snippets.
+
+When a terminal has focus, **Ctrl+letter and Alt+letter keys always go to the remote shell** (for
+example Ctrl+W, Ctrl+L, Ctrl+K and Ctrl+F). Use the Ctrl+Shift variants, F-keys or Ctrl+Tab for
+RemoteHub actions while typing in a terminal.
+
+---
+
+## 6. Built-in tools
+
+Both tools open as tabs from **New**, the start page cards or the command palette (`open.tftp`,
+`open.smbcopy`).
+
+### TFTP server
+
+A self-contained TFTP server (RFC 1350) for switches, phones, routers and boot loaders.
+
+- **Folder:** clients can only read (and, when enabled, write) files inside this folder. Empty uses
+  `%USERPROFILE%\TFTP`.
+- **Listen address and port:** bind to all adapters or one adapter; standard port is 69/UDP.
+- **Uploads:** off by default. Uploads can be allowed and can optionally replace existing files.
+- **Start with RemoteHub:** starts the server automatically at launch (a failure shows a toast that
+  opens this tab).
+- **Speed:** negotiates `blksize` up to 65464 bytes, RFC 7440 `windowsize` up to 16 blocks for
+  downloads, and `tsize`/timeout options. Up to 32 transfers run at once.
+- The tab lists transfers with progress, speed and block size, plus a server log. Settings changed
+  while the server runs show a *Restart* button. Windows may ask once to allow RemoteHub through the
+  firewall.
+
+### SMB copy
+
+Fast file copy over Windows file sharing (SMB), for moving files between Windows PCs without SSH.
+
+- **Paths:** *From* and *To* accept UNC paths (`\\PC\Share\folder`, administrative shares such as
+  `\\PC\C$`, or `//PC/Share/folder`) and ordinary local paths (`D:\folder`, mapped drives). The
+  **This PC** button beside each path opens a menu of this PC's ready drives, User folder, Desktop,
+  Documents and Downloads, plus *Browse this PC…* (folder picker); clicking an entry fills that path.
+  The folder and file buttons pick any local folder or file. The source can be a file or a folder;
+  copying a file into a folder uses the file's name; copying a folder recreates its tree (including
+  empty folders) inside the destination. Copying a folder into itself is refused.
+- **Sign-in (optional):** each side can take a user name and password when the other PC needs
+  different credentials. Leave both empty to use your Windows sign-in or an existing connection to
+  that share. A Microsoft account needs its full email address. Credentials are held in memory for
+  that copy, connect with `WNetAddConnection2` (`CONNECT_TEMPORARY`), are disconnected afterwards,
+  and are never saved.
+- **When a file already exists:** ask for each file (with *apply to all*), replace, skip, keep both
+  (renames the new copy to `name (1).ext`), or replace only if the source is newer (with two seconds
+  of slack for coarse file-system timestamps).
+- **Speed and safety:** files stream in 1 MiB sequential asynchronous blocks, which keeps LAN copies
+  close to line rate. Each file is written under a temporary `.remotehub-part` name in the target
+  folder and renamed into place when complete, so cancelling or a dropped connection never leaves a
+  half-written destination file. A failed file does not stop the rest; the list shows why it failed.
+  *Keep original timestamps* copies the modification and creation times. Read-only destination files
+  are replaced when overwrite is chosen.
+- **Progress:** the summary shows files finished, bytes, live speed and time left; each file row has
+  its own bar. *Cancel* stops at the current block and removes the partial file. Closing the tab
+  while copying asks first. Finished copies are recorded in the activity history. A successful copy
+  shows a toast with *Open* for the destination folder.
+- Both PCs need file sharing enabled and reachable. Between two remote PCs the bytes pass through
+  this PC (SMB has no client-side server-to-server copy here), so the copy runs at the speed of the
+  slowest link. ACLs, alternate data streams and sparse-file attributes are not copied; files are
+  copied byte for byte.
+
+---
+
+## 7. Known limitations and fallbacks
+
+- **SSH agent forwarding is not available.** SSH.NET has no agent-forwarding support. RemoteHub can
+  *use* keys held by the Windows OpenSSH agent (`openssh-ssh-agent` pipe) for authentication, but it
+  can't forward the agent. PuTTY's Pageant is not supported as an agent. Import `.ppk` keys into the
+  vault instead.
+- **RDP multi-monitor** sessions can't be embedded in a tab. A session set to *Use all monitors* opens
+  in Windows Remote Desktop Connection (`mstsc`) with a temporary `.rdp` file. The file contains no
+  password and is deleted after two minutes. The same *Open in Remote Desktop Connection* fallback is
+  offered whenever the embedded control can't be created.
+- **RDP tabs in their own window** are supported: the live Remote Desktop control moves with the tab,
+  so detaching, full screening and reattaching keep the session. A session set to *Use all monitors*
+  still opens in `mstsc` as described above.
+- **RDP dynamic resolution depends on the server.** When the server (or the control) can't resize the
+  remote desktop live, full screen scales the picture to the monitor with SmartSizing and leaving full
+  screen keeps it scaled while the remote size differs from the tab, so nothing is cropped. RemoteHub
+  never reconnects a session just to change its size; the image may be slightly soft in that case.
+- **Two-screen extended mode** uses the bounding rectangle of all connected displays for its window
+  and enables the control's multi-monitor mode, so display positions and sizes should match the
+  remote layout you want (side-by-side displays work best). Toggling two-screen mode on a connected
+  session reconnects it once, because multi-monitor is a connection-time setting. If the installed
+  Remote Desktop control or server does not support multi-monitor, RemoteHub falls back to one wide
+  desktop at the combined resolution. True per-monitor RDP through the Windows client (*use multimon*)
+  remains available through *Open in Remote Desktop Connection* or the *Use all monitors* session
+  setting.
+- **Staying signed in** relies on Windows accepting synthetic mouse input; a policy or kiosk setup that
+  blocks input injection can still sign the PC out. The status bar indicator shows when it is active.
+- **SCP fallback** (for servers without SFTP) can't resume interrupted transfers or change
+  permissions, and it quotes paths for POSIX shells.
+- **SMB copy** moves files byte for byte through this PC: NTFS ACLs, alternate data streams, sparse
+  attributes and EFS settings are not copied, and a copy between two remote PCs is limited by the
+  slowest link. Administrative shares (`\\PC\C$`) need an administrator account on that PC, and
+  Windows may refuse them when the other account is a Microsoft account protected by remote UAC
+  restrictions. Error messages explain rejected credentials, missing shares and credential conflicts.
+- **TFTP** has no sign-in or encryption (section 6); use it on trusted networks only.
+- **Saved terminal output** is the active pane's plain-text scrollback and screen, written unencrypted
+  to the file you pick (protected only by your Windows account and folder permissions).
+- **Environment variables** for SSH sessions are applied with an `export` line after login, because
+  most servers reject `SendEnv`/`env` requests. They need a POSIX-compatible shell.
+- **Drag and drop from the remote pane to Windows Explorer** is not supported. Drag into the local
+  pane, or use Download.
+- **Windows 11 Snap Layouts** don't appear on hover over the custom maximize button. Win+Z and
+  dragging the window to a screen edge still work.
+- The interface is **English only** (dates and numbers follow your Windows regional format).
+- The installer does not bundle the WebView2 runtime (see Requirements).
+
+## 8. Assumptions made
+
+- The product is MIT-licensed (see `LICENSE`). Change it if your organization needs another license.
+- The installer is per machine (UAC prompt), and user data is always per user.
+- Telemetry, auto-update and cloud sync are out of scope; the app is fully offline.
+- Locking uses Windows Hello. RemoteHub won't lock if Windows Hello isn't set up. From the lock screen
+  you can always choose *Exit RemoteHub*, which closes every connection.
+
+---
+
+## 9. Manual verification checklist
+
+Run these against real servers before a release. Automated tests already cover parsing, validation,
+inheritance, import and export, credential separation, the data store, conflicts, the transfer
+queue, redaction, host keys, the TFTP server on loopback, the SMB copy engine (paths, conflict
+policies, cancellation, credentials hand-off) and live SSH/SFTP against a local OpenSSH server.
+
+**Install**
+- [ ] The MSI installs, the Start menu entry launches RemoteHub, and *Settings → Apps → Uninstall*
+      removes the program files (user data remains).
+- [ ] The first start shows the Start page; nothing in the UI is a placeholder or does nothing.
+
+**Sessions**
+- [ ] Create folders (nested), sessions of each type, and a credential profile; rename, duplicate,
+      delete (with confirmation) and drag sessions and folders between folders.
+- [ ] Set a folder default (for example the SSH port). A child session shows it as inherited, and
+      overriding it shows *Overridden* with a Reset option.
+- [ ] Search by name, host and tag; protocol, favorite, connected and tag filters work.
+- [ ] Ctrl+click several sessions and use Bulk edit.
+- [ ] Quick connect `user@host:2222` opens a tab; Shift+Enter saves it.
+- [ ] Close RemoteHub with tabs open, reopen it: the tabs, layout and window position come back.
+- [ ] Disconnect a session tab: a Reconnect button appears on its tab title next to Close; clicking it
+      reconnects that tab directly (also for RDP and file browser tabs, failed or idle sessions).
+- [ ] Maximize the window on each display: the status bar stays fully visible above the Windows taskbar.
+
+**SSH**
+- [ ] First connection shows the fingerprint. *Trust* saves it, *Connect once* doesn't.
+- [ ] Change the server's host key: the connection is **blocked**, and the warning shows both
+      fingerprints.
+- [ ] Password, key (vault), key with passphrase, certificate and agent authentication work.
+- [ ] Resize, scrollback, find, copy and paste, a multi-line paste warning, and split panes work.
+- [ ] Jump host (ProxyJump) and a SOCKS5 or HTTP proxy work; local, remote and dynamic forwards
+      start and stop from the Tunnels panel.
+- [ ] Kill the network: the tab shows *Reconnecting* with backoff, then *Failed* with a reason and
+      Reconnect.
+- [ ] Session logging writes a redacted log file, and old logs are pruned.
+- [ ] Snippets with `{prompt:…}` and `{secret:…}` work; broadcast asks first and lists its targets.
+- [ ] Pick a different *Color scheme* in the session or folder settings: the terminal palette changes
+      without reconnecting, and each scheme stays readable.
+- [ ] *Save output* (Ctrl+Shift+S) writes the active pane's history to a text file; the toast shows it
+      in Explorer.
+- [ ] Detach an SSH tab into its own window: output keeps streaming while it moves. *Reattach* puts it
+      back in the tab strip; closing the detached window closes the session (after confirming if it
+      is still connected).
+- [ ] Full screen an SSH tab with Shift+F11: it covers the monitor at its real resolution, the top-edge
+      bar appears, Pin keeps it visible, and *Exit full screen* or F11 returns it to its window.
+
+**SFTP / SCP**
+- [ ] Browse, create a folder, rename, chmod (with recursion), and delete (asks first).
+- [ ] Upload and download files and folders (drag and drop both ways, plus from Windows Explorer).
+- [ ] An existing target triggers the *ask* dialog (overwrite, skip, rename, apply to all).
+- [ ] Pause, resume, cancel and retry; a partial download resumes; close the app mid-transfer and
+      the job is paused and resumable after restart.
+- [ ] Against a server without SFTP, the SCP fallback is used and labelled.
+
+**RDP (manual: needs a Windows host with Remote Desktop enabled)**
+- [ ] Connect embedded with a saved password credential, then with *ask on connect*. The prompt
+      only appears after the host is confirmed reachable.
+- [ ] Wrong password shows a readable sign-in error; a closed port shows "refused the connection"
+      without asking for a password.
+- [ ] Certificate warning: on a host with a self-signed certificate, *warn* shows the warning and
+      *block* refuses.
+- [ ] Resize the tab: dynamic resolution follows (*Fit to tab*). Smart sizing scales when dynamic
+      resize is off. F11 full screen works and returns to the tab.
+- [ ] Enter full screen (toolbar button, Shift+F11 or tab menu) on a connected session: the remote
+      session stays connected. On a server with dynamic resolution the remote desktop adopts the
+      monitor's size and scale; without it the picture scales to fill the screen, and leaving full
+      screen keeps the tab usable without a reconnect. The log shows *scaling the picture instead*
+      rather than any reconnect.
+- [ ] Detach the RDP tab into its own window and reattach it: the remote session stays connected, and
+      the new window opens in front and is not minimized.
+- [ ] With two displays connected, click the two-screen button on the RDP toolbar: the session
+      reconnects once and becomes true extended multi-monitor RDP. Each display shows its own remote
+      desktop/wallpaper and taskbar, windows maximize per screen, and the full screen bar sits fully
+      on the primary display. *Display* in the bar switches back to a single display; leaving full
+      screen docks the tab back, reconnects once, and shows the normal single-monitor desktop in the
+      tab. With a single display connected the two-screen button is hidden.
+- [ ] Full screen on a second display from the bar or tab menu works, and the bar can move the session
+      to another display.
+- [ ] Redirection (clipboard, audio, microphone, drives, printers, smart cards) is off by default,
+      and each toggle works when enabled.
+- [ ] RD Gateway (*always* and *detect*) connects through the gateway.
+- [ ] *Use all monitors* opens mstsc, and the temporary `.rdp` file contains no password.
+- [ ] `.rdp` import keeps host, port, user, gateway and display settings; `.rdp` export contains no
+      password.
+- [ ] Disconnect from inside the remote session: the tab shows *Disconnected* with Reconnect.
+
+**Tools**
+
+*TFTP server*
+- [ ] Choose a folder, start the server on a non-69 port, and fetch a file from another PC or with
+      `tftp -i <this-pc> GET <file>`; the transfer list shows progress, speed and block size.
+- [ ] With uploads off, a client upload is refused. With uploads on and overwrite off, uploading an
+      existing name is refused; with both on it replaces the file.
+- [ ] *Start with RemoteHub* starts the server at the next launch. Changing settings while running
+      shows *Restart*; stopping frees the port again.
+- [ ] A large transfer requests `blksize`/`windowsize` and completes faster than 512-byte blocks.
+
+*SMB copy*
+- [ ] Click *This PC* beside a path: the menu lists this PC's drives and common folders; choosing one
+      fills the path field. *Browse this PC…* opens the folder picker. Works for both From and To.
+- [ ] Copy a folder from this PC to `\\other-pc\share\folder` and back, using an account and password
+      for the other PC. Files match byte for byte, empty folders exist, timestamps are kept.
+- [ ] Leave the sign-in fields empty to use the current Windows account on a share it can already
+      reach; the copy works without typing credentials.
+- [ ] Wrong password shows a readable message and no files are copied. A second copy does not ask
+      for the password again (the fields are cleared when the first copy ends).
+- [ ] Each conflict option works with an existing file: ask (with *apply to all*), replace, skip,
+      keep both (`name (1).ext`), replace only if newer.
+- [ ] Cancel mid-copy of a large file: the list marks files cancelled and no `.remotehub-part` file
+      remains. A file locked by another program fails with a reason while the rest still copy.
+- [ ] Copying a folder into itself, a file onto itself, or a folder onto a file path is refused
+      before anything is written. Copying a single file to a new name and into a folder both work.
+
+**UI and accessibility**
+- [ ] Light, dark, follow-Windows and Windows high-contrast themes all stay readable; a custom
+      accent color applies.
+- [ ] Every *Color scheme* (including the mixed sidebar/workspace ones) stays readable in both
+      window themes. The light presets Arctic, Sandstone, Mint, Pearl, Blossom, Lavender, Ocean and
+      Sage each apply their own surface tint and matching accent.
+- [ ] Terminal *Color scheme* offers Paper and Breeze as extra light palettes besides RemoteHub Day.
+- [ ] The new RemoteHub logo (two linked windows with transfer arrows and terminal prompt) appears on
+      the title bar mark, the start page, the full-screen bar, the window/taskbar icon and the
+      installer artwork; the top-bar icons (panel, sparkles, diagonal key, home next to settings,
+      rounded gear for settings, window buttons) are crisp and aligned, the home button opens the
+      Start page, and the session tab strip is compact.
+- [ ] 100%, 150% and 200% scaling, and moving between monitors with different DPI, stay sharp.
+- [ ] Everything is reachable by keyboard (Tab order, focus rings, context-menu key); Narrator reads
+      buttons, fields and list rows by name.
+- [ ] *Reduce motion* turns off animations.
+
+**Security**
+- [ ] Search `remotehub.db`, the logs and a secret-free export for a test password: it isn't found.
+- [ ] *Lock now* hides everything; unlocking needs Windows Hello.
+- [ ] Settings backup and restore and the diagnostics export contain no secrets.
+- [ ] Enable *Settings → General → Stay signed in while a session is connected*, connect a session,
+      and wait past the idle limit: the PC stays signed in and the status bar shows *Staying signed
+      in*. Disconnect the last session (or turn the setting off): the indicator disappears and normal
+      lock/sign-out behaviour returns. With the setting off nothing is injected and no indicator shows.
+
+## 10. Repository layout
+
+```
+src/RemoteHub.Core            domain logic (no UI, no I/O)
+src/RemoteHub.Infrastructure  storage, vault, SSH/SFTP/SCP, transfers, TFTP server, SMB copy, services
+src/RemoteHub.App             WPF application, views, themes, terminal and RDP hosts, detached/full screen windows
+tests/RemoteHub.Tests         xUnit tests (unit + live OpenSSH and loopback TFTP tests)
+installer/                    WiX v5 MSI project (banner, dialog and license artwork)
+branding/                     RemoteHub logo source image
+build.ps1                     test + publish + package (+ optional signing)
+tools/make-branding.py        regenerates the icon, logo images and installer artwork from branding/
+THIRD-PARTY-NOTICES.md        licenses of bundled components
+```

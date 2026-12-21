@@ -1,0 +1,85 @@
+<UserControl x:Class="RemoteHub.App.Views.SnippetsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:RemoteHub.App.Controls">
+    <Grid Background="{DynamicResource Brush.Window}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="300"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,1,0">
+            <DockPanel Margin="12,18,12,12">
+                <DockPanel DockPanel.Dock="Top" Margin="4,0,0,10">
+                    <Button DockPanel.Dock="Right" Command="{Binding NewCommand}" ToolTip="New snippet" AutomationProperties.Name="New snippet">
+                        <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Plus}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="New"/></StackPanel>
+                    </Button>
+                    <TextBlock Text="Snippets" Style="{StaticResource Text.Subtitle}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <TextBox DockPanel.Dock="Top" Style="{StaticResource TextBox.Search}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=120}" c:Ui.Placeholder="Search snippets" AutomationProperties.Name="Search snippets" Margin="0,0,0,10"/>
+                <Grid>
+                    <TextBlock Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="4,8" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}"
+                               Text="Snippets are reusable commands you can send to a terminal from here or from the command palette."/>
+                    <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" BorderThickness="0" Background="Transparent" AutomationProperties.Name="Snippets" KeyDown="OnListKey">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="2,4">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding Preview}" Style="{StaticResource Text.Small}" FontFamily="{StaticResource Font.Mono}" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Column="1">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisInv}}">
+                <c:IconView Data="{StaticResource Icon.Snippet}" Width="36" Height="36" HorizontalAlignment="Center" Foreground="{DynamicResource Brush.TextFaint}"/>
+                <TextBlock Text="Select a snippet or create one" Style="{StaticResource Text.Subtitle}" HorizontalAlignment="Center" Margin="0,10,0,12"/>
+                <Button Content="New snippet" Command="{Binding NewCommand}" Style="{StaticResource Button.Primary}" HorizontalAlignment="Center"/>
+            </StackPanel>
+
+            <DockPanel Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
+                <Border DockPanel.Dock="Bottom" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0" Padding="20,10">
+                    <DockPanel>
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                            <Button Content="Delete…" Command="{Binding DeleteCommand}" Style="{StaticResource Button.Danger}" Visibility="{Binding IsNew, Converter={StaticResource BoolToVisInv}}"/>
+                            <Button Content="Run in active terminal" Command="{Binding RunCommand}" Margin="8,0,0,0" Visibility="{Binding IsNew, Converter={StaticResource BoolToVisInv}}"
+                                    ToolTip="Sends the saved snippet to the focused terminal pane. Prompts are asked first."/>
+                            <Button Content="Save" Command="{Binding SaveCommand}" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" MinWidth="88"/>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Text.Error}" Text="{Binding Error}" VerticalAlignment="Center" Visibility="{Binding Error, Converter={StaticResource NullToVis}}"/>
+                    </DockPanel>
+                </Border>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <StackPanel Margin="28,22,28,24" MaxWidth="860">
+                        <TextBlock Text="Name" Style="{StaticResource Text.Label}"/>
+                        <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Snippet name"/>
+                        <TextBlock Text="Description" Style="{StaticResource Text.Label}" Margin="0,12,0,0"/>
+                        <TextBox Text="{Binding EditDescription, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Snippet description" c:Ui.Placeholder="Optional"/>
+                        <DockPanel Margin="0,12,0,4">
+                            <TextBlock Text="Command" Style="{StaticResource Text.Label}" VerticalAlignment="Bottom"/>
+                            <WrapPanel HorizontalAlignment="Right">
+                                <TextBlock Text="Insert:" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <Button Style="{StaticResource Button.Ghost}" Padding="6,2" FontFamily="{StaticResource Font.Mono}" Content="{}{host}" Command="{Binding InsertVariableCommand}" CommandParameter="{}{host}" ToolTip="Host name of the session"/>
+                                <Button Style="{StaticResource Button.Ghost}" Padding="6,2" FontFamily="{StaticResource Font.Mono}" Content="{}{user}" Command="{Binding InsertVariableCommand}" CommandParameter="{}{user}" ToolTip="User name used to log in"/>
+                                <Button Style="{StaticResource Button.Ghost}" Padding="6,2" FontFamily="{StaticResource Font.Mono}" Content="{}{port}" Command="{Binding InsertVariableCommand}" CommandParameter="{}{port}"/>
+                                <Button Style="{StaticResource Button.Ghost}" Padding="6,2" FontFamily="{StaticResource Font.Mono}" Content="{}{session}" Command="{Binding InsertVariableCommand}" CommandParameter="{}{session}" ToolTip="Session name"/>
+                                <Button Style="{StaticResource Button.Ghost}" Padding="6,2" FontFamily="{StaticResource Font.Mono}" Content="{}{date}" Command="{Binding InsertVariableCommand}" CommandParameter="{}{date}"/>
+                                <Button Style="{StaticResource Button.Ghost}" Padding="6,2" FontFamily="{StaticResource Font.Mono}" Content="{}{prompt:…}" Command="{Binding InsertVariableCommand}" CommandParameter="{}{prompt:Value}" ToolTip="Ask for a value when the snippet runs"/>
+                                <Button Style="{StaticResource Button.Ghost}" Padding="6,2" FontFamily="{StaticResource Font.Mono}" Content="{}{secret:…}" Command="{Binding InsertVariableCommand}" CommandParameter="{}{secret:Password}" ToolTip="Ask for a hidden value. It is never saved or logged."/>
+                            </WrapPanel>
+                        </DockPanel>
+                        <TextBox Text="{Binding EditBody, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource TextBox.Code}" MinHeight="180" AcceptsReturn="True" AcceptsTab="True"
+                                 TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Snippet command"/>
+                        <TextBlock Text="{Binding PromptSummary}" Style="{StaticResource Text.Small}" Margin="0,6,0,0"/>
+                        <CheckBox Content="Press Enter after sending" IsChecked="{Binding EditAppendNewline}" Margin="0,12,0,0"/>
+                        <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,12,0,0"
+                                   Text="Use {{ and }} for literal braces. Snippets are stored as plain text; use {secret:…} instead of writing passwords into them."/>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Grid>
+    </Grid>
+</UserControl>

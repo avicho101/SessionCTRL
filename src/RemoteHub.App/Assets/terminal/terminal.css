@@ -1,0 +1,74 @@
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg, #0f1117);
+}
+
+#terminal {
+  position: absolute;
+  inset: 6px 4px 4px 10px;
+}
+
+.xterm .xterm-viewport {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll, rgba(140, 150, 170, .35)) transparent;
+}
+
+#search {
+  position: absolute;
+  top: 8px;
+  right: 18px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  background: var(--panel, #1d2029);
+  border: 1px solid var(--border, #313644);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, .35);
+  font: 12px "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  color: var(--fg, #e6e9ef);
+  z-index: 10;
+}
+
+#search.hidden { display: none; }
+
+#search input[type=text] {
+  width: 200px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border, #313644);
+  background: var(--bg, #0f1117);
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+
+#search input[type=text]:focus { border-color: var(--accent, #4f8cff); }
+
+#search-count { min-width: 54px; text-align: center; opacity: .75; }
+
+#search button, #search .toggle span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+#search button:hover, #search .toggle span:hover { background: rgba(127, 127, 127, .18); }
+#search button:focus-visible, #search .toggle input:focus-visible + span { outline: 2px solid var(--accent, #4f8cff); }
+#search .toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+#search .toggle input:checked + span { background: var(--accent, #4f8cff); color: #fff; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

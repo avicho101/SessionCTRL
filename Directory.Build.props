@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Version>0.89.0</Version>
+    <Company>RemoteHub</Company>
+    <Product>RemoteHub</Product>
+    <Copyright>Copyright © 2026 Avraham Chocron</Copyright>
+    <Authors>Avraham Chocron</Authors>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);CA1416;WFAC010</NoWarn>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,163 @@
+<UserControl x:Class="RemoteHub.App.Views.SessionEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:RemoteHub.App.Controls">
+    <DockPanel Background="{DynamicResource Brush.Window}">
+        <!-- Action bar -->
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0" Padding="20,10">
+            <DockPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <Button Content="Cancel" Command="{Binding CancelCommand}" MinWidth="88"/>
+                    <Button Content="Save" Command="{Binding SaveCommand}" Margin="8,0,0,0" MinWidth="88" ToolTip="Save (Ctrl+S)"/>
+                    <Button Content="Save and connect" Command="{Binding SaveAndConnectCommand}" Style="{StaticResource Button.Primary}" Margin="8,0,0,0"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Command="{Binding TestConnectionCommand}" IsEnabled="{Binding IsTesting, Converter={StaticResource Not}}" ToolTip="Connects with the current, unsaved settings. Nothing is saved." AutomationProperties.Name="Test connection">
+                        <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Activity}" Width="13" Height="13" Margin="0,0,6,0"/><TextBlock Text="Test connection"/></StackPanel>
+                    </Button>
+                    <Button Content="Stop" Command="{Binding CancelTestCommand}" Margin="8,0,0,0" Visibility="{Binding IsTesting, Converter={StaticResource BoolToVis}}"/>
+                    <TextBlock Text="Testing…" Style="{StaticResource Text.Muted}" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding IsTesting, Converter={StaticResource BoolToVis}}"/>
+                    <TextBlock Style="{StaticResource Text.Error}" Text="{Binding FormError}" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="{Binding FormError, Converter={StaticResource NullToVis}}"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel MaxWidth="880" Margin="28,22,28,28">
+                <TextBlock Style="{StaticResource Text.Title}" Text="{Binding Title}"/>
+
+                <!-- Test result -->
+                <Border CornerRadius="8" Padding="12,10" Margin="0,14,0,0" Visibility="{Binding TestResult, Converter={StaticResource NullToVis}}">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}"/>
+                            <Style.Triggers><DataTrigger Binding="{Binding TestSucceeded}" Value="True"><Setter Property="Background" Value="{DynamicResource Brush.SuccessSoft}"/></DataTrigger></Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="{Binding TestResult}" TextWrapping="Wrap"/>
+                </Border>
+
+                <!-- General -->
+                <TextBlock Text="General" Style="{StaticResource Text.Section}" Margin="0,18,0,6"/>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="16"/><ColumnDefinition Width="260"/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Name" Style="{StaticResource Text.Label}"/>
+                        <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" c:Ui.FocusOnLoad="True" c:Ui.Placeholder="e.g. Web server (production)" AutomationProperties.Name="Session name"/>
+                        <TextBlock Style="{StaticResource Text.Error}" Text="{Binding NameError}" Visibility="{Binding NameError, Converter={StaticResource NullToVis}}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Type" Style="{StaticResource Text.Label}"/>
+                        <ComboBox ItemsSource="{Binding Protocols}" SelectedItem="{Binding Protocol}" AutomationProperties.Name="Connection type">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <c:IconView Data="{Binding IconKey, Converter={StaticResource ResKey}}" Width="13" Height="13" Margin="0,0,8,0"/>
+                                        <TextBlock Text="{Binding Label}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </StackPanel>
+                </Grid>
+                <Grid Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="16"/><ColumnDefinition Width="120"/><ColumnDefinition Width="16"/><ColumnDefinition Width="124"/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Host" Style="{StaticResource Text.Label}"/>
+                        <TextBox Text="{Binding Host, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="server.example.com or 10.0.0.5" AutomationProperties.Name="Host"/>
+                        <TextBlock Style="{StaticResource Text.Error}" Text="{Binding HostError}" Visibility="{Binding HostError, Converter={StaticResource NullToVis}}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Port" Style="{StaticResource Text.Label}"/>
+                        <TextBox Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="{Binding PortPlaceholder}" AutomationProperties.Name="Port"/>
+                        <TextBlock Style="{StaticResource Text.Error}" Text="{Binding PortError}" TextWrapping="Wrap" Visibility="{Binding PortError, Converter={StaticResource NullToVis}}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="Favorite" Style="{StaticResource Text.Label}"/>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding IsFavorite}" AutomationProperties.Name="Favorite" HorizontalAlignment="Left" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Grid>
+                <Grid Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="16"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Folder" Style="{StaticResource Text.Label}"/>
+                        <ComboBox ItemsSource="{Binding Folders}" SelectedItem="{Binding Folder}" DisplayMemberPath="Path" AutomationProperties.Name="Folder"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Tags" Style="{StaticResource Text.Label}"/>
+                        <TextBox Text="{Binding TagsText, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="prod, linux, web" AutomationProperties.Name="Tags"/>
+                    </StackPanel>
+                </Grid>
+                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                    <TextBlock Text="Color" Style="{StaticResource Text.Label}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <ItemsControl ItemsSource="{Binding Colors}" Focusable="False">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Command="{Binding DataContext.PickColorCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                        Width="22" Height="22" Margin="0,0,6,0" Padding="0" ToolTip="{Binding TargetNullValue='No color'}" AutomationProperties.Name="{Binding TargetNullValue='No color'}">
+                                    <Border Width="14" Height="14" CornerRadius="7" BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1"
+                                            Background="{Binding TargetNullValue=Transparent}"/>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Border Width="18" Height="18" CornerRadius="9" Background="{Binding ColorTag, TargetNullValue=Transparent}" Margin="8,0,0,0" BorderBrush="{DynamicResource Brush.Text}" BorderThickness="1"
+                            Visibility="{Binding ColorTag, Converter={StaticResource NullToVis}}" ToolTip="Selected color"/>
+                    <CheckBox Content="Save as template" IsChecked="{Binding IsTemplate}" Margin="28,0,0,0" VerticalAlignment="Center"
+                              ToolTip="Templates appear under New session › From template and are not shown in the explorer."/>
+                </StackPanel>
+
+                <!-- Credentials shortcut -->
+                <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                    <Button Command="{Binding NewCredentialCommand}" AutomationProperties.Name="New credential for this session…">
+                        <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Key}" Width="13" Height="13" Margin="0,0,6,0"/><TextBlock Text="New credential for this session…"/></StackPanel>
+                    </Button>
+                    <TextBlock Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" MaxWidth="460"
+                               Text="Credentials are reusable profiles. Pick one under Connection › Credential profile below."/>
+                </StackPanel>
+
+                <!-- Port forwards (SSH only) -->
+                <StackPanel Visibility="{Binding IsSsh, Converter={StaticResource BoolToVis}}">
+                    <DockPanel Margin="0,22,0,6">
+                        <Button DockPanel.Dock="Right" Command="{Binding AddForwardCommand}" AutomationProperties.Name="Add forward">
+                            <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Plus}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Add forward"/></StackPanel>
+                        </Button>
+                        <TextBlock Text="Port forwarding" Style="{StaticResource Text.Section}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock Style="{StaticResource Text.Muted}" Text="No port forwards. Add local, remote or dynamic (SOCKS) forwards that can start automatically." Visibility="{Binding HasPortForwards, Converter={StaticResource BoolToVisInv}}"/>
+                    <ListBox ItemsSource="{Binding PortForwards}" SelectedItem="{Binding SelectedForward}" Visibility="{Binding HasPortForwards, Converter={StaticResource BoolToVis}}" MaxHeight="220"
+                             AutomationProperties.Name="Port forwards">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                        <Button Style="{StaticResource Button.Link}" Content="Edit" Command="{Binding DataContext.EditForwardCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                        <Button Style="{StaticResource Button.Link}" Content="Remove" Margin="10,0,0,0" Command="{Binding DataContext.RemoveForwardCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                    </StackPanel>
+                                    <c:IconView Data="{StaticResource Icon.Tunnel}" Width="13" Height="13" Margin="0,0,8,0"/>
+                                    <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" FontFamily="{StaticResource Font.Mono}"/>
+                                    <TextBlock Text=" · starts automatically" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Visibility="{Binding AutoStart, Converter={StaticResource BoolToVis}}"/>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </StackPanel>
+
+                <!-- Inheritable settings -->
+                <DockPanel Margin="0,22,0,0">
+                    <TextBox DockPanel.Dock="Right" Width="220" Style="{StaticResource TextBox.Search}" Text="{Binding Editor.Filter, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="Find a setting" AutomationProperties.Name="Find a setting"/>
+                    <StackPanel>
+                        <TextBlock Text="Settings" Style="{StaticResource Text.Subtitle}"/>
+                        <TextBlock Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Text="Values come from the folder and global defaults unless you set them here. Overridden values are marked."/>
+                    </StackPanel>
+                </DockPanel>
+                <ContentControl Content="{Binding Editor}" ContentTemplate="{StaticResource SettingsEditorTemplate}" Focusable="False"/>
+
+                <TextBlock Text="Notes" Style="{StaticResource Text.Section}" Margin="0,22,0,6"/>
+                <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource TextBox.Multiline}" MinHeight="80" AutomationProperties.Name="Notes"
+                         c:Ui.Placeholder="Notes are stored as plain text. Do not put passwords here."/>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

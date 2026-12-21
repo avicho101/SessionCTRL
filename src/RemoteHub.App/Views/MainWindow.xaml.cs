@@ -1,0 +1,1014 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using RemoteHub.App.Services;
+using RemoteHub.App.ViewModels;
+using RemoteHub.Core.Models;
+using RemoteHub.Infrastructure.Transfers;
+
+namespace RemoteHub.App.Views;
+
+public partial class MainWindow : Window
+{
+    private const string ExplorerDragFormat = "RemoteHub.ExplorerNodes";
+    private const string TabDragFormat = "RemoteHub.Tab";
+
+    private readonly MainViewModel _vm;
+    private readonly Dictionary<TabViewModel, DetachedWindow> _detached = new();
+    private ToastWindow? _toasts;
+    private LockWindow? _lockWindow;
+    private bool _closingConfirmed;
+    private bool _closeInProgress;
+    private bool _exitRequested;
+    private Point _dragStart;
+    private object? _dragCandidate;
+    private Rect _boundsBeforeFullScreen;
+    private WindowState _stateBeforeFullScreen;
+
+    public MainWindow(MainViewModel vm)
+    {
+        _vm = vm;
+        DataContext = vm;
+        InitializeComponent();
+
+        vm.FocusQuickConnectRequested += (_, _) => FocusQuickConnect();
+        vm.FocusSearchRequested += (_, _) => Dispatcher.BeginInvoke(() => { ExplorerSearch.Focus(); ExplorerSearch.SelectAll(); }, DispatcherPriority.Input);
+        vm.PaletteRequested += (_, _) => ShowPalette();
+        vm.FullScreenRequested += (_, on) => ApplyFullScreen(on);
+        vm.DetachRequested += (_, r) => { var m = _pendingFullScreen; _pendingFullScreen = null; OpenDetached(r, m); };
+        vm.SessionFullScreenRequested += (_, r) => OnSessionFullScreen(r);
+        vm.ActiveDetachedTab = () => _detached.Values.FirstOrDefault(w => w.IsActive)?.Tab;
+        vm.RestartRequested += (_, _) => Restart();
+        vm.ExitRequested += (_, _) => { _exitRequested = true; Close(); };
+        vm.PropertyChanged += OnVmPropertyChanged;
+        vm.DetachedTabs.CollectionChanged += (_, _) => CloseOrphanedDetachedWindows();
+        vm.Hub.Lock.LockChanged += (_, locked) => Dispatcher.BeginInvoke(() => ApplyLock(locked));
+        vm.Hub.Tray.RestoreRequested += (_, _) => Dispatcher.BeginInvoke(RestoreFromTray);
+        vm.Hub.Tray.ExitRequested += (_, _) => Dispatcher.BeginInvoke(() => { RestoreFromTray(); _exitRequested = true; Close(); });
+        vm.Templates.CollectionChanged += (_, _) => BuildTemplatesMenu();
+
+        ApplyBounds(vm.Workspace);
+        ApplyExplorerLayout();
+        ApplyBottomLayout();
+        BuildTemplatesMenu();
+
+        SourceInitialized += (_, _) => { EnableRoundedCorners(); HookWindowMessages(); };
+        vm.Hub.Theme.ThemeChanged += (_, _) => Dispatcher.BeginInvoke(ApplySidePalette);
+        ApplySidePalette();
+        Loaded += (_, _) =>
+        {
+            _toasts = new ToastWindow(this, vm.Notify);
+            if (vm.Hub.Lock.IsLocked) ApplyLock(true);
+        };
+        StateChanged += OnWindowStateChanged;
+    }
+
+    // =================================================================== layout
+
+    private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(MainViewModel.ExplorerVisible): ApplyExplorerLayout(); break;
+            case nameof(MainViewModel.BottomPanelOpen): ApplyBottomLayout(); break;
+            case nameof(MainViewModel.QuickConnectHint):
+            case nameof(MainViewModel.QuickConnectError): UpdateQuickHint(); break;
+            case nameof(MainViewModel.SelectedTab): OnSelectedTabChanged(); break;
+        }
+    }
+
+    private void ApplyExplorerLayout()
+    {
+        var show = _vm.ExplorerVisible && !_vm.IsFullScreen;
+        ExplorerColumn.Width = show ? new GridLength(Math.Clamp(_vm.ExplorerWidth, 200, 700)) : new GridLength(0);
+        ExplorerPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        ExplorerSplitter.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ApplyBottomLayout()
+    {
+        BottomRow.Height = _vm.BottomPanelOpen && !_vm.IsFullScreen ? new GridLength(Math.Clamp(_vm.BottomPanelHeight, 120, 800)) : new GridLength(0);
+    }
+
+    private void OnExplorerSplitterDragged(object sender, DragCompletedEventArgs e)
+    {
+        _vm.ExplorerWidth = ExplorerColumn.ActualWidth;
+        if (_vm.ExplorerWidth < 120) { _vm.ExplorerWidth = 290; _vm.ExplorerVisible = false; }
+        _vm.SaveWorkspace();
+    }
+
+    private void OnBottomSplitterDragged(object sender, DragCompletedEventArgs e)
+    {
+        _vm.BottomPanelHeight = BottomRow.ActualHeight;
+        _vm.SaveWorkspace();
+    }
+
+    private void OnBottomTabChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, sender) || sender is not TabControl tc) return;
+        if (tc.SelectedIndex == 2) _vm.Activity.Reload();
+        else if (tc.SelectedIndex == 1) _vm.Tunnels.Refresh();
+    }
+
+    private void ApplyBounds(WorkspaceState w)
+    {
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        var width = double.IsFinite(w.WindowWidth) ? Math.Max(MinWidth, w.WindowWidth) : Width;
+        var height = double.IsFinite(w.WindowHeight) ? Math.Max(MinHeight, w.WindowHeight) : Height;
+        var desktop = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+        width = Math.Min(width, desktop.Width);
+        height = Math.Min(height, desktop.Height);
+        Width = width;
+        Height = height;
+        if (double.IsFinite(w.WindowLeft) && double.IsFinite(w.WindowTop))
+        {
+            // Only restore the position when the title bar would be visible on the current monitors.
+            var titleBar = new Rect(w.WindowLeft + 40, w.WindowTop, Math.Max(80, width - 80), 40);
+            if (desktop.IntersectsWith(titleBar))
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Left = w.WindowLeft;
+                Top = w.WindowTop;
+            }
+        }
+        if (w.WindowMaximized) WindowState = WindowState.Maximized;
+    }
+
+    private void CaptureBounds()
+    {
+        var w = _vm.Workspace;
+        var b = _vm.IsFullScreen ? _boundsBeforeFullScreen : WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+        if (b.IsEmpty || !double.IsFinite(b.Width)) return;
+        w.WindowLeft = b.Left;
+        w.WindowTop = b.Top;
+        w.WindowWidth = b.Width;
+        w.WindowHeight = b.Height;
+        w.WindowMaximized = _vm.IsFullScreen ? _stateBeforeFullScreen == WindowState.Maximized : WindowState == WindowState.Maximized;
+    }
+
+    private void OnWindowStateChanged(object? sender, EventArgs e)
+    {
+        // A maximized chrome-less window extends past the monitor edge by the resize border; compensate.
+        RootBorder.BorderThickness = WindowState == WindowState.Maximized && !_vm.IsFullScreen ? new Thickness(7) : _vm.IsFullScreen ? new Thickness(0) : new Thickness(1);
+        RootBorder.BorderBrush = WindowState == WindowState.Maximized ? Brushes.Transparent : (Brush)FindResource("Brush.BorderStrong");
+        MaxIcon.Data = (Geometry)FindResource(WindowState == WindowState.Maximized ? "Icon.Restore" : "Icon.Maximize");
+        if (WindowState == WindowState.Minimized && _vm.Hub.Settings.Current.MinimizeToTray) HideToTray();
+    }
+
+    private ResourceDictionary? _sidePalette;
+
+    /// <summary>Mixed color schemes give the title bar, explorer and status bar their own palette.</summary>
+    private void ApplySidePalette()
+    {
+        var side = _vm.Hub.Theme.SidePalette;
+        if (ReferenceEquals(side, _sidePalette)) return;
+        foreach (var element in new FrameworkElement[] { TitleBar, ExplorerPanel, StatusBar })
+        {
+            if (_sidePalette != null) element.Resources.MergedDictionaries.Remove(_sidePalette);
+            if (side != null) element.Resources.MergedDictionaries.Add(side);
+        }
+        _sidePalette = side;
+    }
+
+    private void EnableRoundedCorners()
+    {
+        try
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            int pref = 2; // DWMWCP_ROUND (Windows 11; ignored elsewhere)
+            DwmSetWindowAttribute(hwnd, 33, ref pref, sizeof(int));
+        }
+        catch { /* not supported on Windows 10 */ }
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    // =================================================================== maximize bounds
+
+    private const int WM_GETMINMAXINFO = 0x0024;
+    private const double MaximizedBorderDip = 7; // must match RootBorder.BorderThickness when maximized (OnWindowStateChanged)
+
+    private void HookWindowMessages()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_GETMINMAXINFO && Monitors.WorkAreaOf(hwnd) is { } area)
+        {
+            // WindowChrome maximises a borderless window to the whole monitor, which hides the status bar under
+            // the taskbar. Maximise to the work area instead: the outer edges hang MaximizedBorder pixels off
+            // each side (WindowChrome's resize border) and RootBorder's matching thickness brings the visible
+            // content back to exactly the work area, independent of taskbar size and DPI.
+            var border = (int)Math.Round(MaximizedBorderDip * area.Scale);
+            var mon = area.Monitor;
+            var work = area.Work;
+            var info = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+            info.ptMaxPosition.X = work.X - mon.X - border;
+            info.ptMaxPosition.Y = work.Y - mon.Y - border;
+            info.ptMaxSize.X = work.Width + border * 2;
+            info.ptMaxSize.Y = work.Height + border * 2;
+            Marshal.StructureToPtr(info, lParam, false);
+        }
+        return IntPtr.Zero;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X, Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MINMAXINFO
+    {
+        public POINT ptReserved, ptMaxSize, ptMaxPosition, ptMinTrackSize, ptMaxTrackSize;
+    }
+
+    // =================================================================== caption buttons
+
+    private void OnMinimize(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void OnMaximize(object sender, RoutedEventArgs e)
+    {
+        if (_vm.IsFullScreen) { _vm.SetFullScreen(false); return; }
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    }
+    private void OnCloseButton(object sender, RoutedEventArgs e) => Close();
+    private void OnExit(object sender, RoutedEventArgs e) => _vm.RequestExit();
+
+    // =================================================================== full screen
+
+    private void ApplyFullScreen(bool on)
+    {
+        if (on)
+        {
+            _stateBeforeFullScreen = WindowState;
+            _boundsBeforeFullScreen = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+            TitleBar.Visibility = Visibility.Collapsed;
+            StatusBar.Visibility = Visibility.Collapsed;
+            var monitor = Monitors.Of(this);
+            WindowState = WindowState.Normal;
+            if (monitor != null) Monitors.Cover(this, monitor); // physical pixels: exact on any scaling and monitor
+            RootBorder.BorderThickness = new Thickness(0);
+            _vm.Notify.Info("Full screen", "Press F11 to leave full screen.");
+        }
+        else
+        {
+            TitleBar.Visibility = Visibility.Visible;
+            StatusBar.Visibility = Visibility.Visible;
+            if (!_boundsBeforeFullScreen.IsEmpty)
+            {
+                Left = _boundsBeforeFullScreen.Left; Top = _boundsBeforeFullScreen.Top;
+                Width = _boundsBeforeFullScreen.Width; Height = _boundsBeforeFullScreen.Height;
+            }
+            WindowState = _stateBeforeFullScreen;
+            OnWindowStateChanged(null, EventArgs.Empty);
+        }
+        ApplyExplorerLayout();
+        ApplyBottomLayout();
+    }
+
+    [DllImport("user32.dll")] private static extern bool EnableWindow(IntPtr hwnd, bool enable);
+
+    // =================================================================== keyboard
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (e.Handled) return;
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
+
+        if (key == Key.Escape && _vm.IsFullScreen && Keyboard.FocusedElement is not TextBox) { /* Esc belongs to the remote session; F11 leaves full screen */ }
+
+        var gesture = GestureText.Format(Keyboard.Modifiers, key);
+        if (gesture == null) return;
+
+        // Let text boxes keep their editing keys, and keep plain keys (no Ctrl/Alt/F-key) for typing.
+        var focused = Keyboard.FocusedElement;
+        if (focused is TextBox or PasswordBox or ComboBox)
+        {
+            if (GestureText.TextEditingGestures.Contains(gesture) || !GestureText.IsGlobal(gesture)) return;
+        }
+        // Lists and trees use Ctrl+arrows / Home / End etc. themselves; only steal true global gestures.
+        if (!GestureText.IsGlobal(gesture)) return;
+
+        if (_vm.Hub.Commands.TryExecute(gesture)) e.Handled = true;
+    }
+
+    // =================================================================== quick connect
+
+    private void FocusQuickConnect()
+    {
+        if (_vm.IsFullScreen) _vm.SetFullScreen(false);
+        Dispatcher.BeginInvoke(() => { QuickConnectBox.Focus(); QuickConnectBox.SelectAll(); }, DispatcherPriority.Input);
+    }
+
+    private void OnFocusQuickConnect(object sender, RoutedEventArgs e) => FocusQuickConnect();
+
+    private void OnQuickConnectKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            if (Keyboard.Modifiers == ModifierKeys.Shift) _vm.QuickConnectAndSaveCommand.Execute(null);
+            else _vm.QuickConnectCommand.Execute(null);
+            e.Handled = true;
+            UpdateQuickHint();
+        }
+        else if (e.Key == Key.Escape)
+        {
+            _vm.QuickConnectText = "";
+            _vm.SelectedTab?.Focus();
+            e.Handled = true;
+        }
+    }
+
+    private void OnQuickConnectGotFocus(object sender, KeyboardFocusChangedEventArgs e) => UpdateQuickHint();
+    private void OnQuickConnectLostFocus(object sender, KeyboardFocusChangedEventArgs e) => QuickHintPopup.IsOpen = false;
+
+    private void UpdateQuickHint()
+    {
+        // The popup is a separate HWND, so it can float over terminal and RDP surfaces.
+        QuickHintPopup.IsOpen = QuickConnectBox.IsKeyboardFocusWithin && (_vm.QuickConnectHint != null || _vm.QuickConnectError != null);
+    }
+
+    // =================================================================== new menu
+
+    private void OnNewMenu(object sender, RoutedEventArgs e)
+    {
+        NewMenu.PlacementTarget = NewButton;
+        NewMenu.Placement = PlacementMode.Bottom;
+        NewMenu.IsOpen = true;
+    }
+
+    private void BuildTemplatesMenu()
+    {
+        TemplatesMenu.Items.Clear();
+        if (_vm.Templates.Count == 0)
+        {
+            TemplatesMenu.Items.Add(new MenuItem { Header = "No templates yet. Use “Save as template” on a session.", IsEnabled = false });
+            return;
+        }
+        foreach (var t in _vm.Templates)
+        {
+            var item = new MenuItem { Header = t.Name };
+            var template = t;
+            var use = new MenuItem { Header = "New session from this template" };
+            use.Click += (_, _) => _vm.NewSession(null, template);
+            var edit = new MenuItem { Header = "Edit template…" };
+            edit.Click += (_, _) => _vm.EditSession(template.Id);
+            var del = new MenuItem { Header = "Delete template…" };
+            del.Click += (_, _) => _vm.DeleteTemplate(template);
+            item.Items.Add(use);
+            item.Items.Add(edit);
+            item.Items.Add(del);
+            TemplatesMenu.Items.Add(item);
+        }
+    }
+
+    private void OnNewSsh(object sender, RoutedEventArgs e) => _vm.NewSession(null);
+    private void OnNewRdp(object sender, RoutedEventArgs e) => _vm.NewSession(ConnectionProtocol.Rdp);
+    private void OnNewSftp(object sender, RoutedEventArgs e) => _vm.NewSession(ConnectionProtocol.Sftp);
+    private void OnNewFolder(object sender, RoutedEventArgs e) => RunCommand("folder.new");
+    private void OnImport(object sender, RoutedEventArgs e) => _vm.ImportCommand.Execute(null);
+    private void OnExport(object sender, RoutedEventArgs e) => _vm.ExportCommand.Execute(null);
+    private void OnOpenSnippets(object sender, RoutedEventArgs e) => _vm.OpenSnippetsTabCommand.Execute(null);
+    private void OnOpenStart(object sender, RoutedEventArgs e) => RunCommand("open.start");
+    private void OnOpenTftp(object sender, RoutedEventArgs e) => RunCommand("open.tftp");
+    private void OnOpenSmbCopy(object sender, RoutedEventArgs e) => RunCommand("open.smbcopy");
+
+    private void RunCommand(string id)
+    {
+        var c = _vm.Hub.Commands.Find(id);
+        if (c != null && c.CanExecute()) c.Execute();
+    }
+
+    // =================================================================== explorer
+
+    private ExplorerViewModel Explorer => _vm.Explorer;
+
+    private void OnTreeSelectionChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+    {
+        if (e.NewValue is ExplorerNode n) Explorer.SelectedNode = n;
+    }
+
+    private void OnQuickListSelection(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListBox { SelectedItem: SessionNode n }) Explorer.SelectedNode = n;
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? d) where T : DependencyObject
+    {
+        while (d != null && d is not T) d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+        return d as T;
+    }
+
+    private static ExplorerNode? NodeFromEvent(object? source) => (FindAncestor<TreeViewItem>(source as DependencyObject)?.DataContext) as ExplorerNode
+                                                                ?? (FindAncestor<ListBoxItem>(source as DependencyObject)?.DataContext) as ExplorerNode;
+
+    private SessionNode? CurrentSessionNode(object? source = null)
+    {
+        if (source is FrameworkElement { DataContext: SessionNode s }) return s;
+        return Explorer.IsFiltering ? Explorer.SelectedResult : Explorer.SelectedNode as SessionNode;
+    }
+
+    private void OnExplorerDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left) return;
+        if (NodeFromEvent(e.OriginalSource) is SessionNode s && _vm.Hub.Store.GetSession(s.Session.Id) is { } session)
+        {
+            _vm.ActivateSession(session);
+            e.Handled = true;
+        }
+    }
+
+    private void OnExplorerKey(object sender, KeyEventArgs e)
+    {
+        var node = sender is ListBox lb ? lb.SelectedItem as ExplorerNode : Explorer.SelectedNode;
+        if (node is SessionNode && sender is ListBox) Explorer.SelectedNode = node;
+        switch (e.Key)
+        {
+            case Key.Enter when node is SessionNode s && Keyboard.Modifiers == ModifierKeys.None:
+                if (Explorer.SelectedSessions.Count > 1) _vm.ConnectSelected();
+                else if (_vm.Hub.Store.GetSession(s.Session.Id) is { } session) _vm.ActivateSession(session);
+                e.Handled = true;
+                break;
+            case Key.Enter when node is FolderNode f:
+                f.IsExpanded = !f.IsExpanded;
+                e.Handled = true;
+                break;
+            case Key.F2 when node != null:
+                _vm.Hub.Fire(_vm.RenameSelectedAsync);
+                e.Handled = true;
+                break;
+            case Key.Delete when node != null:
+                RunCommand("session.delete");
+                e.Handled = true;
+                break;
+            case Key.Space when node is SessionNode sn && Keyboard.Modifiers == ModifierKeys.Control:
+                sn.IsMultiSelected = !sn.IsMultiSelected;
+                e.Handled = true;
+                break;
+            case Key.Escape:
+                Explorer.ClearMultiSelection();
+                break;
+        }
+    }
+
+    private void OnExplorerSearchKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            if (Explorer.SearchText.Length > 0) Explorer.SearchText = "";
+            else _vm.SelectedTab?.Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Down)
+        {
+            if (Explorer.IsFiltering && ResultsList.Items.Count > 0)
+            {
+                ResultsList.SelectedIndex = Math.Max(0, ResultsList.SelectedIndex);
+                (ResultsList.ItemContainerGenerator.ContainerFromIndex(ResultsList.SelectedIndex) as ListBoxItem)?.Focus();
+            }
+            else Tree.Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter && Explorer.IsFiltering)
+        {
+            var first = Explorer.SelectedResult ?? Explorer.Results.FirstOrDefault();
+            if (first != null && _vm.Hub.Store.GetSession(first.Session.Id) is { } s) _vm.ActivateSession(s);
+            e.Handled = true;
+        }
+    }
+
+    private void OnTreeMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragStart = e.GetPosition(Tree);
+        var node = NodeFromEvent(e.OriginalSource);
+        _dragCandidate = node;
+        if (node is SessionNode s && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            // Ctrl+click toggles multi-selection (for bulk edit, connect, move and delete).
+            if (Explorer.SelectedNode is SessionNode current && current != s && !Explorer.SelectedSessions.Skip(1).Any()) current.IsMultiSelected = true;
+            s.IsMultiSelected = !s.IsMultiSelected;
+            e.Handled = true;
+        }
+        else if (node != null && !Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && node is SessionNode { IsMultiSelected: false })
+        {
+            Explorer.ClearMultiSelection();
+        }
+    }
+
+    protected override void OnPreviewMouseRightButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnPreviewMouseRightButtonDown(e);
+        // Select the tree item under the pointer so its context menu acts on it.
+        if (FindAncestor<TreeViewItem>(e.OriginalSource as DependencyObject) is { } item && FindAncestor<TreeView>(item) == Tree)
+        {
+            item.IsSelected = true;
+            item.Focus();
+        }
+    }
+
+    private void OnTreeMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || _dragCandidate is not ExplorerNode node) return;
+        var pos = e.GetPosition(Tree);
+        if (Math.Abs(pos.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(pos.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+        _dragCandidate = null;
+        object payload = node is SessionNode sn
+            ? (sn.IsMultiSelected ? Explorer.SelectedSessions.Select(s => s.Id).ToArray() : new[] { sn.Session.Id })
+            : (object)((FolderNode)node).Folder.Id;
+        var data = new DataObject(ExplorerDragFormat, payload);
+        DragDrop.DoDragDrop(Tree, data, DragDropEffects.Move);
+    }
+
+    private void OnTreeDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(ExplorerDragFormat) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnTreeDrop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(ExplorerDragFormat)) return;
+        var target = NodeFromEvent(e.OriginalSource);
+        Guid? folderId = target switch { FolderNode f => f.Folder.Id, SessionNode s => s.Session.FolderId, _ => null };
+        DropExplorerPayload(e.Data.GetData(ExplorerDragFormat), folderId);
+        e.Handled = true;
+    }
+
+    private void OnTreeDropRoot(object sender, DragEventArgs e)
+    {
+        if (e.Handled || !e.Data.GetDataPresent(ExplorerDragFormat)) return;
+        DropExplorerPayload(e.Data.GetData(ExplorerDragFormat), null);
+        e.Handled = true;
+    }
+
+    private void DropExplorerPayload(object? payload, Guid? folderId)
+    {
+        try
+        {
+            switch (payload)
+            {
+                case Guid[] sessions: _vm.MoveSessions(sessions, folderId); break;
+                case Guid folder when folder != folderId: _vm.MoveFolder(folder, folderId); break;
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            _vm.Notify.Warning("Can't move there", ex.Message);
+        }
+    }
+
+    // ----- explorer context menus
+
+    private ExplorerNode? MenuNode(object sender) => (sender as FrameworkElement)?.DataContext as ExplorerNode;
+
+    private void SelectForMenu(object sender)
+    {
+        if (MenuNode(sender) is { } n && Explorer.SelectedNode != n) Explorer.SelectedNode = n;
+    }
+
+    private Session? MenuSession(object sender) => MenuNode(sender) is SessionNode s ? _vm.Hub.Store.GetSession(s.Session.Id) : null;
+
+    private void OnMenuConnect(object sender, RoutedEventArgs e)
+    {
+        SelectForMenu(sender);
+        if (Explorer.SelectedSessions.Count > 1) _vm.ConnectSelected();
+        else if (MenuSession(sender) is { } s) _vm.Connect(s);
+    }
+    private void OnMenuOpenTerminal(object sender, RoutedEventArgs e)
+    {
+        if (MenuSession(sender) is not { } s) return;
+        if (s.Protocol == ConnectionProtocol.Rdp) { _vm.Connect(s); return; }
+        _vm.Connect(s, forceTerminal: true);
+    }
+    private void OnMenuOpenFiles(object sender, RoutedEventArgs e) { if (MenuSession(sender) is { } s) _vm.OpenFiles(s); }
+    private void OnMenuEdit(object sender, RoutedEventArgs e) { SelectForMenu(sender); _vm.EditSelected(); }
+    private void OnMenuRename(object sender, RoutedEventArgs e) { SelectForMenu(sender); _vm.Hub.Fire(_vm.RenameSelectedAsync); }
+    private void OnMenuDuplicate(object sender, RoutedEventArgs e) { SelectForMenu(sender); RunCommand("session.duplicate"); }
+    private void OnMenuFavorite(object sender, RoutedEventArgs e) { if (MenuSession(sender) is { } s) _vm.ToggleFavorite(s); }
+    private void OnMenuSaveTemplate(object sender, RoutedEventArgs e) { if (MenuSession(sender) is { } s) _vm.SaveAsTemplate(s); }
+    private void OnMenuDelete(object sender, RoutedEventArgs e) { SelectForMenu(sender); RunCommand("session.delete"); }
+    private void OnMenuExportRdp(object sender, RoutedEventArgs e) { if (MenuSession(sender) is { } s) _vm.Hub.Fire(() => _vm.ExportRdpAsync(s), "Export failed"); }
+
+    private void OnMenuBulkEdit(object sender, RoutedEventArgs e)
+    {
+        SelectForMenu(sender);
+        if (Explorer.SelectedSessions.Count < 2) { _vm.Notify.Info("Select several sessions first", "Ctrl+click sessions in the explorer, then choose Bulk edit."); return; }
+        RunCommand("session.bulkedit");
+    }
+
+    private void OnMenuExportSsh(object sender, RoutedEventArgs e)
+    {
+        SelectForMenu(sender);
+        var list = Explorer.SelectedSessions.Where(s => s.Protocol != ConnectionProtocol.Rdp).ToList();
+        if (list.Count == 0) { _vm.Notify.Info("Nothing to export", "OpenSSH config export covers SSH and SFTP sessions."); return; }
+        _vm.Hub.Fire(() => _vm.ExportOpenSshAsync(list), "Export failed");
+    }
+
+    private void OnMenuCopyAddress(object sender, RoutedEventArgs e)
+    {
+        if (MenuSession(sender) is not { } s) return;
+        var user = _vm.Hub.Settings.Resolve(s).Username;
+        var text = (user != null && s.Protocol != ConnectionProtocol.Rdp ? user + "@" : "") + (s.Port is { } p ? $"{s.Host}:{p}" : s.Host);
+        try { Clipboard.SetText(text); _vm.Notify.Success("Copied", text); } catch { /* clipboard busy */ }
+    }
+
+    private void OnMenuNewSessionHere(object sender, RoutedEventArgs e) { SelectForMenu(sender); _vm.NewSession(null); }
+    private void OnMenuNewSubfolder(object sender, RoutedEventArgs e) { SelectForMenu(sender); RunCommand("folder.new"); }
+
+    private void OnMenuConnectAll(object sender, RoutedEventArgs e)
+    {
+        if (MenuNode(sender) is not FolderNode f) return;
+        var ids = new HashSet<Guid>(_vm.Hub.Store.GetDescendantFolderIds(f.Folder.Id));
+        var sessions = _vm.Hub.Store.Sessions.Where(s => s.FolderId is { } id && ids.Contains(id)).ToList();
+        if (sessions.Count == 0) { _vm.Notify.Info("This folder has no sessions"); return; }
+        _vm.Hub.Fire(async () =>
+        {
+            if (sessions.Count > 3 && !await _vm.Hub.Dialogs.ConfirmAsync($"Connect to {sessions.Count} sessions?", "Each session opens in its own tab.", "Connect")) return;
+            foreach (var s in sessions.Take(25)) _vm.Connect(s);
+            if (sessions.Count > 25) _vm.Notify.Info("Opened the first 25 sessions");
+        });
+    }
+
+    // =================================================================== tab strip
+
+    private void OnSelectedTabChanged()
+    {
+        if (_vm.SelectedTab is not { } tab) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (TabList.ItemContainerGenerator.ContainerFromItem(tab) is FrameworkElement c) c.BringIntoView();
+            if (!QuickConnectBox.IsKeyboardFocusWithin && !ExplorerSearch.IsKeyboardFocusWithin) tab.Focus();
+        }, DispatcherPriority.Background);
+    }
+
+    private static TabViewModel? TabOf(object sender) => (sender as FrameworkElement)?.DataContext as TabViewModel;
+
+    private void OnTabClose(object sender, RoutedEventArgs e)
+    {
+        if (TabOf(sender) is { } t) _vm.CloseTabCommand.Execute(t);
+        e.Handled = true;
+    }
+
+    private void OnTabQuickReconnect(object sender, RoutedEventArgs e)
+    {
+        if (TabOf(sender) is { } t) _vm.ReconnectTab(t);
+        e.Handled = true;
+    }
+
+    private void OnTabMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Middle && TabOf(sender) is { } t) { _vm.CloseTabCommand.Execute(t); e.Handled = true; }
+    }
+
+    private void OnTabMenuClose(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) _vm.CloseTabCommand.Execute(t); }
+    private void OnTabMenuCloseOthers(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) _vm.CloseOtherTabsCommand.Execute(t); }
+    private void OnTabMenuDuplicate(object sender, RoutedEventArgs e)
+    {
+        if (TabOf(sender) is { Session: not null, IsConnectionTab: true } t) _vm.Duplicate(t);
+        else _vm.Notify.Info("Only connection tabs can be duplicated");
+    }
+    private void OnTabMenuDetach(object sender, RoutedEventArgs e)
+    {
+        if (TabOf(sender) is { IsConnectionTab: true } t) _vm.MoveToNewWindow(t);
+        else _vm.Notify.Info("Only session tabs can be detached", "Settings, the vault and other tool tabs stay in the main window.");
+    }
+
+    private void OnTabMenuFullScreen(object sender, RoutedEventArgs e)
+    {
+        if (TabOf(sender) is { IsConnectionTab: true } t) _vm.ShowSessionFullScreen(t, null);
+    }
+
+    /// <summary>Fills the "Full screen on" submenu with the current displays when the tab menu opens.</summary>
+    private void OnTabMenuOpened(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ContextMenu menu || (menu.PlacementTarget as FrameworkElement)?.DataContext is not TabViewModel tab) return;
+        foreach (var item in menu.Items.OfType<MenuItem>())
+        {
+            var tag = item.Tag as string;
+            if (tag is "detach" or "fullscreen") item.IsEnabled = tab.IsConnectionTab;
+            if (tag != "displays") continue;
+            item.Items.Clear();
+            var monitors = Monitors.All();
+            item.Visibility = tab.IsConnectionTab && monitors.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var m in monitors)
+            {
+                var monitor = m;
+                var sub = new MenuItem { Header = m.Label, InputGestureText = m.Description };
+                sub.Click += (_, _) => _vm.ShowSessionFullScreen(tab, monitor);
+                item.Items.Add(sub);
+            }
+            if (monitors.Count > 1 && FullScreenArea.AllDisplays() is { } all)
+            {
+                item.Items.Add(new Separator());
+                var sub = new MenuItem { Header = "All displays (extended)", InputGestureText = all.Description };
+                sub.Click += (_, _) => _vm.ShowSessionFullScreenAllDisplays(tab);
+                item.Items.Add(sub);
+            }
+        }
+    }
+    private void OnTabMenuEdit(object sender, RoutedEventArgs e)
+    {
+        if (TabOf(sender)?.Session is { } s) _vm.EditSession(s.Id);
+        else _vm.Notify.Info("This tab has no saved session");
+    }
+
+    private void OnTabListMenu(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = (UIElement)sender, Placement = PlacementMode.Bottom };
+        foreach (var t in _vm.Tabs)
+        {
+            var tab = t;
+            var item = new MenuItem { Header = t.Title, IsChecked = t == _vm.SelectedTab };
+            item.Click += (_, _) => _vm.SelectedTab = tab;
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    private void OnTabStripWheel(object sender, MouseWheelEventArgs e)
+    {
+        TabScroller.ScrollToHorizontalOffset(TabScroller.HorizontalOffset - e.Delta / 2.0);
+        e.Handled = true;
+    }
+
+    private void OnTabMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragStart = e.GetPosition(TabList);
+        _dragCandidate = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject)?.DataContext as TabViewModel;
+        if (FindAncestor<ButtonBase>(e.OriginalSource as DependencyObject) != null) _dragCandidate = null;
+    }
+
+    private void OnTabMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || _dragCandidate is not TabViewModel tab) return;
+        var pos = e.GetPosition(TabList);
+        if (Math.Abs(pos.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance * 2) return;
+        _dragCandidate = null;
+        DragDrop.DoDragDrop(TabList, new DataObject(TabDragFormat, tab), DragDropEffects.Move);
+    }
+
+    private void OnTabDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(TabDragFormat) is not TabViewModel tab) return;
+        var target = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject)?.DataContext as TabViewModel;
+        var from = _vm.Tabs.IndexOf(tab);
+        var to = target == null ? _vm.Tabs.Count - 1 : _vm.Tabs.IndexOf(target);
+        if (from >= 0 && to >= 0 && from != to) { _vm.Tabs.Move(from, to); _vm.SelectedTab = tab; _vm.SaveWorkspace(); }
+        e.Handled = true;
+    }
+
+    // =================================================================== bottom panel rows
+
+    private static T? Ctx<T>(object sender) where T : class => (sender as FrameworkElement)?.DataContext as T;
+
+    private void OnTransferPause(object sender, RoutedEventArgs e) => _vm.Transfers.PauseCommand.Execute(Ctx<TransferJob>(sender));
+    private void OnTransferResume(object sender, RoutedEventArgs e) => _vm.Transfers.ResumeCommand.Execute(Ctx<TransferJob>(sender));
+    private void OnTransferRetry(object sender, RoutedEventArgs e) => _vm.Transfers.RetryCommand.Execute(Ctx<TransferJob>(sender));
+    private void OnTransferCancel(object sender, RoutedEventArgs e) => _vm.Transfers.CancelCommand.Execute(Ctx<TransferJob>(sender));
+    private void OnTransferReveal(object sender, RoutedEventArgs e) => _vm.Transfers.RevealLocalCommand.Execute(Ctx<TransferJob>(sender));
+    private void OnTransferCopyError(object sender, RoutedEventArgs e) => _vm.Transfers.CopyErrorCommand.Execute(Ctx<TransferJob>(sender));
+
+    private void OnTunnelStart(object sender, RoutedEventArgs e) => _vm.Tunnels.StartCommand.Execute(Ctx<TunnelRow>(sender));
+    private void OnTunnelStop(object sender, RoutedEventArgs e) => _vm.Tunnels.StopCommand.Execute(Ctx<TunnelRow>(sender));
+    private void OnTunnelCopy(object sender, RoutedEventArgs e) => _vm.Tunnels.CopyAddressCommand.Execute(Ctx<TunnelRow>(sender));
+    private void OnTunnelRemove(object sender, RoutedEventArgs e) => _vm.Tunnels.RemoveCommand.Execute(Ctx<TunnelRow>(sender));
+
+    private void OnActivityCopy(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Parent: ContextMenu { PlacementTarget: ListView lv } } && lv.SelectedItem is ActivityRow row)
+            _vm.Activity.CopyRowCommand.Execute(row);
+    }
+
+    // =================================================================== palette, detach, lock, tray
+
+    private void ShowPalette()
+    {
+        if (_vm.IsLocked) return;
+        var palette = new CommandPaletteWindow(this, _vm);
+        palette.Show();
+    }
+
+    private DetachedWindow OpenDetached(DetachRequest request, FullScreenArea? fullScreenOn = null)
+    {
+        var tab = request.Tab;
+        if (_detached.TryGetValue(tab, out var existing)) return existing;
+        var w = new DetachedWindow(_vm, tab, request.ReturnIndex);
+        _detached[tab] = w;
+        w.Closed += (_, _) => _detached.Remove(tab);
+        if (fullScreenOn != null) w.EnterFullScreen(fullScreenOn);
+        else PlaceNearMainWindow(w);
+        w.Show();
+        BringToFront(w);
+        return w;
+    }
+
+    /// <summary>Keeps a newly detached window in front of the main window and anything else covering it.</summary>
+    private static void BringToFront(Window w)
+    {
+        void Raise()
+        {
+            if (!w.IsVisible) return;
+            if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+            w.Activate();
+            w.Topmost = true;
+            w.Topmost = false;
+            w.Activate();
+            w.Focus();
+        }
+        Raise();
+        w.Dispatcher.BeginInvoke(Raise, DispatcherPriority.ApplicationIdle);
+    }
+
+    /// <summary>New detached windows open over the main window, slightly offset, fully inside the desktop.</summary>
+    private void PlaceNearMainWindow(Window w)
+    {
+        w.WindowStartupLocation = WindowStartupLocation.Manual;
+        var b = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
+        if (b.IsEmpty || !double.IsFinite(b.Left) || !double.IsFinite(b.Top) || b.Width < 100 || b.Height < 100)
+        {
+            w.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            return;
+        }
+        var vl = SystemParameters.VirtualScreenLeft;
+        var vt = SystemParameters.VirtualScreenTop;
+        var vr = vl + SystemParameters.VirtualScreenWidth;
+        var vb = vt + SystemParameters.VirtualScreenHeight;
+        var width = Math.Min(Math.Max(640, Math.Min(b.Width - 80, 1280)), Math.Max(640, vr - vl));
+        var height = Math.Min(Math.Max(420, Math.Min(b.Height - 80, 860)), Math.Max(420, vb - vt));
+        var left = b.Left + 60 + _detached.Count * 24;
+        var top = b.Top + 60 + _detached.Count * 24;
+        w.Width = width;
+        w.Height = height;
+        w.Left = Math.Clamp(left, vl, Math.Max(vl, vr - width));
+        w.Top = Math.Clamp(top, vt, Math.Max(vt, vb - height));
+    }
+
+    private void OnSessionFullScreen(SessionFullScreenRequest r)
+    {
+        var tab = r.Tab;
+        if (r.AllDisplays)
+        {
+            if (FullScreenArea.AllDisplays() is not { } all) return;
+            if (_detached.TryGetValue(tab, out var spanning))
+            {
+                if (spanning.WindowState == WindowState.Minimized) spanning.WindowState = WindowState.Normal;
+                spanning.EnterFullScreen(all);
+                return;
+            }
+            if (_vm.Tabs.IndexOf(tab) < 0) return;
+            _pendingFullScreen = all;
+            _vm.MoveToNewWindow(tab, returnOnFullScreenExit: true);
+            return;
+        }
+        if (r.Monitor == null)
+        {
+            if (_detached.TryGetValue(tab, out var fs)) fs.ExitFullScreen();
+            return;
+        }
+        // The monitor that shows the tab now: the detached window's, or the main window's for a tab.
+        var monitor = r.CurrentMonitor
+            ? (_detached.TryGetValue(tab, out var cur) ? Monitors.Of(cur) : Monitors.Of(this))
+            : r.Monitor;
+        if (monitor == null) return;
+        var area = FullScreenArea.ForMonitor(monitor);
+        if (_detached.TryGetValue(tab, out var window))
+        {
+            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+            window.EnterFullScreen(area);
+            return;
+        }
+        // A tab in the main window: show it in a borderless window of its own; leaving full screen puts it back.
+        var index = _vm.Tabs.IndexOf(tab);
+        if (index < 0) return;
+        _pendingFullScreen = area;
+        _vm.MoveToNewWindow(tab, returnOnFullScreenExit: true);
+    }
+
+    private FullScreenArea? _pendingFullScreen;
+
+    private void CloseOrphanedDetachedWindows()
+    {
+        foreach (var (tab, w) in _detached.ToList())
+            if (!_vm.DetachedTabs.Contains(tab)) w.CloseWithoutPrompt();
+    }
+
+    private void ApplyLock(bool locked)
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (locked)
+        {
+            if (_lockWindow != null) return;
+            if (_vm.IsFullScreen) _vm.SetFullScreen(false);
+            foreach (var w in _detached.Values) w.Hide();
+            _lockWindow = new LockWindow(this, _vm);
+            _lockWindow.Closed += (_, _) => _lockWindow = null;
+            _lockWindow.Show();
+            // Disable the main window and every child HWND (terminal, RDP) until unlocked.
+            if (hwnd != IntPtr.Zero) EnableWindow(hwnd, false);
+        }
+        else
+        {
+            if (hwnd != IntPtr.Zero) EnableWindow(hwnd, true);
+            _lockWindow?.CloseUnlocked();
+            _lockWindow = null;
+            foreach (var w in _detached.Values) w.Show();
+            Activate();
+            _vm.SelectedTab?.Focus();
+        }
+    }
+
+    private void HideToTray()
+    {
+        _vm.Hub.Tray.Show();
+        Hide();
+        foreach (var w in _detached.Values) w.Hide();
+    }
+
+    private void RestoreFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        foreach (var w in _detached.Values) if (!_vm.IsLocked) w.Show();
+        Activate();
+        if (!_vm.Hub.Settings.Current.MinimizeToTray && !_vm.Hub.Settings.Current.CloseToTray) _vm.Hub.Tray.Hide();
+    }
+
+    // =================================================================== closing
+
+    protected override async void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_closingConfirmed) return;
+        e.Cancel = true;
+        if (!_exitRequested && _vm.Hub.Settings.Current.CloseToTray)
+        {
+            HideToTray();
+            _vm.Hub.Tray.Notify("RemoteHub is still running", "Open it from the notification area. Right-click the icon to exit.");
+            return;
+        }
+        _exitRequested = false;
+        if (_closeInProgress) return;
+        _closeInProgress = true;
+        try
+        {
+            if (Visibility != Visibility.Visible) RestoreFromTray();
+            if (_vm.IsLocked) { _vm.Notify.Info("Unlock RemoteHub to exit"); return; }
+            if (!await _vm.ConfirmExitAsync()) return;
+            CaptureBounds();
+            _vm.SaveWorkspace();
+            await _vm.ShutdownAsync();
+            _closingConfirmed = true;
+            foreach (var w in _detached.Values.ToList()) w.CloseWithoutPrompt();
+            _toasts?.Close();
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            _vm.Hub.Log.Error("shutdown", "Exit failed: " + ex.Message);
+            _closingConfirmed = true;
+            Application.Current.Shutdown();
+        }
+        finally
+        {
+            _closeInProgress = false;
+        }
+    }
+
+    /// <summary>Exit from the lock screen: closes every connection without unlocking or further prompts.</summary>
+    public void ForceExit()
+    {
+        _vm.Hub.Fire(async () =>
+        {
+            CaptureBounds();
+            _vm.SaveWorkspace();
+            await _vm.ShutdownAsync();
+            _closingConfirmed = true;
+            foreach (var w in _detached.Values.ToList()) w.CloseWithoutPrompt();
+            Application.Current.Shutdown();
+        });
+    }
+
+    private void Restart()
+    {
+        // Used after restoring a backup or moving the data folder; the user already confirmed.
+        _vm.Hub.Fire(async () =>
+        {
+            CaptureBounds();
+            _vm.SaveWorkspace();
+            await _vm.ShutdownAsync();
+            _closingConfirmed = true;
+            foreach (var w in _detached.Values.ToList()) w.CloseWithoutPrompt();
+            ((App)Application.Current).Restart();
+        });
+    }
+}
