@@ -4,6 +4,8 @@ RemoteHub is an offline-first Windows desktop app for managing and opening **Rem
 **SSH** and **SFTP/SCP** sessions in one tabbed workspace. It has no cloud service, account or
 telemetry. Everything stays on your PC, and secrets stay encrypted.
 
+**Download:** [Latest release](https://github.com/avicho101/RemoteHub/releases/latest) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+
 - Session explorer with nested folders, tags, favorites, recent sessions, fuzzy search and filters
 - Folder defaults that sessions inherit, with every inherited and overridden value labelled
 - Reusable credential profiles (password, SSH key, SSH agent, or ask on connect)
