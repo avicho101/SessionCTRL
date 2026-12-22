@@ -379,6 +379,8 @@ public partial class MainWindow : Window
     private void OnImport(object sender, RoutedEventArgs e) => _vm.ImportCommand.Execute(null);
     private void OnExport(object sender, RoutedEventArgs e) => _vm.ExportCommand.Execute(null);
     private void OnOpenSnippets(object sender, RoutedEventArgs e) => _vm.OpenSnippetsTabCommand.Execute(null);
+    private void OnOpenPowerShell(object sender, RoutedEventArgs e) => _vm.OpenPowerShellTabCommand.Execute(null);
+    private void OnOpenShortcuts(object sender, RoutedEventArgs e) => _vm.OpenShortcutsTabCommand.Execute(null);
     private void OnOpenStart(object sender, RoutedEventArgs e) => RunCommand("open.start");
     private void OnOpenTftp(object sender, RoutedEventArgs e) => RunCommand("open.tftp");
     private void OnOpenSmbCopy(object sender, RoutedEventArgs e) => RunCommand("open.smbcopy");

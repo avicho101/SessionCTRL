@@ -197,6 +197,10 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("tftp.toggle", "TFTP server: start or stop", "Tools", null, () => Hub.Fire(ToggleTftpAsync));
         c.Add("open.smbcopy", "SMB file copy between Windows PCs", "Open", null, OpenSmbCopy);
         c.Add("open.snippets", "Snippets", "Open", null, () => OpenSingleton(() => new SnippetsViewModel(this, Hub)));
+        c.Add("open.powershell", "PowerShell sessions", "Open", null, () => OpenPowerShell());
+        c.Add("powershell.new", "New PowerShell session", "Tools", null, () => OpenPowerShell(null, newSession: true));
+        c.Add("open.shortcuts", "Shortcuts", "Open", null, () => OpenShortcuts());
+        c.Add("shortcuts.new", "New shortcut", "Tools", null, () => OpenShortcuts().NewCommand.Execute(null));
         c.Add("app.lock", "Lock RemoteHub", "General", "Ctrl+Shift+L", Lock);
         c.Add("app.exit", "Exit RemoteHub", "General", null, RequestExit);
     }
@@ -227,6 +231,25 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand] private void OpenSnippetsTab() => OpenSingleton(() => new SnippetsViewModel(this, Hub));
+    [RelayCommand] private void OpenPowerShellTab() => OpenPowerShell();
+    [RelayCommand] private void OpenShortcutsTab() => OpenShortcuts();
+
+    /// <summary>Opens (or focuses) the PowerShell section, optionally starting a new session and running a command.</summary>
+    public PowerShellViewModel OpenPowerShell(string? command = null, bool newSession = false)
+    {
+        var tab = Tabs.OfType<PowerShellViewModel>().FirstOrDefault();
+        if (tab == null)
+        {
+            tab = new PowerShellViewModel(this, Hub);
+            AddTab(tab);
+        }
+        else SelectedTab = tab;
+        if (newSession || !string.IsNullOrWhiteSpace(command)) tab.NewSession(command);
+        return tab;
+    }
+
+    public ShortcutsViewModel OpenShortcuts() => OpenSingleton(() => new ShortcutsViewModel(this, Hub));
+
     [RelayCommand] private void OpenStartTab() => OpenSingleton(() => new WelcomeViewModel(this, Hub));
     [RelayCommand] private void Import() => Hub.Fire(ImportAsync);
     [RelayCommand] private void Export() => Hub.Fire(ExportAsync);
@@ -1094,6 +1117,7 @@ public sealed partial class MainViewModel : ObservableObject
                         break;
                     case RdpTabViewModel rdp: rdp.Controller.Dispose(); break;
                     case FilesTabViewModel: break;
+                    case PowerShellViewModel ps: ps.Dispose(); break;
                 }
             }
             catch (Exception ex) { Hub.Log.Warn("shutdown", ex.Message); }

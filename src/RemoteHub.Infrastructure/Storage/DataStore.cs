@@ -5,7 +5,7 @@ using RemoteHub.Core.Models;
 
 namespace RemoteHub.Infrastructure.Storage;
 
-public enum DataKind { Folders, Sessions, Credentials, Keys, Snippets, KnownHosts }
+public enum DataKind { Folders, Sessions, Credentials, Keys, Snippets, KnownHosts, Shortcuts, PowerShellScripts }
 
 public sealed class DataChangedEventArgs : EventArgs
 {
@@ -28,6 +28,8 @@ public sealed class DataStore
     private Dictionary<Guid, SshKeyEntry> _keys = new();
     private Dictionary<Guid, Snippet> _snippets = new();
     private Dictionary<Guid, KnownHost> _knownHosts = new();
+    private Dictionary<Guid, Shortcut> _shortcuts = new();
+    private Dictionary<Guid, PowerShellScript> _scripts = new();
 
     public DataStore(Database db) { _db = db; }
 
@@ -74,6 +76,16 @@ public sealed class DataStore
                 Id = r.G("id"), Host = r.S("host"), Port = r.I("port"), Algorithm = r.S("algorithm"), FingerprintSha256 = r.S("fingerprint"),
                 KeyBase64 = r.S("key_base64"), Comment = r.Str("comment"), AddedUtc = r.D("added_utc"), LastSeenUtc = r.DN("last_seen_utc"),
             });
+            var shortcuts = Database.Query(c, "SELECT * FROM shortcuts;", r => new Shortcut
+            {
+                Id = r.G("id"), Name = r.S("name"), Target = r.S("target"), Kind = (ShortcutKind)r.I("kind"), Description = r.Str("description"),
+                NameIsAuto = r.B("name_is_auto"), IconPng = r.BlobN("icon_png"), ThumbnailPng = r.BlobN("thumbnail_png"), IsFavorite = r.B("is_favorite"),
+                SortOrder = r.I("sort_order"), CreatedUtc = r.D("created_utc"), LastOpenedUtc = r.DN("last_opened_utc"), OpenCount = r.I("open_count"),
+            });
+            var scripts = Database.Query(c, "SELECT * FROM powershell_scripts;", r => new PowerShellScript
+            {
+                Id = r.G("id"), Name = r.S("name"), Description = r.Str("description"), Body = r.S("body"), UpdatedUtc = r.D("updated_utc"),
+            });
             lock (_gate)
             {
                 _folders = folders.ToDictionary(f => f.Id);
@@ -82,6 +94,8 @@ public sealed class DataStore
                 _keys = keys.ToDictionary(x => x.Id);
                 _snippets = snippets.ToDictionary(x => x.Id);
                 _knownHosts = known.ToDictionary(x => x.Id);
+                _shortcuts = shortcuts.ToDictionary(x => x.Id);
+                _scripts = scripts.ToDictionary(x => x.Id);
                 // Repair orphans: sessions/folders pointing at missing folders go to the root.
                 foreach (var f in _folders.Values.Where(f => f.ParentId is { } p && !_folders.ContainsKey(p))) f.ParentId = null;
                 foreach (var s in _sessions.Values.Where(s => s.FolderId is { } p && !_folders.ContainsKey(p))) s.FolderId = null;
@@ -98,11 +112,15 @@ public sealed class DataStore
     public IReadOnlyList<SshKeyEntry> Keys { get { lock (_gate) return _keys.Values.Select(k => k.Clone()).OrderBy(k => k.Name, StringComparer.CurrentCultureIgnoreCase).ToList(); } }
     public IReadOnlyList<Snippet> Snippets { get { lock (_gate) return _snippets.Values.Select(s => s.Clone()).OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).ToList(); } }
     public IReadOnlyList<KnownHost> KnownHosts { get { lock (_gate) return _knownHosts.Values.Select(k => k.Clone()).OrderBy(k => k.Host).ThenBy(k => k.Port).ToList(); } }
+    public IReadOnlyList<Shortcut> Shortcuts { get { lock (_gate) return _shortcuts.Values.Select(s => s.Clone()).OrderBy(s => s.SortOrder).ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).ToList(); } }
+    public IReadOnlyList<PowerShellScript> PowerShellScripts { get { lock (_gate) return _scripts.Values.Select(s => s.Clone()).OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).ToList(); } }
 
     public Folder? GetFolder(Guid id) { lock (_gate) return _folders.TryGetValue(id, out var f) ? f.Clone() : null; }
     public Session? GetSession(Guid id) { lock (_gate) return _sessions.TryGetValue(id, out var s) ? s.Clone() : null; }
     public CredentialProfile? GetCredential(Guid? id) { lock (_gate) return id is { } g && _credentials.TryGetValue(g, out var c) ? c.Clone() : null; }
     public SshKeyEntry? GetKey(Guid? id) { lock (_gate) return id is { } g && _keys.TryGetValue(g, out var k) ? k.Clone() : null; }
+    public Shortcut? GetShortcut(Guid id) { lock (_gate) return _shortcuts.TryGetValue(id, out var s) ? s.Clone() : null; }
+    public PowerShellScript? GetPowerShellScript(Guid id) { lock (_gate) return _scripts.TryGetValue(id, out var s) ? s.Clone() : null; }
 
     /// <summary>Sessions that use a credential, directly or through folder defaults (shown before deleting a credential).</summary>
     public int CountCredentialUsage(Guid credentialId)
@@ -333,6 +351,68 @@ public sealed class DataStore
         _db.Write((c, tx) => Database.Exec(c, "DELETE FROM snippets WHERE id = $id;", tx, ("$id", id.ToString())));
         lock (_gate) _snippets.Remove(id);
         Raise(DataKind.Snippets, id);
+    }
+
+    // ---------- Shortcuts ----------
+    public void SaveShortcut(Shortcut shortcut)
+    {
+        if (string.IsNullOrWhiteSpace(shortcut.Name)) throw new ArgumentException("Shortcut name is required.");
+        if (string.IsNullOrWhiteSpace(shortcut.Target)) throw new ArgumentException("Shortcut target is required.");
+        var copy = shortcut.Clone();
+        _db.Write((c, tx) => Database.Exec(c, """
+            INSERT INTO shortcuts (id, name, target, kind, description, name_is_auto, icon_png, thumbnail_png, is_favorite, sort_order, created_utc, last_opened_utc, open_count)
+            VALUES ($id, $n, $t, $k, $d, $auto, $icon, $thumb, $fav, $o, $cr, $lo, $oc)
+            ON CONFLICT(id) DO UPDATE SET name = $n, target = $t, kind = $k, description = $d, name_is_auto = $auto, icon_png = $icon, thumbnail_png = $thumb,
+                is_favorite = $fav, sort_order = $o, last_opened_utc = $lo, open_count = $oc;
+            """, tx, ("$id", copy.Id.ToString()), ("$n", copy.Name), ("$t", copy.Target), ("$k", (int)copy.Kind), ("$d", copy.Description),
+            ("$auto", copy.NameIsAuto ? 1 : 0), ("$icon", copy.IconPng), ("$thumb", copy.ThumbnailPng), ("$fav", copy.IsFavorite ? 1 : 0),
+            ("$o", copy.SortOrder), ("$cr", copy.CreatedUtc.Iso()), ("$lo", copy.LastOpenedUtc.Db()), ("$oc", copy.OpenCount)));
+        lock (_gate) _shortcuts[copy.Id] = copy;
+        Raise(DataKind.Shortcuts, copy.Id);
+    }
+
+    public void DeleteShortcut(Guid id)
+    {
+        _db.Write((c, tx) => Database.Exec(c, "DELETE FROM shortcuts WHERE id = $id;", tx, ("$id", id.ToString())));
+        lock (_gate) _shortcuts.Remove(id);
+        Raise(DataKind.Shortcuts, id);
+    }
+
+    public void MarkShortcutOpened(Guid id)
+    {
+        Shortcut? s;
+        lock (_gate)
+        {
+            if (!_shortcuts.TryGetValue(id, out s)) return;
+            s.LastOpenedUtc = DateTimeOffset.UtcNow;
+            s.OpenCount++;
+            s = s.Clone();
+        }
+        _db.Write((c, tx) => Database.Exec(c, "UPDATE shortcuts SET last_opened_utc = $lo, open_count = $oc WHERE id = $id;", tx,
+            ("$lo", s.LastOpenedUtc.Db()), ("$oc", s.OpenCount), ("$id", id.ToString())));
+        Raise(DataKind.Shortcuts, id);
+    }
+
+    // ---------- PowerShell scripts ----------
+    public void SavePowerShellScript(PowerShellScript script)
+    {
+        if (string.IsNullOrWhiteSpace(script.Name)) throw new ArgumentException("Script name is required.");
+        if (string.IsNullOrWhiteSpace(script.Body)) throw new ArgumentException("The script is empty.");
+        var copy = script.Clone();
+        copy.UpdatedUtc = DateTimeOffset.UtcNow;
+        _db.Write((c, tx) => Database.Exec(c, """
+            INSERT INTO powershell_scripts (id, name, description, body, updated_utc) VALUES ($id, $n, $d, $b, $u)
+            ON CONFLICT(id) DO UPDATE SET name = $n, description = $d, body = $b, updated_utc = $u;
+            """, tx, ("$id", copy.Id.ToString()), ("$n", copy.Name), ("$d", copy.Description), ("$b", copy.Body), ("$u", copy.UpdatedUtc.Iso())));
+        lock (_gate) _scripts[copy.Id] = copy;
+        Raise(DataKind.PowerShellScripts, copy.Id);
+    }
+
+    public void DeletePowerShellScript(Guid id)
+    {
+        _db.Write((c, tx) => Database.Exec(c, "DELETE FROM powershell_scripts WHERE id = $id;", tx, ("$id", id.ToString())));
+        lock (_gate) _scripts.Remove(id);
+        Raise(DataKind.PowerShellScripts, id);
     }
 
     // ---------- Known hosts ----------

@@ -179,6 +179,9 @@
                                         <MenuItem.Icon><c:IconView Data="{StaticResource Icon.Template}" Width="13" Height="13"/></MenuItem.Icon>
                                     </MenuItem>
                                     <Separator/>
+                                    <MenuItem Header="PowerShell sessions" Click="OnOpenPowerShell"><MenuItem.Icon><c:IconView Data="{StaticResource Icon.PowerShell}" Width="13" Height="13"/></MenuItem.Icon></MenuItem>
+                                    <MenuItem Header="Shortcuts" Click="OnOpenShortcuts"><MenuItem.Icon><c:IconView Data="{StaticResource Icon.Bookmark}" Width="13" Height="13"/></MenuItem.Icon></MenuItem>
+                                    <Separator/>
                                     <MenuItem Header="Snippets" Click="OnOpenSnippets"><MenuItem.Icon><c:IconView Data="{StaticResource Icon.Snippet}" Width="13" Height="13"/></MenuItem.Icon></MenuItem>
                                     <MenuItem Header="TFTP server" Click="OnOpenTftp"><MenuItem.Icon><c:IconView Data="{StaticResource Icon.Server}" Width="13" Height="13"/></MenuItem.Icon></MenuItem>
                                     <MenuItem Header="SMB file copy" Click="OnOpenSmbCopy"><MenuItem.Icon><c:IconView Data="{StaticResource Icon.Transfer}" Width="13" Height="13"/></MenuItem.Icon></MenuItem>
@@ -220,6 +223,8 @@
                             </StackPanel>
                         </Border>
                         <c:IconButton Icon="{StaticResource Icon.Command}" IconSize="18" Command="{Binding ShowPaletteCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Command palette (Ctrl+K)" AutomationProperties.Name="Command palette"/>
+                        <c:IconButton Icon="{StaticResource Icon.PowerShell}" IconSize="18" Command="{Binding OpenPowerShellTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="PowerShell sessions" AutomationProperties.Name="PowerShell" Foreground="#2F8FD8"/>
+                        <c:IconButton Icon="{StaticResource Icon.Bookmark}" IconSize="18" Command="{Binding OpenShortcutsTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Shortcuts" AutomationProperties.Name="Shortcuts"/>
                         <c:IconButton Icon="{StaticResource Icon.Key}" IconSize="18" Command="{Binding OpenVaultTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Credentials, keys and known hosts" AutomationProperties.Name="Vault"/>
                         <c:IconButton Icon="{StaticResource Icon.Home}" IconSize="18" Command="{Binding OpenStartTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Start page (Home)" AutomationProperties.Name="Start page"/>
                         <c:IconButton Icon="{StaticResource Icon.Settings}" IconSize="18" Command="{Binding OpenSettingsTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Settings (Ctrl+,)" AutomationProperties.Name="Settings" Margin="0,0,8,0"/>

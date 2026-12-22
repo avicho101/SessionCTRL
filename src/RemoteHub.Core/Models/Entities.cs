@@ -193,6 +193,53 @@ public sealed class Snippet
     public Snippet Clone() => (Snippet)MemberwiseClone();
 }
 
+/// <summary>A reusable local PowerShell script shown in the PowerShell section.</summary>
+public sealed class PowerShellScript
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public string? Description { get; set; }
+    public string Body { get; set; } = "";
+    public DateTimeOffset UpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
+
+    public PowerShellScript Clone() => (PowerShellScript)MemberwiseClone();
+}
+
+/// <summary>What a shortcut launches when opened.</summary>
+public enum ShortcutKind
+{
+    Url = 0,
+    File = 1,
+    Folder = 2,
+    Command = 3,
+}
+
+/// <summary>A saved link, file, folder or command card in the Shortcuts section.</summary>
+public sealed class Shortcut
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public string Target { get; set; } = "";
+    public ShortcutKind Kind { get; set; } = ShortcutKind.Url;
+    public string? Description { get; set; }
+    /// <summary>True while the name is still generated from the title/host and may be refreshed by a preview.</summary>
+    public bool NameIsAuto { get; set; }
+    public byte[]? IconPng { get; set; }
+    public byte[]? ThumbnailPng { get; set; }
+    public bool IsFavorite { get; set; }
+    public int SortOrder { get; set; }
+    public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? LastOpenedUtc { get; set; }
+    public int OpenCount { get; set; }
+
+    public Shortcut Clone() => new()
+    {
+        Id = Id, Name = Name, Target = Target, Kind = Kind, Description = Description, NameIsAuto = NameIsAuto,
+        IconPng = IconPng?.ToArray(), ThumbnailPng = ThumbnailPng?.ToArray(), IsFavorite = IsFavorite, SortOrder = SortOrder,
+        CreatedUtc = CreatedUtc, LastOpenedUtc = LastOpenedUtc, OpenCount = OpenCount,
+    };
+}
+
 public enum AuditKind
 {
     Connect,

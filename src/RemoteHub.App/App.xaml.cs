@@ -94,6 +94,7 @@ public partial class App : Application
         sc.AddSingleton<TftpService>();
         sc.AddSingleton<KeepSignedInService>();
         sc.AddSingleton<WakeOnLanService>();
+        sc.AddSingleton<LinkPreviewService>();
         sc.AddSingleton<Hub>();
         sc.AddSingleton<MainViewModel>();
         _services = sc.BuildServiceProvider();

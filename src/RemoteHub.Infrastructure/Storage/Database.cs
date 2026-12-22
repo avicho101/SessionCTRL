@@ -140,6 +140,30 @@ public sealed class Database
             );
             """),
         (2, "Session Wake-on-LAN MAC address", "ALTER TABLE sessions ADD COLUMN mac_address TEXT NULL;"),
+        (3, "PowerShell scripts and Shortcuts", """
+            CREATE TABLE powershell_scripts (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT NULL,
+                body TEXT NOT NULL,
+                updated_utc TEXT NOT NULL
+            );
+            CREATE TABLE shortcuts (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                target TEXT NOT NULL,
+                kind INTEGER NOT NULL DEFAULT 0,
+                description TEXT NULL,
+                name_is_auto INTEGER NOT NULL DEFAULT 0,
+                icon_png BLOB NULL,
+                thumbnail_png BLOB NULL,
+                is_favorite INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_utc TEXT NOT NULL,
+                last_opened_utc TEXT NULL,
+                open_count INTEGER NOT NULL DEFAULT 0
+            );
+            """),
     };
 
     public static int LatestVersion => Migrations[^1].Version;
@@ -303,6 +327,7 @@ internal static class ReaderExtensions
     public static DateTimeOffset D(this SqliteDataReader r, string col) => DateTimeOffset.TryParse(r.S(col), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var d) ? d : DateTimeOffset.MinValue;
     public static DateTimeOffset? DN(this SqliteDataReader r, string col) => r.Str(col) is { } s && DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var d) ? d : null;
     public static byte[] Blob(this SqliteDataReader r, string col) => (byte[])r[col];
+    public static byte[]? BlobN(this SqliteDataReader r, string col) { var i = r.GetOrdinal(col); return r.IsDBNull(i) ? null : (byte[])r[i]; }
     public static string Iso(this DateTimeOffset d) => d.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
     public static object Db(this DateTimeOffset? d) => d is { } v ? v.Iso() : DBNull.Value;
     public static object Db(this Guid? g) => g is { } v ? v.ToString() : DBNull.Value;
