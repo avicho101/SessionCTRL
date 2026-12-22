@@ -8,6 +8,7 @@ using RemoteHub.App.ViewModels;
 using RemoteHub.App.Views;
 using RemoteHub.Core.Abstractions;
 using RemoteHub.Infrastructure.Connections;
+using RemoteHub.Infrastructure.Networking;
 using RemoteHub.Infrastructure.Security;
 using RemoteHub.Infrastructure.Services;
 using RemoteHub.Infrastructure.Ssh;
@@ -92,6 +93,7 @@ public partial class App : Application
         sc.AddSingleton<TerminalEnvironment>();
         sc.AddSingleton<TftpService>();
         sc.AddSingleton<KeepSignedInService>();
+        sc.AddSingleton<WakeOnLanService>();
         sc.AddSingleton<Hub>();
         sc.AddSingleton<MainViewModel>();
         _services = sc.BuildServiceProvider();

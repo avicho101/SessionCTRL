@@ -211,6 +211,98 @@ internal static class RdpMultimon
     }
 }
 
+/// <summary>
+/// Sends keystrokes to the remote session through <c>IMsRdpClientNonScriptable::SendKeys</c> (scan-code input, up to
+/// 20 keys per call, delivered atomically). The control reads each key's PC/AT scan code from the low byte of the
+/// key-data value (extended keys carry the E0 prefix in bit 8) and uses the key-up array for press/release; the
+/// sequence is delivered straight to the remote session for combinations Windows normally intercepts locally
+/// (Ctrl+Alt+Del, Windows key combinations, Alt+Tab).
+/// </summary>
+internal static class RdpKeyboard
+{
+    private static readonly Guid IidNonScriptable = new("2f079c4c-87b2-4afd-97ab-20cdb43038ae");
+    // IMsRdpClientNonScriptable follows IMsTscNonScriptable (3 + 10 slots): NotifyRedirectDeviceChange = 13, SendKeys = 14.
+    private const int SlotSendKeys = 14;
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int SendKeysFn(IntPtr self, int numKeys, IntPtr keyUp, IntPtr keyData);
+
+    public static bool TrySend(object ocx, IReadOnlyList<RdpScanKey> keys, out string? error)
+    {
+        error = null;
+        if (keys.Count is 0 or > 20) { error = "key count out of range"; return false; }
+        var unknown = Marshal.GetIUnknownForObject(ocx);
+        var iid = IidNonScriptable;
+        var hr = Marshal.QueryInterface(unknown, ref iid, out var p);
+        if (hr != 0 || p == IntPtr.Zero) { Marshal.Release(unknown); error = $"QueryInterface(IMsRdpClientNonScriptable) = 0x{hr:X8}"; return false; }
+        var upPtr = Marshal.AllocHGlobal(keys.Count * 2);
+        var dataPtr = Marshal.AllocHGlobal(keys.Count * 4);
+        try
+        {
+            for (var i = 0; i < keys.Count; i++)
+            {
+                var k = keys[i];
+                // The control reads the key's scan code from the low byte of the key data; key-up vs key-down is
+                // carried by the pbArrayKeyUp array (bit 31 of the data is kept in sync for completeness).
+                var d = (k.ScanCode & 0xFF) | (k.Extended ? 0x0100 : 0);
+                if (k.KeyUp) d |= unchecked((int)0xC0000000);
+                Marshal.WriteInt16(upPtr, i * 2, (short)(k.KeyUp ? -1 : 0));
+                Marshal.WriteInt32(dataPtr, i * 4, d);
+            }
+            var vtable = Marshal.ReadIntPtr(p);
+            var fn = Marshal.GetDelegateForFunctionPointer<SendKeysFn>(Marshal.ReadIntPtr(vtable, SlotSendKeys * IntPtr.Size));
+            var result = fn(p, keys.Count, upPtr, dataPtr);
+            if (result != 0) { error = $"SendKeys returned 0x{result:X8}"; return false; }
+            return true;
+        }
+        catch (Exception ex) when (ex is EntryPointNotFoundException or InvalidCastException or COMException or ArgumentException)
+        {
+            error = ex.GetType().Name + ": " + ex.Message;
+            return false;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(upPtr);
+            Marshal.FreeHGlobal(dataPtr);
+            Marshal.Release(p);
+            Marshal.Release(unknown);
+        }
+    }
+}
+
+internal readonly record struct RdpScanKey(int ScanCode, bool Extended, bool KeyUp)
+{
+    public static RdpScanKey Press(int scanCode, bool extended = false) => new(scanCode, extended, false);
+    public static RdpScanKey Release(int scanCode, bool extended = false) => new(scanCode, extended, true);
+}
+
+/// <summary>Presets for the RDP "Send keys" menu, defined as PC/AT set-1 scan codes.</summary>
+internal static class RdpKeyPresets
+{
+    private const int Esc = 0x01, Tab = 0x0F, Ctrl = 0x1D, Shift = 0x2A, Alt = 0x38, Delete = 0x53, Win = 0x5B, PrintScan = 0x37;
+    private const int KeyD = 0x20, KeyE = 0x12, KeyR = 0x13;
+
+    public static IReadOnlyList<RdpScanKey>? For(string preset)
+    {
+        static RdpScanKey D(int s, bool ext = false) => RdpScanKey.Press(s, ext);
+        static RdpScanKey U(int s, bool ext = false) => RdpScanKey.Release(s, ext);
+        return preset switch
+        {
+            "ctrl-alt-del" => new[] { D(Ctrl), D(Alt), D(Delete, true), U(Delete, true), U(Alt), U(Ctrl) },
+            "esc" => new[] { D(Esc), U(Esc) },
+            "ctrl-esc" => new[] { D(Ctrl), D(Esc), U(Esc), U(Ctrl) },
+            "alt-tab" => new[] { D(Alt), D(Tab), U(Tab), U(Alt) },
+            "alt-shift-tab" => new[] { D(Alt), D(Shift), D(Tab), U(Tab), U(Shift), U(Alt) },
+            "win" => new[] { D(Win, true), U(Win, true) },
+            "win-d" => new[] { D(Win, true), D(KeyD), U(KeyD), U(Win, true) },
+            "win-e" => new[] { D(Win, true), D(KeyE), U(KeyE), U(Win, true) },
+            "win-r" => new[] { D(Win, true), D(KeyR), U(KeyR), U(Win, true) },
+            "printscreen" => new[] { D(Shift, true), D(PrintScan, true), U(PrintScan, true), U(Shift, true) },
+            _ => null,
+        };
+    }
+}
+
 /// <summary>Human-readable texts for RDP disconnect reasons and logon errors.</summary>
 internal static class RdpReasons
 {

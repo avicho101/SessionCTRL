@@ -111,8 +111,8 @@ public partial class DetachedWindow : Window
     {
         if (!IsFullScreen) return;
         _bar?.Detach();
-        _tab.IsMultiMonitorFullScreen = false;
         _tab.IsSessionFullScreen = false;
+        _tab.IsMultiMonitorFullScreen = false;
         if (_returnIndex is { } index)
         {
             _main.DockBack(_tab, index); // the main window closes this window
@@ -164,7 +164,7 @@ public partial class DetachedWindow : Window
 
     private void OnDockBack(object sender, RoutedEventArgs e)
     {
-        if (IsFullScreen) { _tab.IsMultiMonitorFullScreen = false; _tab.IsSessionFullScreen = false; }
+        if (IsFullScreen) { _tab.IsSessionFullScreen = false; _tab.IsMultiMonitorFullScreen = false; }
         _main.DockBack(_tab);
     }
 

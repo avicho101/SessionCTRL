@@ -47,7 +47,7 @@ public sealed class DataStore
             var sessions = Database.Query(c, "SELECT * FROM sessions;", r => new Session
             {
                 Id = r.G("id"), FolderId = r.GN("folder_id"), Name = r.S("name"), Protocol = (ConnectionProtocol)r.I("protocol"),
-                Host = r.S("host"), Port = r.IN("port"), Tags = FromJson<List<string>>(r.S("tags_json")) ?? new(),
+                Host = r.S("host"), Port = r.IN("port"), MacAddress = r.Str("mac_address"), Tags = FromJson<List<string>>(r.S("tags_json")) ?? new(),
                 IsFavorite = r.B("is_favorite"), IsTemplate = r.B("is_template"), Notes = r.Str("notes"), ColorTag = r.Str("color_tag"),
                 SortOrder = r.I("sort_order"), CreatedUtc = r.D("created_utc"), LastConnectedUtc = r.DN("last_connected_utc"),
                 ConnectCount = r.I("connect_count"), Settings = FromJson<SettingsBag>(r.S("settings_json")) ?? new(),
@@ -222,13 +222,13 @@ public sealed class DataStore
     }
 
     private static void UpsertSession(SqliteConnection c, SqliteTransaction tx, Session s) => Database.Exec(c, """
-        INSERT INTO sessions (id, folder_id, name, protocol, host, port, tags_json, is_favorite, is_template, notes, color_tag, sort_order,
+        INSERT INTO sessions (id, folder_id, name, protocol, host, port, mac_address, tags_json, is_favorite, is_template, notes, color_tag, sort_order,
                               created_utc, last_connected_utc, connect_count, settings_json, forwards_json)
-        VALUES ($id, $f, $n, $pr, $h, $po, $t, $fav, $tpl, $notes, $color, $o, $cr, $lc, $cc, $s, $fw)
-        ON CONFLICT(id) DO UPDATE SET folder_id = $f, name = $n, protocol = $pr, host = $h, port = $po, tags_json = $t, is_favorite = $fav,
+        VALUES ($id, $f, $n, $pr, $h, $po, $mac, $t, $fav, $tpl, $notes, $color, $o, $cr, $lc, $cc, $s, $fw)
+        ON CONFLICT(id) DO UPDATE SET folder_id = $f, name = $n, protocol = $pr, host = $h, port = $po, mac_address = $mac, tags_json = $t, is_favorite = $fav,
             is_template = $tpl, notes = $notes, color_tag = $color, sort_order = $o, last_connected_utc = $lc, connect_count = $cc,
             settings_json = $s, forwards_json = $fw;
-        """, tx, ("$id", s.Id.ToString()), ("$f", s.FolderId.Db()), ("$n", s.Name), ("$pr", (int)s.Protocol), ("$h", s.Host), ("$po", s.Port),
+        """, tx, ("$id", s.Id.ToString()), ("$f", s.FolderId.Db()), ("$n", s.Name), ("$pr", (int)s.Protocol), ("$h", s.Host), ("$po", s.Port), ("$mac", s.MacAddress),
         ("$t", ToJson(s.Tags)), ("$fav", s.IsFavorite ? 1 : 0), ("$tpl", s.IsTemplate ? 1 : 0), ("$notes", s.Notes), ("$color", s.ColorTag),
         ("$o", s.SortOrder), ("$cr", s.CreatedUtc.Iso()), ("$lc", s.LastConnectedUtc.Db()), ("$cc", s.ConnectCount), ("$s", ToJson(s.Settings)),
         ("$fw", ToJson(s.PortForwards)));

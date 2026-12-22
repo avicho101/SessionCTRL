@@ -41,6 +41,8 @@ public static class SessionValidator
         }
 
         if (session.Port is { } p && (p < 1 || p > 65535)) issues.Add(new("Port", "Port must be between 1 and 65535."));
+        if (!string.IsNullOrWhiteSpace(session.MacAddress) && !Networking.WakeOnLan.TryParseMac(session.MacAddress, out _))
+            issues.Add(new("MacAddress", "Enter a MAC address like AA:BB:CC:DD:EE:FF."));
 
         var s = session.Settings;
         if (s.ConnectTimeoutSeconds is { } t && (t < 2 || t > 300)) issues.Add(new("ConnectTimeoutSeconds", "Timeout must be between 2 and 300 seconds."));

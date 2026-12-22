@@ -14,7 +14,9 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
 - Dual-pane SFTP browser with a persistent transfer queue (SCP fallback)
 - Host-key verification and RDP certificate checks; local, remote and dynamic (SOCKS) port forwarding
 - **Detachable tabs** for SSH terminals, file browsers and Remote Desktop, plus **full screen sessions** on the current or any other display, with an auto-hiding bar. Full screen never drops an RDP session: it resizes live when the server supports it and otherwise scales the picture
-- **Two-screen extended mode for RDP**: true multi-monitor RDP inside RemoteHub's full screen, where each connected display becomes its own extended remote monitor (appears as a toolbar button when 2+ displays are attached, and in the display menus)
+- **Two-screen extended mode for RDP**: true multi-monitor RDP inside RemoteHub's full screen, where each connected display becomes its own extended remote monitor (toolbar button when 2+ displays are attached, display menus, and a per-session *Open on all displays (extended)* setting). Using two-screen mode remembers it for that session, so the next connect opens on both displays directly
+- **RDP “Send keys” menu**: one-click Ctrl+Alt+Del, Ctrl+Esc, Alt+Tab, Alt+Shift+Tab, Windows key, Win+D, Win+E, Win+R and Print Screen sent straight to the remote session
+- **Wake-on-LAN**: optional MAC address per session; **Wake PC and connect** sends the magic packet and connects as soon as the host answers
 - **Quick Reconnect** button on the title of any tab whose session is disconnected or failed
 - Built-in tools: a **TFTP server** (with large-block options) and **fast SMB file copy** to, from or between Windows PCs, with a *This PC* picker for local drives and folders
 - Optional **Stay signed in while a session is connected** (Settings → General): keeps Windows from locking or signing out for inactivity mid-session, even under a domain inactivity policy
@@ -183,6 +185,26 @@ RemoteHub.App             (WPF, net8.0-windows10.0.19041)
   On a control that doesn't support multi-monitor, RemoteHub falls back to one wide desktop at the
   combined resolution (SmartSizing if the server can't resize live). The external client's *Use all
   monitors* RDP option remains available per session as *Open in Remote Desktop Connection*.
+  **Remembered per session:** entering two-screen mode (toolbar, tab menu or the full-screen bar's
+  Display menu) stores *Open on all displays (extended)* on the session, so its next connect opens
+  directly on both displays without another click; choosing a single display from the bar clears the
+  preference, while simply leaving full screen keeps it. The same option can be set explicitly in
+  the session editor (RDP settings, inherited like every other setting) and falls back to the normal
+  Display mode when only one display is connected.
+- **Send keys (RDP).** The keyboard button in the RDP toolbar opens a menu of key combinations that
+  are awkward or impossible to send from the local keyboard: Ctrl+Alt+Del (secure attention),
+  Ctrl+Esc, Alt+Tab, Alt+Shift+Tab, Windows key, Win+D, Win+E, Win+R and Print Screen. They are sent
+  with the control's `IMsRdpClientNonScriptable::SendKeys` as scan-code sequences (up to 20 keys,
+  one atomic call), so nothing is sent to the local desktop.
+- **Wake-on-LAN.** Each session can store an optional MAC address (Edit session → Wake-on-LAN MAC
+  address; formats like `AA:BB:CC:DD:EE:FF`, `AA-BB-CC-DD-EE-FF`, `AABB.CCDD.EEFF` or plain hex
+  are accepted and normalized). The explorer context menu, the command palette
+  (*Wake PC and connect (Wake-on-LAN)*) and the `session.wake` command send a 102-byte magic packet to
+  the limited broadcast address and each active adapter's subnet broadcast on UDP ports 9 and 7,
+  record it in the activity history, then poll the session's host and port every 2 seconds. When the
+  PC answers (normally within a few seconds to a minute) the session connects automatically; after
+  two minutes without an answer a notification explains what to check. Works for RDP, SFTP and SSH
+  sessions.
 - **Quick Reconnect.** When a session tab's connection is stopped, failed or idle, a Reconnect button
   appears on the tab title (next to Close). One click reconnects that tab without selecting it first.
 - **Maximized window and the taskbar.** RemoteHub's borderless window sizes itself to the work area of
@@ -388,6 +410,13 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
 - [ ] Search by name, host and tag; protocol, favorite, connected and tag filters work.
 - [ ] Ctrl+click several sessions and use Bulk edit.
 - [ ] Quick connect `user@host:2222` opens a tab; Shift+Enter saves it.
+- [ ] Edit a session: the *Wake-on-LAN MAC address* field accepts `AA:BB:CC:DD:EE:FF` (and the other
+      formats), saves it normalized, and rejects garbage with a clear error.
+- [ ] On a PC whose network adapter and BIOS have Wake-on-LAN enabled (currently off or asleep),
+      right-click its session → *Wake PC and connect*: a “Wake PC” notification appears, the magic
+      packet is recorded in Activity, the PC boots, and the session opens and connects by itself
+      when the host answers. A session without a MAC address explains how to add one; a host that
+      never answers times out after two minutes with a hint.
 - [ ] Close RemoteHub with tabs open, reopen it: the tabs, layout and window position come back.
 - [ ] Disconnect a session tab: a Reconnect button appears on its tab title next to Close; clicking it
       reconnects that tab directly (also for RDP and file browser tabs, failed or idle sessions).
@@ -445,6 +474,18 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       on the primary display. *Display* in the bar switches back to a single display; leaving full
       screen docks the tab back, reconnects once, and shows the normal single-monitor desktop in the
       tab. With a single display connected the two-screen button is hidden.
+- [ ] Remembered extended mode: after entering two-screen mode once on a session, exit full screen
+      and connect that session again (or restart RemoteHub and reconnect): it opens directly in
+      two-screen extended mode without clicking the button. The session editor shows *Open on all
+      displays (extended)* as On for that session. Choosing a single display from the full screen
+      bar's Display menu turns the setting back off; the setting also works when turned on from the
+      session editor or a folder's defaults.
+- [ ] Send keys: with an RDP session connected, open the keyboard button in the RDP toolbar. The
+      menu lists Ctrl+Alt+Del, Ctrl+Esc, Alt+Tab, Alt+Shift+Tab, Windows key, Win+D, Win+E, Win+R and
+      Print Screen. *Windows key* opens the remote Start menu (send it again or Ctrl+Esc to close),
+      *Ctrl+Alt+Del* shows the remote security screen (Esc closes it), *Win+D* shows the remote
+      desktop, and the local keyboard/mouse keep working normally. The menu is hidden while the
+      session is not connected.
 - [ ] Full screen on a second display from the bar or tab menu works, and the bar can move the session
       to another display.
 - [ ] Redirection (clipboard, audio, microphone, drives, printers, smart cards) is off by default,

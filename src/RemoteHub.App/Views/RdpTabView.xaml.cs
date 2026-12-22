@@ -81,4 +81,24 @@ public partial class RdpTabView : UserControl
     {
         if (_vm != null) DisplayMenus.Fill(sender, e, m => _vm.FullScreenCommand.Execute(m), () => _vm.FullScreenAllDisplaysCommand.Execute(null));
     }
+
+    private void OnSendKeysClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: { } menu } button) return;
+        menu.PlacementTarget = button;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
+    private void OnSendKeyItem(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: string preset })
+        {
+            var vm = _vm;
+            // Let the menu close first so keyboard focus can move back to the remote desktop before the keys are sent.
+            Dispatcher.BeginInvoke(() => vm?.SendRemoteKeys(preset), DispatcherPriority.Background);
+        }
+        e.Handled = true;
+    }
 }

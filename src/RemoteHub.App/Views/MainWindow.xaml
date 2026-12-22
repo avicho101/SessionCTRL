@@ -110,6 +110,7 @@
 
         <ContextMenu x:Key="SessionMenu">
             <MenuItem Header="Connect" Click="OnMenuConnect" InputGestureText="Enter" FontWeight="SemiBold"/>
+            <MenuItem Header="Wake PC and connect" Click="OnMenuWakePc" ToolTip="Sends a Wake-on-LAN magic packet to the PC's MAC address, then connects as soon as the host answers"/>
             <MenuItem Header="Open terminal" Click="OnMenuOpenTerminal"/>
             <MenuItem Header="Open file browser" Click="OnMenuOpenFiles"/>
             <Separator/>

@@ -88,6 +88,16 @@
                         <TextBox Text="{Binding TagsText, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="prod, linux, web" AutomationProperties.Name="Tags"/>
                     </StackPanel>
                 </Grid>
+                <Grid Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="16"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Wake-on-LAN MAC address (optional)" Style="{StaticResource Text.Label}"/>
+                        <TextBox Text="{Binding MacAddress, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="AA:BB:CC:DD:EE:FF" AutomationProperties.Name="Wake-on-LAN MAC address"/>
+                        <TextBlock Style="{StaticResource Text.Error}" Text="{Binding MacError}" TextWrapping="Wrap" Visibility="{Binding MacError, Converter={StaticResource NullToVis}}"/>
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Style="{StaticResource Text.Small}" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="0,0,0,6"
+                               Text="Enables “Wake PC and connect”: a magic packet wakes the PC, then RemoteHub connects as soon as its port answers."/>
+                </Grid>
                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                     <TextBlock Text="Color" Style="{StaticResource Text.Label}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                     <ItemsControl ItemsSource="{Binding Colors}" Focusable="False">

@@ -67,6 +67,7 @@ public sealed partial class SessionEditorViewModel : TabViewModel
         _name = session.Name;
         _host = session.Host;
         _port = session.Port?.ToString() ?? "";
+        _macAddress = session.MacAddress ?? "";
         _protocol = ProtocolChoice.All.First(p => p.Value == session.Protocol);
         _folder = Folders.FirstOrDefault(f => f.Id == session.FolderId) ?? Folders[0];
         _tagsText = string.Join(", ", session.Tags);
@@ -94,6 +95,7 @@ public sealed partial class SessionEditorViewModel : TabViewModel
     [ObservableProperty] private string _name;
     [ObservableProperty] private string _host;
     [ObservableProperty] private string _port;
+    [ObservableProperty] private string _macAddress;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsSsh), nameof(IsRdp), nameof(PortPlaceholder), nameof(CanTestLogin))] private ProtocolChoice _protocol;
     [ObservableProperty] private FolderChoice _folder;
     [ObservableProperty] private string _tagsText;
@@ -104,6 +106,7 @@ public sealed partial class SessionEditorViewModel : TabViewModel
     [ObservableProperty] private string? _nameError;
     [ObservableProperty] private string? _hostError;
     [ObservableProperty] private string? _portError;
+    [ObservableProperty] private string? _macError;
     [ObservableProperty] private string? _formError;
     [ObservableProperty] private bool _isTesting;
     [ObservableProperty] private string? _testResult;
@@ -120,6 +123,7 @@ public sealed partial class SessionEditorViewModel : TabViewModel
     partial void OnNameChanged(string value) { NameError = null; MarkDirty(); }
     partial void OnHostChanged(string value) { HostError = null; MarkDirty(); }
     partial void OnPortChanged(string value) { PortError = null; MarkDirty(); }
+    partial void OnMacAddressChanged(string value) { MacError = null; MarkDirty(); }
     partial void OnProtocolChanged(ProtocolChoice value) { Editor.SetContext(Folder.Id, value.Value); MarkDirty(); }
     partial void OnFolderChanged(FolderChoice value) { Editor.SetContext(value?.Id, Protocol.Value); MarkDirty(); }
     partial void OnTagsTextChanged(string value) => MarkDirty();
@@ -163,12 +167,16 @@ public sealed partial class SessionEditorViewModel : TabViewModel
     /// <summary>Builds the session from the form. Returns null and sets errors when invalid.</summary>
     private Session? BuildSession(bool forTest = false)
     {
-        NameError = HostError = PortError = FormError = null;
+        NameError = HostError = PortError = MacError = FormError = null;
         var s = _original.Clone();
         s.Name = string.IsNullOrWhiteSpace(Name) && forTest ? Host.Trim() : Name.Trim();
         s.Host = Host.Trim();
         s.Protocol = Protocol.Value;
         s.FolderId = Folder?.Id;
+        var macText = MacAddress.Trim();
+        if (macText.Length == 0) s.MacAddress = null;
+        else if (Core.Networking.WakeOnLan.TryParseMac(macText, out var macBytes)) s.MacAddress = Core.Networking.WakeOnLan.FormatMac(macBytes);
+        else { MacError = "Enter a MAC address like AA:BB:CC:DD:EE:FF (or leave it empty)."; return null; }
         s.Tags = TagsText.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(t => t.TrimStart('#')).Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         s.IsFavorite = IsFavorite;
@@ -192,6 +200,7 @@ public sealed partial class SessionEditorViewModel : TabViewModel
                 case "Name": NameError ??= i.Message; break;
                 case "Host": HostError ??= i.Message; break;
                 case "Port": PortError ??= i.Message; break;
+                case "MacAddress": MacError ??= i.Message; break;
                 default:
                     if (Editor[i.Field] is { } row) row.Error = i.Message;
                     else FormError ??= i.Message;
@@ -200,8 +209,8 @@ public sealed partial class SessionEditorViewModel : TabViewModel
         }
         if (s.Settings.JumpHostSessionId is { } jump && jump != Guid.Empty && CreatesJumpCycle(s.Id, jump))
             Editor[nameof(SettingsBag.JumpHostSessionId)]!.Error = "This jump host already routes through this session.";
-        if (issues.Count > 0 && FormError == null && (NameError ?? HostError ?? PortError) == null) FormError = "Some settings are not valid.";
-        if (NameError != null || HostError != null || PortError != null || FormError != null || Editor.HasErrors) return null;
+        if (issues.Count > 0 && FormError == null && (NameError ?? HostError ?? PortError ?? MacError) == null) FormError = "Some settings are not valid.";
+        if (NameError != null || HostError != null || PortError != null || MacError != null || FormError != null || Editor.HasErrors) return null;
         return s;
     }
 

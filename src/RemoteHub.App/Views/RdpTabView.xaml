@@ -14,6 +14,26 @@
                     </c:IconButton>
                     <c:IconButton Icon="{StaticResource Icon.DualScreen}" ToolTip="Extended across all displays: one wide remote desktop spanning both screens" Command="{Binding FullScreenAllDisplaysCommand}"
                                   AutomationProperties.Name="Full screen extended across all displays" Visibility="{Binding HasMultipleMonitors, Converter={StaticResource BoolToVis}}"/>
+                    <c:IconButton x:Name="SendKeysButton" Icon="{StaticResource Icon.Keyboard}" ToolTip="Send keys to the remote session (Ctrl+Alt+Del, Alt+Tab, Windows key…)" AutomationProperties.Name="Send keys" Click="OnSendKeysClick"
+                                  Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}}">
+                        <c:IconButton.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Ctrl+Alt+Del" InputGestureText="Secure attention" Tag="ctrl-alt-del" Click="OnSendKeyItem"/>
+                                <MenuItem Header="Ctrl+Esc" InputGestureText="Start menu" Tag="ctrl-esc" Click="OnSendKeyItem"/>
+                                <MenuItem Header="Esc" Tag="esc" Click="OnSendKeyItem"/>
+                                <Separator/>
+                                <MenuItem Header="Alt+Tab" Tag="alt-tab" Click="OnSendKeyItem"/>
+                                <MenuItem Header="Alt+Shift+Tab" Tag="alt-shift-tab" Click="OnSendKeyItem"/>
+                                <Separator/>
+                                <MenuItem Header="Windows key" InputGestureText="Start menu" Tag="win" Click="OnSendKeyItem"/>
+                                <MenuItem Header="Win+D" InputGestureText="Show desktop" Tag="win-d" Click="OnSendKeyItem"/>
+                                <MenuItem Header="Win+E" InputGestureText="File Explorer" Tag="win-e" Click="OnSendKeyItem"/>
+                                <MenuItem Header="Win+R" InputGestureText="Run" Tag="win-r" Click="OnSendKeyItem"/>
+                                <Separator/>
+                                <MenuItem Header="Print Screen" Tag="printscreen" Click="OnSendKeyItem"/>
+                            </ContextMenu>
+                        </c:IconButton.ContextMenu>
+                    </c:IconButton>
                     <c:IconButton Icon="{StaticResource Icon.Window}" ToolTip="Detach tab into its own window" Command="{Binding DetachCommand}" AutomationProperties.Name="Detach tab"
                                   Visibility="{Binding IsDetached, Converter={StaticResource BoolToVisInv}}"/>
                     <c:IconButton Icon="{StaticResource Icon.External}" ToolTip="Open in Remote Desktop Connection (supports all monitors)" Command="{Binding OpenExternalCommand}" AutomationProperties.Name="Open in Remote Desktop Connection"/>

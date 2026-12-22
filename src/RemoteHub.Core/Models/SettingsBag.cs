@@ -139,6 +139,9 @@ public sealed class SettingsBag
     [Setting("RDP", "Use all monitors", "Open in the external Remote Desktop client with true multi-monitor RDP (use multimon). To span RemoteHub's own full screen across every display instead, use the two-screen button in the RDP tab toolbar.", Protocols = new[] { ConnectionProtocol.Rdp })]
     public bool? RdpMultiMonitor { get; set; }
 
+    [Setting("RDP", "Open on all displays (extended)", "Start this session in two-screen extended mode: every connected display becomes its own remote monitor. Needs two or more displays; with one display the Display mode setting is used. Using the two-screen button remembers the choice for this session.", Protocols = new[] { ConnectionProtocol.Rdp })]
+    public bool? RdpExtendedAllDisplays { get; set; }
+
     [Setting("RDP redirection", "Clipboard", "Share the clipboard with the remote computer.", Protocols = new[] { ConnectionProtocol.Rdp })]
     public bool? RedirectClipboard { get; set; }
 
@@ -213,6 +216,7 @@ public sealed class SettingsBag
         RdpColorDepth = Models.RdpColorDepth.Bpp32,
         RdpQuality = Models.RdpQuality.AutoDetect,
         RdpMultiMonitor = false,
+        RdpExtendedAllDisplays = false,
         RedirectClipboard = true,
         RedirectAudio = RdpAudioMode.PlayOnThisComputer,
         RedirectMicrophone = false,

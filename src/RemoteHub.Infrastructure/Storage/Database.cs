@@ -139,6 +139,7 @@ public sealed class Database
                 value TEXT NOT NULL
             );
             """),
+        (2, "Session Wake-on-LAN MAC address", "ALTER TABLE sessions ADD COLUMN mac_address TEXT NULL;"),
     };
 
     public static int LatestVersion => Migrations[^1].Version;

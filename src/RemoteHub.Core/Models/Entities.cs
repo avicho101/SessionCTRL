@@ -72,6 +72,8 @@ public sealed class Session
     public ConnectionProtocol Protocol { get; set; } = ConnectionProtocol.Ssh;
     public string Host { get; set; } = "";
     public int? Port { get; set; }
+    /// <summary>Optional network card MAC address used by Wake-on-LAN ("Wake PC").</summary>
+    public string? MacAddress { get; set; }
     public List<string> Tags { get; set; } = new();
     public bool IsFavorite { get; set; }
     public bool IsTemplate { get; set; }
@@ -90,7 +92,7 @@ public sealed class Session
 
     public Session Clone() => new()
     {
-        Id = Id, FolderId = FolderId, Name = Name, Protocol = Protocol, Host = Host, Port = Port,
+        Id = Id, FolderId = FolderId, Name = Name, Protocol = Protocol, Host = Host, Port = Port, MacAddress = MacAddress,
         Tags = new List<string>(Tags), IsFavorite = IsFavorite, IsTemplate = IsTemplate, Notes = Notes,
         ColorTag = ColorTag, SortOrder = SortOrder, CreatedUtc = CreatedUtc, LastConnectedUtc = LastConnectedUtc,
         ConnectCount = ConnectCount, Settings = Settings.Clone(),
@@ -205,6 +207,7 @@ public enum AuditKind
     Export,
     Security,
     Broadcast,
+    WakeOnLan,
 }
 
 public sealed class AuditEntry

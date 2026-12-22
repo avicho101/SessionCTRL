@@ -58,6 +58,7 @@
     <Geometry x:Key="Icon.Maximize">M3.5,3.5 H12.5 V12.5 H3.5 Z</Geometry>
     <Geometry x:Key="Icon.Restore">M5,5.5 H11.5 V12.5 H5 Z M7,5.5 V3.5 H13 V9.5 H11.5</Geometry>
     <Geometry x:Key="Icon.WinMinimize">M3.5,8 H12.5</Geometry>
+    <Geometry x:Key="Icon.Keyboard">M1.8,4.2 H14.2 V11.8 H1.8 Z M4,6.4 H4.9 M6.7,6.4 H7.6 M9.4,6.4 H10.3 M12.1,6.4 H13 M4,8.3 H4.9 M6.7,8.3 H7.6 M9.4,8.3 H10.3 M12.1,8.3 H13 M5.2,10 H10.8</Geometry>
     <Geometry x:Key="Icon.DualScreen">M1.5,3.4 H7.3 V10 H1.5 Z M2.9,12.6 H5.9 M4.4,10 V12.6 M8.7,3.4 H14.5 V10 H8.7 Z M10.1,12.6 H13.1 M11.6,10 V12.6</Geometry>
     <Geometry x:Key="Icon.Filter">M2,3 H14 L9.5,8.5 V13 L6.5,11.5 V8.5 Z</Geometry>
     <Geometry x:Key="Icon.Tag">M2.5,2.5 H8 L13.5,8 L8,13.5 L2.5,8 Z M5.3,5.3 H5.4</Geometry>

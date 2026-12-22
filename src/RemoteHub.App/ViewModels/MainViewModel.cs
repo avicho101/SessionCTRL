@@ -136,6 +136,7 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("session.newsftp", "New file transfer session", "Sessions", null, () => NewSession(ConnectionProtocol.Sftp));
         c.Add("folder.new", "New folder", "Sessions", "Ctrl+Shift+N", () => Hub.Fire(NewFolderAsync));
         c.Add("session.connect", "Connect selected session", "Sessions", null, ConnectSelected, () => Explorer.SelectedSessions.Count > 0);
+        c.Add("session.wake", "Wake PC and connect (Wake-on-LAN)", "Sessions", null, () => { if (Explorer.SelectedSessions.Count == 1) WakeAndConnect(Explorer.SelectedSessions[0]); }, () => Explorer.SelectedSessions.Count == 1);
         c.Add("session.edit", "Edit selected", "Sessions", null, EditSelected, () => Explorer.SelectedNode != null);
         c.Add("session.duplicate", "Duplicate selected session", "Sessions", null, DuplicateSelectedSession, () => Explorer.SelectedSessions.Count == 1);
         c.Add("session.delete", "Delete selected", "Sessions", null, () => Hub.Fire(DeleteSelectedAsync), () => Explorer.SelectedNode != null);
@@ -385,6 +386,62 @@ public sealed partial class MainViewModel : ObservableObject
     public void ConnectSelected()
     {
         foreach (var s in Explorer.SelectedSessions.Take(10)) Connect(s);
+    }
+
+    /// <summary>
+    /// Sends a Wake-on-LAN magic packet for the session's PC, waits (up to two minutes) for its port to start
+    /// answering and then connects. Works for any session type (RDP, SFTP, SSH).
+    /// </summary>
+    public void WakeAndConnect(Session session) => Hub.Fire(async () =>
+    {
+        var stored = Hub.Store.GetSession(session.Id) ?? session;
+        if (!Core.Networking.WakeOnLan.TryParseMac(stored.MacAddress, out var macBytes))
+        {
+            Notify.Warning("No MAC address for Wake PC", $"Add a Wake-on-LAN MAC address to “{stored.Name}” in Edit session, then try again.", "Edit session", () => EditSession(stored.Id));
+            return;
+        }
+        var mac = Core.Networking.WakeOnLan.FormatMac(macBytes);
+        int sent;
+        try { sent = await Hub.WakeOnLan.SendAsync(mac); }
+        catch (Exception ex) when (ex is System.Net.Sockets.SocketException or FormatException)
+        {
+            Notify.Error("Wake-on-LAN failed", ex.Message);
+            return;
+        }
+        if (sent == 0)
+        {
+            Notify.Warning("Wake-on-LAN packet not sent", "Windows did not accept the magic packet send. Check that a network adapter is connected and try again.");
+            return;
+        }
+        Hub.Audit.Record(AuditKind.WakeOnLan, $"Sent Wake-on-LAN magic packet to {mac} for {stored.Name}", stored);
+        Hub.Log.Info("wol", $"{stored.Name}: magic packet for {mac} sent to {sent} broadcast endpoint(s); waiting for {stored.Host}:{stored.EffectivePort}");
+        Notify.Info("Wake PC", $"Magic packet sent to {mac}. Waiting for {stored.Host} to come online (up to 2 minutes)…");
+        if (!await WaitForHostAsync(stored.Host, stored.EffectivePort, TimeSpan.FromMinutes(2)))
+        {
+            Notify.Warning("PC did not come online", $"{stored.Host}:{stored.EffectivePort} did not answer within 2 minutes after the magic packet. Check the MAC address, that Wake-on-LAN is enabled in the PC's BIOS and network adapter, and that both PCs are on the same network.");
+            Hub.Audit.Record(AuditKind.WakeOnLan, $"Wake-on-LAN timed out waiting for {stored.Host}:{stored.EffectivePort}", stored);
+            return;
+        }
+        Hub.Log.Info("wol", $"{stored.Name}: {stored.Host}:{stored.EffectivePort} answered after Wake-on-LAN; connecting");
+        Connect(stored);
+    }, "Wake PC failed");
+
+    private static async Task<bool> WaitForHostAsync(string host, int port, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (true)
+        {
+            try
+            {
+                using var tcp = new System.Net.Sockets.TcpClient();
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                await tcp.ConnectAsync(host, port, cts.Token).ConfigureAwait(false);
+                if (tcp.Connected) return true;
+            }
+            catch (Exception ex) when (ex is System.Net.Sockets.SocketException or OperationCanceledException or ObjectDisposedException) { }
+            if (DateTime.UtcNow >= deadline) return false;
+            await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Double-click / Enter on an explorer session.</summary>

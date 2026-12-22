@@ -41,6 +41,7 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
     private System.Windows.Threading.DispatcherTimer? _resizeCheck;
     private bool _multimonRequested;
     private bool _connectedMultiMonitor;
+    private TaskCompletionSource<bool>? _disconnectWait;
 
     public RdpSessionController(Session session, Hub hub) : base(session, ConnectionKind.RemoteDesktop)
     {
@@ -64,6 +65,56 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
 
     /// <summary>Requests (or stops requesting) multi-monitor mode for the next connection: each local display covered by the window becomes a separate remote monitor.</summary>
     public void SetMultiMonitorRequested(bool on) => _multimonRequested = on;
+
+    /// <summary>
+    /// Sends one of the "Send keys" presets (Ctrl+Alt+Del, Alt+Tab, Windows key, …) to the connected remote desktop
+    /// through the control's <c>SendKeys</c> API. The sequence goes straight to the remote session, never through
+    /// the local keyboard queue, so it works even when RemoteHub is in the background and cannot leak keys locally.
+    /// </summary>
+    public bool SendKeyPreset(string preset)
+    {
+        if (!_loggedIn || _host is not { IsHandleCreated: true } host || (object?)_rdp is not { } ocx) return false;
+        if (RdpKeyPresets.For(preset) is not { } keys)
+        {
+            _hub.Log.Warn("rdp", $"{Session.Name}: unknown remote key preset '{preset}'");
+            return false;
+        }
+        // SendKeys fails with E_FAIL while the toolbar button still owns keyboard focus; hand focus back to the
+        // remote surface first (the menu item that triggered this is owned by the same foreground window).
+        host.Select();
+        host.Focus();
+        var ok = RdpKeyboard.TrySend(ocx, keys, out var error);
+        if (!ok) _hub.Log.Warn("rdp", $"{Session.Name}: could not send remote keys '{preset}'" + (error != null ? $" ({error})" : ""));
+        return ok;
+    }
+
+    /// <summary>
+    /// Ends the current remote session without destroying the ActiveX control. Used before switching between
+    /// single-screen and multi-monitor mode: those are connection-time settings, so the tab changes the flag and
+    /// calls <see cref="ConnectAsync"/> again on the same control (disposing the control while it is being
+    /// re-parented can deadlock the OLE in-place deactivation).
+    /// </summary>
+    public async Task<bool> DisconnectForSwitchAsync(TimeSpan timeout)
+    {
+        if (_rdp == null) return false;
+        if (!_loggedIn) return true;
+        _pendingResize = null;
+        _resizeCheck?.Stop();
+        var wait = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _disconnectWait = wait;
+        try
+        {
+            _rdp.Disconnect();
+        }
+        catch (Exception ex) when (ex is COMException or RuntimeBinderException)
+        {
+            _disconnectWait = null;
+            return false;
+        }
+        var finished = await Task.WhenAny(wait.Task, Task.Delay(timeout)).ConfigureAwait(true);
+        _disconnectWait = null;
+        return finished == wait.Task;
+    }
 
     public static bool IsEmbeddingAvailable => RdpAxHost.FindAvailable() != null;
 
@@ -290,6 +341,9 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
         adv.RedirectPorts = false;
         adv.EnableAutoReconnect = r.AutoReconnect == true;
         adv.MaxReconnectAttempts = 20;
+        // Allow the Windows key and combinations like Alt+Tab (and the Send keys menu) to reach the remote session.
+        // Newer controls (AdvancedSettings9) dropped this property, so it is set on the newest interface that has it.
+        TrySet(() => { LegacyAdvanced(rdp).EnableWindowsKey = true; });
         // Full screen is RemoteHub's own window (any monitor, real resolution); the control always stays windowed.
         adv.ContainerHandledFullScreen = 1;
         adv.DisplayConnectionBar = false;
@@ -342,6 +396,29 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
 
     /// <summary>True when the session's display setting asks for full screen on connect.</summary>
     public bool WantsFullScreenOnConnect => (_hub.Settings.Resolve(_hub.Store.GetSession(Session.Id) ?? Session).RdpDisplay ?? RdpDisplayMode.FitToTab) == RdpDisplayMode.FullScreen;
+
+    /// <summary>The newest advanced-settings interface that still exposes the classic properties (AdvancedSettings8…2).</summary>
+    private static dynamic LegacyAdvanced(dynamic rdp)
+    {
+        foreach (var name in new[] { "AdvancedSettings8", "AdvancedSettings7", "AdvancedSettings6", "AdvancedSettings5", "AdvancedSettings4", "AdvancedSettings3" })
+        {
+            try
+            {
+                return name switch
+                {
+                    "AdvancedSettings8" => rdp.AdvancedSettings8,
+                    "AdvancedSettings7" => rdp.AdvancedSettings7,
+                    "AdvancedSettings6" => rdp.AdvancedSettings6,
+                    "AdvancedSettings5" => rdp.AdvancedSettings5,
+                    "AdvancedSettings4" => rdp.AdvancedSettings4,
+                    _ => rdp.AdvancedSettings3,
+                };
+            }
+            catch (RuntimeBinderException) { }
+            catch (COMException) { }
+        }
+        return rdp.AdvancedSettings2;
+    }
 
     private static dynamic Advanced(dynamic rdp)
     {
@@ -431,6 +508,7 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
             SetStatus(new ConnectionStatus(wasLoggedIn ? ConnectionState.Disconnected : ConnectionState.Failed, text, kind));
             _hub.Audit.Record(wasLoggedIn ? AuditKind.Disconnect : AuditKind.ConnectFailed, $"Remote Desktop: {text}", Session);
         }
+        _disconnectWait?.TrySetResult(true);
     }
 
     /// <summary>

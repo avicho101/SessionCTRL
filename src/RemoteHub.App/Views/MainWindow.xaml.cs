@@ -584,6 +584,11 @@ public partial class MainWindow : Window
         if (Explorer.SelectedSessions.Count > 1) _vm.ConnectSelected();
         else if (MenuSession(sender) is { } s) _vm.Connect(s);
     }
+    private void OnMenuWakePc(object sender, RoutedEventArgs e)
+    {
+        SelectForMenu(sender);
+        if (MenuSession(sender) is { } s) _vm.WakeAndConnect(s);
+    }
     private void OnMenuOpenTerminal(object sender, RoutedEventArgs e)
     {
         if (MenuSession(sender) is not { } s) return;
