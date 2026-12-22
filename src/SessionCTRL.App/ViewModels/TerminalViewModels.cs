@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -6,6 +7,8 @@ using SessionCTRL.App.Services;
 using SessionCTRL.Core.Connections;
 using SessionCTRL.Core.Models;
 using SessionCTRL.Infrastructure.Ssh;
+using SessionCTRL.Infrastructure.Storage;
+using SessionCTRL.Infrastructure.Transfers;
 using Renci.SshNet;
 using Renci.SshNet.Common;
 using Session = SessionCTRL.Core.Models.Session;
@@ -43,6 +46,13 @@ public interface ITerminalPane
     void RequestPaste();
     void Focused();
     void Bell();
+
+    /// <summary>True when dropping local files on this pane should upload them over SFTP (connected SSH/SFTP session).</summary>
+    bool CanAcceptDroppedFiles { get; }
+    /// <summary>Shows or hides the "drop files to upload" hint while a drag hovers over the pane.</summary>
+    void SetFileDragOver(bool active);
+    /// <summary>Starts uploading local files or folders dropped onto the pane via the SFTP/SCP transfer queue.</summary>
+    void UploadDroppedFiles(IReadOnlyList<string> paths);
 }
 
 /// <summary>Bounded buffer of recent output so a re-created terminal view can restore the screen.</summary>
@@ -139,6 +149,16 @@ public sealed partial class TerminalPaneViewModel : ObservableObject, IDisposabl
     public void Input(string text) => Tab.RouteInput(this, Encoding.UTF8.GetBytes(text));
 
     public void InputBinary(byte[] data) => Tab.RouteInput(this, data);
+
+    public bool CanAcceptDroppedFiles => Tab.Connection.Status.State == ConnectionState.Connected;
+
+    public void SetFileDragOver(bool active) => Tab.IsFileDragOver = active;
+
+    public void UploadDroppedFiles(IReadOnlyList<string> paths)
+    {
+        Tab.IsFileDragOver = false;
+        Tab.Hub.Fire(() => Tab.HandleFileDropAsync(paths, this), "Upload failed");
+    }
 
     /// <summary>Called when the user presses a paste shortcut inside this pane.</summary>
     public void RequestPaste()
@@ -252,6 +272,8 @@ public sealed partial class TerminalTabViewModel : TabViewModel
 {
     private readonly MainViewModel _main;
     private CancellationTokenSource? _connectCts;
+    private readonly Dictionary<Guid, PendingDrop> _drops = new();
+    private string? _dropRemoteDirectory;
 
     public TerminalTabViewModel(MainViewModel main, Hub hub, Session session)
     {
@@ -271,7 +293,18 @@ public sealed partial class TerminalTabViewModel : TabViewModel
         QuickCommandGroups = Core.Shell.SshCommandLibrary.Categories
             .Select(c => new SshQuickCommandGroup(c, Core.Shell.SshCommandLibrary.QuickCommands.Where(q => q.Category == c).ToList()))
             .ToList();
+        hub.Store.Changed += OnStoreChanged;
+        hub.Transfers.JobFinished += OnTransferJobFinished;
+        QuickCommandsOpen = hub.Store.GetState(QuickCommandsStateKey) != "0";
+        ReloadPinnedSnippets();
         hub.Registry.Register(Connection);
+    }
+
+    private const string QuickCommandsStateKey = "ui.ssh.quickcommands";
+
+    partial void OnQuickCommandsOpenChanged(bool value)
+    {
+        try { Hub.Store.SetState(QuickCommandsStateKey, value ? "1" : "0"); } catch (Exception) { }
     }
 
     public Hub Hub { get; }
@@ -289,7 +322,149 @@ public sealed partial class TerminalTabViewModel : TabViewModel
     [ObservableProperty] private bool _showFailure;
     [ObservableProperty] private bool _quickCommandsOpen = true;
     [ObservableProperty] private bool _quickCommandsExpanded = true;
+    [ObservableProperty] private bool _isFileDragOver;
     public IReadOnlyList<SshQuickCommandGroup> QuickCommandGroups { get; }
+
+    /// <summary>Snippets pinned in the library; shown as one-click buttons at the bottom of every SSH terminal.</summary>
+    public ObservableCollection<Snippet> PinnedSnippets { get; } = new();
+    public bool HasPinnedSnippets => PinnedSnippets.Count > 0;
+
+    private void OnStoreChanged(object? sender, DataChangedEventArgs e)
+    {
+        if (e.Kind == DataKind.Snippets) Hub.OnUi(ReloadPinnedSnippets);
+    }
+
+    private void ReloadPinnedSnippets()
+    {
+        var keepIds = PinnedSnippets.Select(s => s.Id).ToList();
+        var pinned = Hub.Store.Snippets.Where(s => s.IsPinned).ToList();
+        var same = pinned.Count == keepIds.Count && pinned.Select(s => s.Id).SequenceEqual(keepIds)
+                   && pinned.Zip(PinnedSnippets, (a, b) => a.Name == b.Name && a.Body == b.Body && a.Description == b.Description && a.AppendNewline == b.AppendNewline).All(x => x);
+        if (!same)
+        {
+            PinnedSnippets.Clear();
+            foreach (var s in pinned) PinnedSnippets.Add(s);
+        }
+        OnPropertyChanged(nameof(HasPinnedSnippets));
+    }
+
+    /// <summary>Runs a pinned snippet in this tab (prompts and hidden values are handled exactly like the library).</summary>
+    [RelayCommand]
+    private void RunPinnedSnippet(Snippet? snippet)
+    {
+        if (snippet != null) Hub.Fire(() => _main.RunSnippetAsync(snippet, this), "Snippet failed");
+    }
+
+    [RelayCommand]
+    private void UnpinSnippet(Snippet? snippet)
+    {
+        if (snippet == null) return;
+        var stored = Hub.Store.Snippets.FirstOrDefault(s => s.Id == snippet.Id);
+        if (stored == null) return;
+        stored.IsPinned = false;
+        Hub.Store.SaveSnippet(stored);
+        Hub.Notify.Info("Snippet unpinned", $"\"{stored.Name}\" was removed from the terminal snippet bar.");
+    }
+
+    // ------------------------------------------------------------------ drag & drop upload
+
+    private sealed class PendingDrop
+    {
+        public PendingDrop(TerminalPaneViewModel pane, string directory, Dictionary<Guid, string> jobPaths)
+        {
+            Pane = pane;
+            Directory = directory;
+            JobPaths = jobPaths;
+            Remaining = jobPaths.Keys.ToHashSet();
+        }
+
+        public TerminalPaneViewModel Pane { get; }
+        public string Directory { get; }
+        public Dictionary<Guid, string> JobPaths { get; }
+        public HashSet<Guid> Remaining { get; }
+        public List<string> Completed { get; } = new();
+        public int Failed { get; set; }
+    }
+
+    /// <summary>
+    /// Uploads local files or folders dropped onto the terminal tab over SFTP/SCP (through the transfer queue, so
+    /// progress and conflicts appear in Transfers) and inserts the remote path(s) at the active prompt when done.
+    /// </summary>
+    public async Task HandleFileDropAsync(IReadOnlyList<string> paths, TerminalPaneViewModel? pane = null)
+    {
+        IsFileDragOver = false;
+        var target = pane ?? ActivePane;
+        if (Connection.Status.State != ConnectionState.Connected)
+        {
+            Hub.Notify.Warning($"{Title} is not connected", "Connect the SSH session before dropping files to upload them.");
+            return;
+        }
+        var items = paths.Where(p => !string.IsNullOrWhiteSpace(p) && (File.Exists(p) || Directory.Exists(p))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (items.Count == 0) return;
+
+        var resolved = Hub.Settings.Resolve(SessionModel);
+        var protocol = resolved.TransferProtocol == FileTransferProtocol.Scp ? "SCP" : "SFTP";
+        string remoteDir;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(resolved.InitialRemotePath))
+            {
+                remoteDir = resolved.InitialRemotePath!.Trim();
+            }
+            else
+            {
+                if (_dropRemoteDirectory == null)
+                {
+                    using var fs = await Hub.Files.OpenAsync(SessionModel, CancellationToken.None);
+                    _dropRemoteDirectory = (await fs.GetHomeDirectoryAsync(CancellationToken.None)).Trim();
+                }
+                remoteDir = _dropRemoteDirectory;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Hub.Notify.Error("Could not prepare the upload", "Could not open an " + protocol + " connection to find the remote folder: " + ex.Message);
+            return;
+        }
+        if (string.IsNullOrEmpty(remoteDir)) remoteDir = "/";
+
+        var batch = Hub.Transfers.EnqueueUploads(SessionModel, items, remoteDir, null);
+        var jobs = Hub.Transfers.Jobs.Where(j => j.BatchId == batch).ToList();
+        if (jobs.Count == 0) return;
+        var jobPaths = jobs.ToDictionary(j => j.Id, j => j.RemotePath);
+        _drops[batch] = new PendingDrop(target, remoteDir, jobPaths);
+        target.EmitNotice($"[SessionCTRL] Uploading {jobs.Count} item{(jobs.Count == 1 ? "" : "s")} to {remoteDir} via {protocol}. The remote path is inserted here when the upload finishes.");
+        _main.ShowTransfers();
+    }
+
+    private void OnTransferJobFinished(object? sender, TransferJob job)
+    {
+        if (job.Direction != TransferDirection.Upload) return;
+        Hub.OnUi(() => CompleteDropJob(job));
+    }
+
+    private void CompleteDropJob(TransferJob job)
+    {
+        if (!_drops.TryGetValue(job.BatchId, out var drop) || !drop.Remaining.Remove(job.Id)) return;
+        if (job.State == TransferState.Completed && drop.JobPaths.TryGetValue(job.Id, out var remotePath)) drop.Completed.Add(remotePath);
+        else if (job.State == TransferState.Failed) drop.Failed++;
+        if (drop.Remaining.Count > 0) return;
+        _drops.Remove(job.BatchId);
+        if (drop.Completed.Count == 0)
+        {
+            Hub.Notify.Warning("Upload failed", $"No files were uploaded to {SessionModel.Name}. Open Transfers for details.");
+            return;
+        }
+        var quoted = drop.Completed.Select(Core.EnvironmentVariableParser.ShellQuote);
+        var inserted = string.Join(" ", quoted);
+        drop.Pane.EmitNotice($"[SessionCTRL] Uploaded {drop.Completed.Count} item{(drop.Completed.Count == 1 ? "" : "s")} to {drop.Directory}: {string.Join(", ", drop.Completed)}");
+        drop.Pane.Surface?.Paste(inserted, pressEnter: false);
+        drop.Pane.Surface?.FocusTerminal();
+        if (drop.Failed > 0)
+            Hub.Notify.Warning("Upload finished with errors", $"{drop.Completed.Count} uploaded, {drop.Failed} failed. The uploaded remote path(s) were inserted at the prompt.");
+        else
+            Hub.Notify.Success("Upload complete", $"{drop.Completed.Count} item{(drop.Completed.Count == 1 ? "" : "s")} uploaded to {drop.Directory}. The remote path was inserted at the prompt.");
+    }
 
     public IEnumerable<TerminalPaneViewModel> Panes
     {
@@ -496,6 +671,9 @@ public sealed partial class TerminalTabViewModel : TabViewModel
             if (!ok) return false;
         }
         _connectCts?.Cancel();
+        Hub.Store.Changed -= OnStoreChanged;
+        Hub.Transfers.JobFinished -= OnTransferJobFinished;
+        _drops.Clear();
         foreach (var p in Panes) p.Dispose();
         Hub.Registry.Unregister(Connection);
         await Connection.DisposeAsync();

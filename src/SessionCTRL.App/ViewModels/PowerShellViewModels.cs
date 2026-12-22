@@ -310,6 +310,11 @@ public sealed partial class PowerShellSessionViewModel : ObservableObject, ITerm
     public void Focused() => IsFocused = true;
     public void Bell() { }
 
+    // Dropping local files on a local PowerShell console is not an SFTP upload.
+    public bool CanAcceptDroppedFiles => false;
+    public void SetFileDragOver(bool active) { }
+    public void UploadDroppedFiles(IReadOnlyList<string> paths) { }
+
     // ---------------------------------------------------------------- commands from the view model
 
     public void WriteRaw(byte[] data)
@@ -388,10 +393,22 @@ public sealed partial class PowerShellViewModel : TabViewModel
             .Select(c => new QuickCommandGroup(c, PowerShellLibrary.QuickCommands.Where(q => q.Category == c).ToList()))
             .ToList();
         hub.Store.Changed += (_, e) => { if (e.Kind == DataKind.PowerShellScripts) Hub.OnUi(ReloadScripts); };
+        QuickCommandsVisible = hub.Store.GetState(QuickCommandsStateKey) != "0";
         ReloadScripts();
         if (createInitialSession) NewSession();
         _ = PowerShellCompletionCatalog.LoadAsync();
     }
+
+    private const string QuickCommandsStateKey = "ui.powershell.quickcommands";
+
+    partial void OnQuickCommandsVisibleChanged(bool value)
+    {
+        try { _hub.Store.SetState(QuickCommandsStateKey, value ? "1" : "0"); } catch (Exception) { }
+    }
+
+    /// <summary>Shows or hides the whole Quick commands section (persisted across tabs and restarts).</summary>
+    [RelayCommand]
+    private void ToggleQuickCommands() => QuickCommandsVisible = !QuickCommandsVisible;
 
     public override string IconKey => "Icon.PowerShell";
     public ObservableCollection<PowerShellSessionViewModel> Sessions { get; } = new();
@@ -399,6 +416,7 @@ public sealed partial class PowerShellViewModel : TabViewModel
     public IReadOnlyList<QuickCommandGroup> QuickGroups { get; }
     [ObservableProperty] private PowerShellSessionViewModel? _selectedSession;
     [ObservableProperty] private bool _quickCommandsExpanded = true;
+    [ObservableProperty] private bool _quickCommandsVisible = true;
     [ObservableProperty] private string _scriptText = "";
     [ObservableProperty] private bool _isEditingScript;
     [ObservableProperty] private Guid? _editScriptId;

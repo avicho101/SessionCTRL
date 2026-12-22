@@ -11,7 +11,7 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
 - Folder defaults that sessions inherit, with every inherited and overridden value labelled
 - Reusable credential profiles (password, SSH key, SSH agent, or ask on connect)
 - Embedded RDP tabs that use the Windows Remote Desktop control
-- SSH terminal (xterm.js in WebView2) with split panes, search, logging, snippets, **foldable Quick commands**, broadcast input, color schemes and **Save output**
+- SSH terminal (xterm.js in WebView2) with split panes, search, logging, snippets, **foldable Quick commands** (the whole menu can be hidden), a **pinned snippets bar**, **drag & drop SFTP upload** and a **quick-connect dropdown** of saved sessions and recent hosts, broadcast input, color schemes and **Save output**
 - Dual-pane SFTP browser with a persistent transfer queue (SCP fallback)
 - Host-key verification and RDP certificate checks; local, remote and dynamic (SOCKS) port forwarding
 - **Detachable tabs** for SSH terminals, file browsers and Remote Desktop, plus **full screen sessions** on the current or any other display, with an auto-hiding bar. Full screen never drops an RDP session: it resizes live when the server supports it and otherwise scales the picture
@@ -23,7 +23,7 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
 - **PowerShell sessions section**: interactive ConPTY PowerShell consoles rendered with xterm.js and PSReadLine (colours, history, Tab completion menu, inline suggestions, Ctrl+C) plus an ISE-style script editor with PowerShell syntax highlighting, word completion (Ctrl+Space / Tab) and F5/F8 run; foldable quick-command categories, saved scripts, working-folder picker, embedded elevated sessions through UAC with no external PowerShell window, clear LOCAL/REMOTE location badges, and remote PowerShell from any session's context menu (elevated saved credential via the SessionCTRL SMB remote agent, non-elevated current user over WinRM)
 - **Services section**: lists Windows services on this PC or a saved remote PC over WinRM, with search, status filters, details and Start/Stop/Restart, and an explicit LOCAL/REMOTE computer-name badge in the header and tab title
 - **Ping monitor**: continuously ping several hosts or IP addresses in parallel (like many ping -t windows in one list), with live reply time, packet loss, min/max/average latency, consecutive-reply streak and a history strip per target, plus notifications when a host that was replying drops and when it recovers
-- **SSH Quick commands**: a foldable, category-grouped command pane in every SSH terminal tab (toggleable from the terminal toolbar); click a command to send it to the active pane and press Enter
+- **SSH Quick commands & pinned snippets**: a foldable, category-grouped command pane in every SSH terminal tab with a Hide button (and toolbar toggle); pinned snippets appear as one-click chips at the bottom of every SSH tab, and dropping local files onto a terminal uploads them over SFTP and inserts the remote path
 - **Shortcuts manager**: visual card deck for URL, file, folder and PowerShell-command shortcuts with captured page screenshots and favicons; drag a URL straight from a browser's address bar onto the page to add it
 - Optional **Stay signed in while a session is connected** (Settings → General): keeps Windows from locking or signing out for inactivity mid-session, even under a domain inactivity policy
 - Import and export: SessionCTRL JSON (optionally encrypted, with secrets), `.rdp` files, OpenSSH `config`
@@ -337,7 +337,7 @@ All of these can be changed under *Settings → Shortcuts*, and the editor detec
 | Action | Default |
 |---|---|
 | Command palette | Ctrl+K, Ctrl+Shift+P |
-| Quick connect | Ctrl+L (Enter connects; Shift+Enter connects and saves) |
+| Quick connect | Ctrl+L (dropdown of saved sessions and recent hosts; Enter connects; Shift+Enter connects and saves) |
 | Search sessions | Ctrl+F |
 | New session / new folder | Ctrl+N / Ctrl+Shift+N |
 | Close tab | Ctrl+W, Ctrl+F4 |
@@ -447,10 +447,13 @@ page or the command palette (`open.powershell`). It is a regular tab that stays 
 - **Location badge:** the tab title (`PowerShell · HJB834-ZBXG11 (local)` or `PowerShell · DC01 (remote)`),
   the session header badge (`LOCAL PC · HJB834-ZBXG11` / `REMOTE PC · DC01 (10.108.150.200)`) and every
   session row always state where the selected console runs, plus an Elevated / Non-elevated access badge.
-- **Quick commands (foldable):** a curated, read-only library grouped by System, Network, Processes,
-  Storage and Security. Both the whole *QUICK COMMANDS* section and each category are expanders with
-  chevrons — click to fold or unfold them. Hover a command to see its description and exact script; click
-  to run it in the selected console, or the + button to insert it into the script editor.
+- **Quick commands (foldable and hideable):** a curated, read-only library grouped by System, Network,
+  Processes, Storage and Security. Both the whole *QUICK COMMANDS* section and each category are
+  expanders with chevrons — click to fold or unfold them. The **x** button in the Quick commands header
+  (or the lightning button next to *New session*) hides the whole section, showing a *Show quick
+  commands* restore button instead; the hidden/visible choice is remembered. Hover a command to see its
+  description and exact script; click to run it in the selected console, or the + button to insert it
+  into the script editor.
 - **Remote PowerShell sessions:** right-click a saved Windows computer in the explorer → *Open remote
   PowerShell* → *Elevated — saved credential* or *Non-elevated — current Windows user*. Each opens a new
   session inside the PowerShell tab; the header badge shows **REMOTE PC · name (host)** with the access
@@ -490,7 +493,29 @@ terminal toolbar. Like the PowerShell library it is a foldable *QUICK COMMANDS* 
 categories (System, Network, Files &amp; disks, Processes, Logs &amp; users) of read-only diagnostic
 commands such as kernel/OS, uptime, IP addresses, routes, listening ports, disk usage, top processes,
 failed/running services and recent logs/users. Click a command to paste it into the active terminal pane
-and press Enter; the pane is hidden in full-screen mode only if you close it with the toolbar toggle.
+and press Enter. The **x** button in the pane header hides the whole Quick commands menu (and the
+lightning button shows it again); the choice is remembered for new SSH tabs and restarts. The same
+Hide / lightning toggle hides or shows the whole Quick commands section in the PowerShell tab.
+
+- **Pinned snippets bar:** pin frequently used snippets in the Snippets tab (the pin button on each row,
+  or *Pin to the SSH terminal snippet bar* + Save). Every SSH terminal tab then shows a **PINNED
+  SNIPPETS** bar at the bottom with one-click chips. Clicking sends the snippet to that terminal with
+  the usual `{host}`/`{user}`/`{prompt:…}` expansion and the prompt/secret dialog (hidden values are
+  never stored or logged); right-click a chip to run it or unpin it. The bar stays visible when the
+  Quick commands pane is hidden.
+- **Drag & drop files onto a terminal tab:** drag one or more local files or folders from Explorer onto
+  a connected SSH/SFTP terminal tab. A *Drop files to upload via SFTP* overlay appears while dragging.
+  The files are uploaded to the session's initial remote folder (or the remote home folder) through the
+  SFTP/SCP transfer queue, so progress, conflicts and failures show in the **Transfers** panel. When the
+  upload finishes the shell-quoted remote path(s) are inserted at the active prompt (without pressing
+  Enter), with a notice in the terminal and a notification. Dropping onto a specific split pane inserts
+  the path into that pane. Disconnected tabs show a warning instead of uploading.
+- **Quick connect suggestions:** focusing the quick-connect box (Ctrl+L) opens a dropdown of saved
+  sessions (favourite/recent first) and **Recent hosts** previously entered in quick connect. Typing
+  filters both by fuzzy match; Up/Down highlight an entry, Tab completes a saved session name or recent
+  host into the box, and Enter or a click connects to the highlighted saved session (or re-runs a recent
+  host through quick connect). Enter without a highlighted suggestion keeps using the typed text as
+  before. Recent hosts are stored locally in the database (`quickconnect.history`).
 
 ### Shortcuts
 
@@ -692,6 +717,20 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
 - [ ] SSH Quick commands: open an SSH tab, click the lightning button in the toolbar to show/hide the Quick
       commands pane, fold *QUICK COMMANDS* and individual categories, and click a command (for example *IP
       addresses*): it is typed into the active terminal pane and executed with Enter.
+- [ ] SSH Quick commands hide: click the **x** in the QUICK COMMANDS pane header — the whole pane hides,
+      the lightning toolbar button brings it back, and a new SSH tab opens with the same choice remembered.
+      On the PowerShell tab, click the lightning button in the sidebar header (or **x** in QUICK COMMANDS):
+      the whole section hides with a *Show quick commands* button, and stays hidden across restarts.
+- [ ] Pinned snippets: open Snippets (New → Snippets), pin two snippets with the pin button (or tick *Pin
+      to the SSH terminal snippet bar* and Save). Open an SSH tab: the bottom bar shows PINNED SNIPPETS
+      chips; click one — `{prompt:…}`/`{secret:…}` prompts appear as usual and the command is sent to that
+      terminal (or a "not connected" warning when disconnected). Right-click a chip → Unpin removes it.
+- [ ] Drag & drop upload: drag local files/folders from Explorer onto a connected SSH terminal tab; the
+      "Drop files to upload via SFTP" overlay appears, Transfers shows progress and the remote path is
+      inserted at the prompt when the upload completes. Dropping on a split pane targets that pane.
+- [ ] Quick connect suggestions: focus Quick connect (Ctrl+L): the dropdown lists saved sessions and
+      recent hosts; typing filters them, Up/Down highlights, Tab completes, Enter/click connects. After a
+      quick connect with a typed host, the entry appears under Recent hosts next time.
 - [ ] Full screen on a second display from the bar or tab menu works, and the bar can move the session
       to another display.
 - [ ] Redirection (clipboard, audio, microphone, drives, printers, smart cards) is off by default,

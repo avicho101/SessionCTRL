@@ -164,6 +164,7 @@ public sealed class Database
                 open_count INTEGER NOT NULL DEFAULT 0
             );
             """),
+        (4, "Pin snippets to the terminal snippet bar", "ALTER TABLE snippets ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0;"),
     };
 
     public static int LatestVersion => Migrations[^1].Version;

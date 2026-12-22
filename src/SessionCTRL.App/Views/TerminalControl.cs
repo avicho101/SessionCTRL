@@ -40,6 +40,29 @@ public sealed class TerminalControl : Border, ITerminalSurface
         Unloaded += OnUnloaded;
         DataContextChanged += (_, _) => Attach(DataContext as ITerminalPane);
         Background = System.Windows.Media.Brushes.Transparent;
+        // Local files dropped on an SSH terminal are uploaded over SFTP (handled by the pane's view model).
+        AllowDrop = true;
+        DragOver += OnFileDragOver;
+        DragLeave += OnFileDragLeave;
+        Drop += OnFileDrop;
+    }
+
+    private void OnFileDragOver(object sender, DragEventArgs e)
+    {
+        var ok = _pane is { CanAcceptDroppedFiles: true } && e.Data.GetDataPresent(DataFormats.FileDrop);
+        e.Effects = ok ? DragDropEffects.Copy : DragDropEffects.None;
+        if (ok) _pane!.SetFileDragOver(true);
+        e.Handled = true;
+    }
+
+    private void OnFileDragLeave(object sender, DragEventArgs e) => _pane?.SetFileDragOver(false);
+
+    private void OnFileDrop(object sender, DragEventArgs e)
+    {
+        _pane?.SetFileDragOver(false);
+        e.Handled = true;
+        if (_pane is not { CanAcceptDroppedFiles: true } pane) return;
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files) pane.UploadDroppedFiles(files);
     }
 
     private static Hub Hub => App.Services.GetService(typeof(Hub)) as Hub ?? throw new InvalidOperationException();
@@ -94,7 +117,7 @@ public sealed class TerminalControl : Border, ITerminalSurface
             ShowStatus("The Microsoft Edge WebView2 Runtime is not installed, so terminals cannot be displayed. Install it from Microsoft and restart SessionCTRL.");
             return;
         }
-        var web = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 15, 17, 23) };
+        var web = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 15, 17, 23), AllowExternalDrop = false };
         _web = web;
         Child = web;
         try

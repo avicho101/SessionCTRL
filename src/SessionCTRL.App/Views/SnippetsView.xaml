@@ -22,10 +22,27 @@
                     <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" BorderThickness="0" Background="Transparent" AutomationProperties.Name="Snippets" KeyDown="OnListKey">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <StackPanel Margin="2,4">
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-                                    <TextBlock Text="{Binding Preview}" Style="{StaticResource Text.Small}" FontFamily="{StaticResource Font.Mono}" TextTrimming="CharacterEllipsis"/>
-                                </StackPanel>
+                                <Grid Margin="2,4">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Preview}" Style="{StaticResource Text.Small}" FontFamily="{StaticResource Font.Mono}" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Style="{StaticResource Button.Ghost}" Padding="5,4" Margin="6,0,0,0" VerticalAlignment="Center" Focusable="False"
+                                            Command="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}"
+                                            ToolTip="{Binding PinToolTip}" AutomationProperties.Name="{Binding PinToolTip}">
+                                        <c:IconView Width="13" Height="13" Data="{StaticResource Icon.Pin}" FillIcon="{Binding IsPinned}">
+                                            <c:IconView.Style>
+                                                <Style TargetType="c:IconView" BasedOn="{StaticResource {x:Type c:IconView}}">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextFaint}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsPinned}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Brush.Accent}"/></DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </c:IconView.Style>
+                                        </c:IconView>
+                                    </Button>
+                                </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
@@ -75,6 +92,9 @@
                                  TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Snippet command"/>
                         <TextBlock Text="{Binding PromptSummary}" Style="{StaticResource Text.Small}" Margin="0,6,0,0"/>
                         <CheckBox Content="Press Enter after sending" IsChecked="{Binding EditAppendNewline}" Margin="0,12,0,0"/>
+                        <CheckBox Content="Pin to the SSH terminal snippet bar" IsChecked="{Binding EditPinned}" Margin="0,8,0,0"/>
+                        <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0"
+                                   Text="Pinned snippets appear as one-click buttons at the bottom of every SSH terminal tab. Prompts and hidden values are asked the same way when clicked."/>
                         <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,12,0,0"
                                    Text="Use {{ and }} for literal braces. Snippets are stored as plain text; use {secret:…} instead of writing passwords into them."/>
                     </StackPanel>

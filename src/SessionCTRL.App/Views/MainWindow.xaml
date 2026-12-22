@@ -219,11 +219,37 @@
                         <Border HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,9,0" Background="{DynamicResource Brush.SurfaceAlt}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="6" Padding="6,1" IsHitTestVisible="False">
                             <TextBlock Text="Ctrl+L" FontFamily="{StaticResource Font.Mono}" FontSize="10.5" Foreground="{DynamicResource Brush.TextFaint}"/>
                         </Border>
-                        <Popup x:Name="QuickHintPopup" PlacementTarget="{Binding ElementName=QuickConnectBox}" Placement="Bottom" AllowsTransparency="True" StaysOpen="True" IsOpen="False">
-                            <Border Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,4,0,0" MaxWidth="480">
+                        <Popup x:Name="QuickConnectPopup" PlacementTarget="{Binding ElementName=QuickConnectBox}" Placement="Bottom" AllowsTransparency="True" StaysOpen="True" IsOpen="False" Focusable="False">
+                            <Border Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="10" Padding="5"
+                                    Margin="0,4,0,0" Width="540">
+                                <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.24" Color="{DynamicResource Color.Shadow}"/></Border.Effect>
                                 <StackPanel>
-                                    <TextBlock Text="{Binding QuickConnectHint}" TextWrapping="Wrap" Visibility="{Binding QuickConnectHint, Converter={StaticResource NullToVis}}"/>
-                                    <TextBlock Text="{Binding QuickConnectError}" Style="{StaticResource Text.Error}" TextWrapping="Wrap" Visibility="{Binding QuickConnectError, Converter={StaticResource NullToVis}}"/>
+                                    <ListBox x:Name="QuickSuggestionList" ItemsSource="{Binding QuickSuggestions}" MaxHeight="292" BorderThickness="0" Background="Transparent"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" Focusable="False" IsTabStop="False"
+                                             PreviewMouseLeftButtonDown="OnQuickSuggestionMouseDown" AutomationProperties.Name="Quick connect suggestions"
+                                             Visibility="{Binding QuickSuggestionsOpen, Converter={StaticResource BoolToVis}}">
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                                <Setter Property="Focusable" Value="False"/>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Margin="2,2">
+                                                    <c:IconView DockPanel.Dock="Left" Data="{Binding IconKey, Converter={StaticResource ResKey}}" Width="15" Height="15" Margin="0,0,9,0"
+                                                                Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center"/>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Title}" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <StackPanel Margin="6,0,6,2">
+                                        <TextBlock Text="{Binding QuickConnectHint}" TextWrapping="Wrap" Margin="0,4" Visibility="{Binding QuickConnectHint, Converter={StaticResource NullToVis}}"/>
+                                        <TextBlock Text="{Binding QuickConnectError}" Style="{StaticResource Text.Error}" TextWrapping="Wrap" Margin="0,4" Visibility="{Binding QuickConnectError, Converter={StaticResource NullToVis}}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                         </Popup>

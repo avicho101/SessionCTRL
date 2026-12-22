@@ -68,6 +68,8 @@ public sealed partial class SnippetItem : ObservableObject
     public SnippetItem(Snippet s) { Model = s; }
     public Snippet Model { get; }
     public string Name => Model.Name;
+    public bool IsPinned => Model.IsPinned;
+    public string PinToolTip => IsPinned ? "Unpin from the SSH terminal snippet bar" : "Pin to the SSH terminal snippet bar";
     public string Preview => Model.Body.Replace("\r", "").Replace('\n', ' ') is var p && p.Length > 80 ? p[..80] + "…" : Model.Body.Replace("\r", "").Replace('\n', ' ');
 }
 
@@ -94,6 +96,7 @@ public sealed partial class SnippetsViewModel : TabViewModel
     [ObservableProperty] private string _editBody = "";
     [ObservableProperty] private string _editDescription = "";
     [ObservableProperty] private bool _editAppendNewline = true;
+    [ObservableProperty] private bool _editPinned;
     [ObservableProperty] private string? _error;
     [ObservableProperty] private bool _isNew;
 
@@ -120,6 +123,7 @@ public sealed partial class SnippetsViewModel : TabViewModel
         EditBody = value.Model.Body;
         EditDescription = value.Model.Description ?? "";
         EditAppendNewline = value.Model.AppendNewline;
+        EditPinned = value.Model.IsPinned;
         Error = null;
     }
 
@@ -145,6 +149,7 @@ public sealed partial class SnippetsViewModel : TabViewModel
         EditBody = "";
         EditDescription = "";
         EditAppendNewline = true;
+        EditPinned = false;
         Error = null;
     }
 
@@ -159,6 +164,7 @@ public sealed partial class SnippetsViewModel : TabViewModel
         s.Body = EditBody;
         s.Description = string.IsNullOrWhiteSpace(EditDescription) ? null : EditDescription.Trim();
         s.AppendNewline = EditAppendNewline;
+        s.IsPinned = EditPinned;
         s.UpdatedUtc = DateTimeOffset.UtcNow;
         _hub.Store.SaveSnippet(s);
         IsNew = false;
@@ -173,6 +179,18 @@ public sealed partial class SnippetsViewModel : TabViewModel
         if (!await _hub.Dialogs.ConfirmAsync("Delete snippet?", $"“{Selected.Name}” will be deleted.", "Delete", danger: true)) return;
         _hub.Store.DeleteSnippet(Selected.Model.Id);
         Selected = null;
+    }
+
+    /// <summary>Pins or unpins a snippet; pinned snippets appear as one-click buttons in every SSH terminal tab.</summary>
+    [RelayCommand]
+    private void TogglePin(SnippetItem? item)
+    {
+        var s = item?.Model ?? Selected?.Model;
+        if (s == null) return;
+        s.IsPinned = !s.IsPinned;
+        _hub.Store.SaveSnippet(s);
+        _hub.Notify.Info(s.IsPinned ? "Snippet pinned" : "Snippet unpinned",
+            s.IsPinned ? $"\"{s.Name}\" now appears in the pinned snippet bar of every SSH terminal." : $"\"{s.Name}\" was removed from the terminal snippet bar.");
     }
 
     [RelayCommand]

@@ -17,6 +17,9 @@ namespace SessionCTRL.App.ViewModels;
 
 public sealed record DetailItem(string Label, string Value);
 
+/// <summary>One row in the quick-connect dropdown: a saved session name or a recently used host entry.</summary>
+public sealed record QuickConnectSuggestion(string Text, string Title, string Subtitle, string IconKey, Session? Session);
+
 /// <summary>The main window: explorer, tabbed workspace, panels, quick connect and all global commands.</summary>
 public sealed partial class MainViewModel : ObservableObject
 {
@@ -72,6 +75,10 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _quickConnectText = "";
     [ObservableProperty] private string? _quickConnectError;
     [ObservableProperty] private string? _quickConnectHint;
+    [ObservableProperty] private bool _quickSuggestionsOpen;
+
+    /// <summary>Saved sessions and recent hosts shown in the quick-connect dropdown (filtered by what is typed).</summary>
+    public ObservableCollection<QuickConnectSuggestion> QuickSuggestions { get; } = new();
     [ObservableProperty] private string? _detailsTitle;
     [ObservableProperty] private string? _detailsSubtitle;
     [ObservableProperty] private string? _detailsNotes;
@@ -113,11 +120,125 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnQuickConnectTextChanged(string value)
     {
         QuickConnectError = null;
-        if (string.IsNullOrWhiteSpace(value)) { QuickConnectHint = null; return; }
+        if (string.IsNullOrWhiteSpace(value)) { QuickConnectHint = null; QuickSuggestionsOpen = true; RefreshQuickSuggestions(); return; }
         var r = QuickConnectParser.Parse(value, Hub.Settings.Current.DefaultProtocol);
         QuickConnectHint = r.Target is { } t
             ? $"{ProtocolName(t.Protocol)} → {t.DisplayName}{(t.Port is null ? $" (port {t.EffectivePort})" : "")}. Enter to connect, Shift+Enter to connect and save."
             : null;
+        QuickSuggestionsOpen = true;
+        RefreshQuickSuggestions();
+    }
+
+    partial void OnQuickConnectErrorChanged(string? value)
+    {
+        if (!string.IsNullOrEmpty(value)) CloseQuickSuggestions();
+    }
+
+    private const string QuickHistoryStateKey = "quickconnect.history";
+
+    private List<string> LoadQuickConnectHistory()
+    {
+        var json = Hub.Store.GetState(QuickHistoryStateKey);
+        if (string.IsNullOrWhiteSpace(json)) return new List<string>();
+        try { return System.Text.Json.JsonSerializer.Deserialize<List<string>>(json) ?? new List<string>(); }
+        catch (System.Text.Json.JsonException) { return new List<string>(); }
+    }
+
+    private void RememberQuickConnect(string text)
+    {
+        var entry = text.Trim();
+        if (entry.Length == 0) return;
+        var list = LoadQuickConnectHistory();
+        list.RemoveAll(h => string.Equals(h, entry, StringComparison.OrdinalIgnoreCase));
+        list.Insert(0, entry);
+        if (list.Count > 12) list.RemoveRange(12, list.Count - 12);
+        Hub.Store.SetState(QuickHistoryStateKey, System.Text.Json.JsonSerializer.Serialize(list));
+    }
+
+    /// <summary>Rebuilds the quick-connect dropdown: matching saved sessions and recently used host entries.</summary>
+    public void RefreshQuickSuggestions()
+    {
+        QuickSuggestions.Clear();
+        if (!string.IsNullOrEmpty(QuickConnectError)) return;
+        var query = (QuickConnectText ?? "").Trim();
+        var sessionItems = new List<(double Score, int Order, QuickConnectSuggestion Item)>();
+        var historyItems = new List<(double Score, int Order, QuickConnectSuggestion Item)>();
+        var order = 0;
+        var sessionNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in Hub.Store.Sessions.Where(s => !s.IsTemplate)
+                     .OrderByDescending(s => s.IsFavorite).ThenByDescending(s => s.LastConnectedUtc ?? DateTimeOffset.MinValue).ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            sessionNames.Add(s.Name);
+            var resolved = Hub.Settings.Resolve(s);
+            var user = !string.IsNullOrWhiteSpace(resolved.Username) ? resolved.Username : Hub.Store.GetCredential(resolved.CredentialId)?.Username;
+            double score;
+            if (query.Length == 0) score = 1000;
+            else
+            {
+                score = Core.Search.FuzzyMatcher.BestScore(query, (s.Name, 4), (s.Host, 2), (user ?? "", 1));
+                if (score <= 0) continue;
+            }
+            var port = s.Port is { } p && p != Session.DefaultPort(s.Protocol) ? $":{p}" : "";
+            var hostPart = (s.Host.Contains(':') ? $"[{s.Host}]" : s.Host) + port;
+            var sub = $"{ProtocolName(s.Protocol)} · {(string.IsNullOrEmpty(user) ? "" : user + "@")}{hostPart}" + (s.IsFavorite ? " · Favorite" : "");
+            var icon = s.Protocol switch { ConnectionProtocol.Rdp => "Icon.Desktop", ConnectionProtocol.Sftp => "Icon.Files", _ => "Icon.Terminal" };
+            sessionItems.Add((score, order++, new QuickConnectSuggestion(s.Name, s.Name, sub, icon, s)));
+        }
+        foreach (var h in LoadQuickConnectHistory())
+        {
+            if (string.IsNullOrWhiteSpace(h) || sessionNames.Contains(h)) continue;
+            double score;
+            if (query.Length == 0) score = 500;
+            else
+            {
+                score = Core.Search.FuzzyMatcher.BestScore(query, (h, 3));
+                if (score <= 0) continue;
+            }
+            historyItems.Add((score, order++, new QuickConnectSuggestion(h, h, "Recent host · click or press Enter to connect again", "Icon.Clock", null)));
+        }
+        if (query.Length == 0)
+        {
+            foreach (var x in sessionItems.Take(8)) QuickSuggestions.Add(x.Item);
+            foreach (var x in historyItems.Take(5)) QuickSuggestions.Add(x.Item);
+        }
+        else
+        {
+            foreach (var x in sessionItems.Concat(historyItems).OrderByDescending(x => x.Score).ThenBy(x => x.Order).Take(12)) QuickSuggestions.Add(x.Item);
+        }
+    }
+
+    /// <summary>Shows the dropdown for the current text (called when the quick-connect box gets focus).</summary>
+    public void OpenQuickSuggestions()
+    {
+        if (!string.IsNullOrEmpty(QuickConnectError)) return;
+        QuickSuggestionsOpen = true;
+        RefreshQuickSuggestions();
+    }
+
+    /// <summary>Hides and forgets the current dropdown rows (after connecting, Esc or a suggestion click).</summary>
+    public void CloseQuickSuggestions()
+    {
+        QuickSuggestionsOpen = false;
+        QuickSuggestions.Clear();
+    }
+
+    /// <summary>Connects to a saved session picked from the dropdown, or runs a recent host entry through quick connect.</summary>
+    public void AcceptQuickSuggestion(QuickConnectSuggestion suggestion)
+    {
+        CloseQuickSuggestions();
+        if (suggestion.Session is { } saved)
+        {
+            QuickConnectError = null;
+            QuickConnectText = "";
+            CloseQuickSuggestions();
+            Connect(Hub.Store.GetSession(saved.Id) ?? saved);
+        }
+        else
+        {
+            QuickConnectText = suggestion.Text;
+            QuickConnectError = null;
+            QuickConnectCore(save: false);
+        }
     }
 
     public static string ProtocolName(ConnectionProtocol p) => p switch { ConnectionProtocol.Rdp => "Remote Desktop", ConnectionProtocol.Sftp => "SFTP", _ => "SSH" };
@@ -381,6 +502,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (byName != null && !save)
         {
             QuickConnectText = "";
+            CloseQuickSuggestions();
             Connect(byName);
             return;
         }
@@ -408,7 +530,9 @@ public sealed partial class MainViewModel : ObservableObject
         }
         else if (existing != null) session = existing;
 
+        RememberQuickConnect(text);
         QuickConnectText = "";
+        CloseQuickSuggestions();
         Connect(session, adHoc: existing == null && !save);
     }
 
@@ -996,9 +1120,9 @@ public sealed partial class MainViewModel : ObservableObject
         pane.Surface?.Paste(text);
     }
 
-    public async Task RunSnippetAsync(Snippet snippet)
+    public async Task RunSnippetAsync(Snippet snippet, TerminalTabViewModel? explicitTab = null)
     {
-        var tab = SelectedTab as TerminalTabViewModel ?? _lastTerminal ?? Tabs.OfType<TerminalTabViewModel>().FirstOrDefault();
+        var tab = explicitTab ?? SelectedTab as TerminalTabViewModel ?? _lastTerminal ?? Tabs.OfType<TerminalTabViewModel>().FirstOrDefault();
         if (tab == null) { Notify.Info("Open an SSH session first", "Snippets are sent to the active terminal."); return; }
         if (tab.Connection.Status.State != ConnectionState.Connected) { Notify.Warning($"{tab.Title} is not connected"); return; }
 

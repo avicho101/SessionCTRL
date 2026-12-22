@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using SessionCTRL.App.ViewModels;
+using SessionCTRL.Core.Connections;
 
 namespace SessionCTRL.App.Views;
 
@@ -102,5 +103,31 @@ public partial class TerminalTabView : UserControl
     private void OnFullScreenMenu(object sender, ContextMenuEventArgs e)
     {
         if (_vm != null) DisplayMenus.Fill(sender, e, m => _vm.FullScreenCommand.Execute(m), () => _vm.FullScreenAllDisplaysCommand.Execute(null));
+    }
+
+    // ---------------------------------------------------------------- drag & drop upload
+
+    private bool CanDropFiles(DragEventArgs e) => _vm?.Connection.Status.State == ConnectionState.Connected && e.Data.GetDataPresent(DataFormats.FileDrop);
+
+    private void OnFileDragOver(object sender, DragEventArgs e)
+    {
+        var ok = CanDropFiles(e);
+        e.Effects = ok ? DragDropEffects.Copy : DragDropEffects.None;
+        if (_vm != null && ok) _vm.IsFileDragOver = true;
+        e.Handled = true;
+    }
+
+    private void OnFileDragLeave(object sender, DragEventArgs e)
+    {
+        if (_vm != null) _vm.IsFileDragOver = false;
+    }
+
+    private void OnFileDrop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        if (_vm == null) return;
+        _vm.IsFileDragOver = false;
+        if (_vm.Connection.Status.State != ConnectionState.Connected) return;
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files) _vm.ActivePane.UploadDroppedFiles(files);
     }
 }

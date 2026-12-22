@@ -79,7 +79,9 @@ public partial class MainWindow : Window
             case nameof(MainViewModel.ExplorerVisible): ApplyExplorerLayout(); break;
             case nameof(MainViewModel.BottomPanelOpen): ApplyBottomLayout(); break;
             case nameof(MainViewModel.QuickConnectHint):
-            case nameof(MainViewModel.QuickConnectError): UpdateQuickHint(); break;
+            case nameof(MainViewModel.QuickConnectError):
+            case nameof(MainViewModel.QuickSuggestionsOpen): UpdateQuickHint(); break;
+            case nameof(MainViewModel.QuickConnectText): QuickSuggestionList.SelectedIndex = -1; UpdateQuickHint(); break;
             case nameof(MainViewModel.SelectedTab): OnSelectedTabChanged(); break;
         }
     }
@@ -317,26 +319,86 @@ public partial class MainWindow : Window
     {
         if (e.Key == Key.Enter)
         {
-            if (Keyboard.Modifiers == ModifierKeys.Shift) _vm.QuickConnectAndSaveCommand.Execute(null);
+            if (QuickSuggestionList.SelectedItem is QuickConnectSuggestion suggestion)
+            {
+                AcceptQuickSuggestion(suggestion);
+            }
+            else if (Keyboard.Modifiers == ModifierKeys.Shift) _vm.QuickConnectAndSaveCommand.Execute(null);
             else _vm.QuickConnectCommand.Execute(null);
             e.Handled = true;
             UpdateQuickHint();
         }
+        else if (e.Key == Key.Down)
+        {
+            MoveQuickSuggestion(1);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Up)
+        {
+            MoveQuickSuggestion(-1);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Tab && QuickSuggestionList.SelectedItem is QuickConnectSuggestion suggestion)
+        {
+            // Tab completes the highlighted suggestion into the box instead of connecting right away.
+            _vm.QuickConnectText = suggestion.Session?.Name ?? suggestion.Text;
+            e.Handled = true;
+        }
         else if (e.Key == Key.Escape)
         {
             _vm.QuickConnectText = "";
+            _vm.CloseQuickSuggestions();
+            QuickConnectPopup.IsOpen = false;
+            QuickSuggestionList.SelectedIndex = -1;
             _vm.SelectedTab?.Focus();
             e.Handled = true;
         }
     }
 
-    private void OnQuickConnectGotFocus(object sender, KeyboardFocusChangedEventArgs e) => UpdateQuickHint();
-    private void OnQuickConnectLostFocus(object sender, KeyboardFocusChangedEventArgs e) => QuickHintPopup.IsOpen = false;
+    private void MoveQuickSuggestion(int delta)
+    {
+        if (!_vm.QuickSuggestionsOpen || _vm.QuickSuggestions.Count == 0) return;
+        var count = _vm.QuickSuggestions.Count;
+        var index = QuickSuggestionList.SelectedIndex;
+        var next = index < 0 ? (delta > 0 ? 0 : -1) : Math.Clamp(index + delta, -1, count - 1);
+        QuickSuggestionList.SelectedIndex = next;
+        if (next >= 0) QuickSuggestionList.ScrollIntoView(_vm.QuickSuggestions[next]);
+        QuickConnectPopup.IsOpen = true;
+    }
+
+    private void AcceptQuickSuggestion(QuickConnectSuggestion suggestion)
+    {
+        QuickSuggestionList.SelectedIndex = -1;
+        QuickConnectPopup.IsOpen = false;
+        _vm.AcceptQuickSuggestion(suggestion);
+        UpdateQuickHint();
+    }
+
+    private void OnQuickSuggestionMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject)?.DataContext is not QuickConnectSuggestion suggestion) return;
+        AcceptQuickSuggestion(suggestion);
+        e.Handled = true;
+    }
+
+    private void OnQuickConnectGotFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        _vm.OpenQuickSuggestions();
+        UpdateQuickHint();
+    }
+
+    private void OnQuickConnectLostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        QuickConnectPopup.IsOpen = false;
+        QuickSuggestionList.SelectedIndex = -1;
+    }
 
     private void UpdateQuickHint()
     {
         // The popup is a separate HWND, so it can float over terminal and RDP surfaces.
-        QuickHintPopup.IsOpen = QuickConnectBox.IsKeyboardFocusWithin && (_vm.QuickConnectHint != null || _vm.QuickConnectError != null);
+        var hasSuggestions = _vm.QuickSuggestionsOpen && _vm.QuickSuggestions.Count > 0;
+        QuickConnectPopup.IsOpen = QuickConnectBox.IsKeyboardFocusWithin && (hasSuggestions || _vm.QuickConnectHint != null || _vm.QuickConnectError != null);
+        if (!QuickConnectPopup.IsOpen) QuickSuggestionList.SelectedIndex = -1;
     }
 
     // =================================================================== new menu

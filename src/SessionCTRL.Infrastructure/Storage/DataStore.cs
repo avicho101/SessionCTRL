@@ -69,7 +69,7 @@ public sealed class DataStore
             var snippets = Database.Query(c, "SELECT * FROM snippets;", r => new Snippet
             {
                 Id = r.G("id"), Name = r.S("name"), Body = r.S("body"), Description = r.Str("description"),
-                AppendNewline = r.B("append_newline"), UpdatedUtc = r.D("updated_utc"),
+                AppendNewline = r.B("append_newline"), IsPinned = r.B("is_pinned"), UpdatedUtc = r.D("updated_utc"),
             });
             var known = Database.Query(c, "SELECT * FROM known_hosts;", r => new KnownHost
             {
@@ -338,10 +338,10 @@ public sealed class DataStore
         if (string.IsNullOrWhiteSpace(snippet.Name)) throw new ArgumentException("Snippet name is required.");
         snippet.UpdatedUtc = DateTimeOffset.UtcNow;
         _db.Write((c, tx) => Database.Exec(c, """
-            INSERT INTO snippets (id, name, body, description, append_newline, updated_utc) VALUES ($id, $n, $b, $d, $a, $u)
-            ON CONFLICT(id) DO UPDATE SET name = $n, body = $b, description = $d, append_newline = $a, updated_utc = $u;
+            INSERT INTO snippets (id, name, body, description, append_newline, is_pinned, updated_utc) VALUES ($id, $n, $b, $d, $a, $pin, $u)
+            ON CONFLICT(id) DO UPDATE SET name = $n, body = $b, description = $d, append_newline = $a, is_pinned = $pin, updated_utc = $u;
             """, tx, ("$id", snippet.Id.ToString()), ("$n", snippet.Name), ("$b", snippet.Body), ("$d", snippet.Description),
-            ("$a", snippet.AppendNewline ? 1 : 0), ("$u", snippet.UpdatedUtc.Iso())));
+            ("$a", snippet.AppendNewline ? 1 : 0), ("$pin", snippet.IsPinned ? 1 : 0), ("$u", snippet.UpdatedUtc.Iso())));
         lock (_gate) _snippets[snippet.Id] = snippet;
         Raise(DataKind.Snippets, snippet.Id);
     }

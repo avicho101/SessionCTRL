@@ -250,7 +250,7 @@ public sealed class ImportExportService
         foreach (var sn in doc.Snippets)
         {
             if (string.IsNullOrWhiteSpace(sn.Name)) continue;
-            _store.SaveSnippet(new Snippet { Name = Truncate(sn.Name, 200)!, Body = Truncate(sn.Body, 100_000) ?? "", Description = Truncate(sn.Description, 2000), AppendNewline = sn.AppendNewline });
+            _store.SaveSnippet(new Snippet { Name = Truncate(sn.Name, 200)!, Body = Truncate(sn.Body, 100_000) ?? "", Description = Truncate(sn.Description, 2000), AppendNewline = sn.AppendNewline, IsPinned = sn.IsPinned });
             report.Snippets++;
         }
 

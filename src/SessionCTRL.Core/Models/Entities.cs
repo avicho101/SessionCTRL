@@ -188,6 +188,8 @@ public sealed class Snippet
     public string? Description { get; set; }
     /// <summary>When true, a newline is sent after the snippet so it executes.</summary>
     public bool AppendNewline { get; set; } = true;
+    /// <summary>When true, the snippet is shown as a one-click button in the SSH terminal's pinned snippet bar.</summary>
+    public bool IsPinned { get; set; }
     public DateTimeOffset UpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
 
     public Snippet Clone() => (Snippet)MemberwiseClone();
