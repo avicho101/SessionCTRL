@@ -1,7 +1,9 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using SessionCTRL.App.ViewModels;
 using SessionCTRL.Core.Settings;
 
@@ -13,10 +15,14 @@ public partial class FilesTabView : UserControl
     private const string RemoteFormat = "SessionCTRL.RemoteEntries";
     private Point _dragStart;
     private bool _maybeDrag;
+    private FilesTabViewModel? _hooked;
+    private FilesTabViewModel? _vm;
 
     public FilesTabView()
     {
         InitializeComponent();
+        DataContextChanged += (_, _) => AttachVm();
+        AttachVm();
         ConflictBox.ItemsSource = new[]
         {
             new SettingOption(null, "Use default setting"),
@@ -31,6 +37,55 @@ public partial class FilesTabView : UserControl
     }
 
     private FilesTabViewModel? Vm => DataContext as FilesTabViewModel;
+
+    private void AttachVm()
+    {
+        var vm = DataContext as FilesTabViewModel;
+        if (ReferenceEquals(vm, _hooked)) { _vm = vm; return; }
+        if (_hooked != null) _hooked.PropertyChanged -= OnVmPropertyChanged;
+        _hooked = vm;
+        _vm = vm;
+        if (_hooked != null) _hooked.PropertyChanged += OnVmPropertyChanged;
+    }
+
+    private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(FilesTabViewModel.IsRemoteSearchOpen) && _vm?.IsRemoteSearchOpen == true)
+            Dispatcher.BeginInvoke(() => { RemoteSearchBox.Focus(); RemoteSearchBox.SelectAll(); }, DispatcherPriority.Input);
+    }
+
+    // ---- recursive remote search ----
+
+    private void OnRemoteSearchKey(object sender, KeyEventArgs e)
+    {
+        if (_vm == null) return;
+        if (e.Key == Key.Enter)
+        {
+            if (_vm.CanRunRemoteSearch) _vm.RunRemoteSearchCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            _vm.CloseRemoteSearchCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    private void OnRemoteSearchResultDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_vm != null && RemoteSearchResultsList.SelectedItem is RemoteSearchHit hit) _vm.OpenRemoteSearchResultCommand.Execute(hit);
+    }
+
+    private void OnRemoteSearchMenuOpen(object sender, RoutedEventArgs e)
+    {
+        if (_vm != null && RemoteSearchResultsList.SelectedItem is RemoteSearchHit hit) _vm.OpenRemoteSearchResultCommand.Execute(hit);
+    }
+
+    private void OnRemoteSearchResultKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && RemoteSearchResultsList.SelectedItem is RemoteSearchHit hit) { _vm?.OpenRemoteSearchResultCommand.Execute(hit); e.Handled = true; }
+        else if (e.Key == Key.Escape) { _vm?.CloseRemoteSearchCommand.Execute(null); e.Handled = true; }
+    }
 
     private void OnConflictChanged(object sender, SelectionChangedEventArgs e)
     {

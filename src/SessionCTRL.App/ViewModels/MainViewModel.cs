@@ -4,6 +4,7 @@ using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SessionCTRL.App.Services;
+using SessionCTRL.App.Views;
 using SessionCTRL.Core.Connections;
 using SessionCTRL.Core.ImportExport;
 using SessionCTRL.Core.Models;
@@ -323,6 +324,7 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("open.services", "Services (this PC or a remote PC)", "Open", null, () => OpenServices());
         c.Add("open.ping", "Ping monitor: continuous ping to multiple hosts", "Open", null, () => OpenPing());
         c.Add("open.shortcuts", "Shortcuts", "Open", null, () => OpenShortcuts());
+        c.Add("files.sync", "Folder sync / mirror jobs…", "Files", null, () => { if (SelectedTab?.Session is { } s) OpenSync(s, SelectedTab is FilesTabViewModel f ? f.LocalPath : null, SelectedTab is FilesTabViewModel fb ? fb.RemotePath : null); }, () => SelectedTab?.Session != null);
         c.Add("shortcuts.new", "New shortcut", "Tools", null, () => OpenShortcuts().NewCommand.Execute(null));
         c.Add("app.lock", "Lock SessionCTRL", "General", "Ctrl+Shift+L", Lock);
         c.Add("app.exit", "Exit SessionCTRL", "General", null, RequestExit);
@@ -650,6 +652,33 @@ public sealed partial class MainViewModel : ObservableObject
         var tab = new FilesTabViewModel(this, Hub, latest);
         AddTab(tab);
         StartTab(tab);
+    }
+
+    /// <summary>Opens a remote file in the built-in remote text editor tab (reusing an existing editor for the same file).</summary>
+    public RemoteEditorViewModel OpenRemoteEditor(Session session, string remotePath)
+    {
+        var existing = Tabs.OfType<RemoteEditorViewModel>().FirstOrDefault(t => t.SessionModel.Id == session.Id && string.Equals(t.RemotePath, remotePath, StringComparison.Ordinal));
+        if (existing != null) { SelectedTab = existing; return existing; }
+        var latest = Hub.Store.GetSession(session.Id) ?? session;
+        var tab = new RemoteEditorViewModel(this, Hub, latest, remotePath);
+        AddTab(tab);
+        return tab;
+    }
+
+    private Window? _syncWindow;
+
+    /// <summary>Opens the folder sync / mirror jobs window, prefilled with the session and current file-browser folders.</summary>
+    public void OpenSync(Session session, string? localFolder = null, string? remoteFolder = null)
+    {
+        if (_syncWindow is { IsLoaded: true }) { _syncWindow.Activate(); return; }
+        var latest = Hub.Store.GetSession(session.Id) ?? session;
+        var vm = new SyncViewModel(Hub, latest, localFolder, remoteFolder);
+        var owner = Application.Current?.MainWindow is { IsLoaded: true } mw ? mw : null;
+        var win = new SyncWindow { DataContext = vm, Owner = owner };
+        vm.CloseRequested += (_, _) => win.Close();
+        win.Closed += (_, _) => { if (ReferenceEquals(_syncWindow, win)) _syncWindow = null; };
+        _syncWindow = win;
+        win.Show();
     }
 
     public void NewSession(ConnectionProtocol? protocol, Session? template = null)

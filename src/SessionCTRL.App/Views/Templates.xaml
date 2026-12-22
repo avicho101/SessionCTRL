@@ -21,6 +21,7 @@
     <DataTemplate DataType="{x:Type vm:ShortcutsViewModel}"><v:ShortcutsView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ServicesViewModel}"><v:ServicesView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:PingViewModel}"><v:PingView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:RemoteEditorViewModel}"><v:RemoteEditorView/></DataTemplate>
 
     <!-- ===================== Inheritable setting row ===================== -->
     <DataTemplate x:Key="SettingRowTemplate" DataType="{x:Type vm:SettingRow}">

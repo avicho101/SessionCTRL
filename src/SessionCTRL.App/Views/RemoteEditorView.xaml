@@ -1,0 +1,75 @@
+<UserControl x:Class="SessionCTRL.App.Views.RemoteEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:SessionCTRL.App.Controls"
+             xmlns:avalonedit="http://icsharpcode.net/sharpdevelop/avalonedit"
+             PreviewKeyDown="OnPreviewKeyDown">
+    <DockPanel Background="{DynamicResource Brush.Window}">
+        <!-- Header: file, location, syntax, dirty state and actions -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Brush.Chrome}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="16,10">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource Button.Ghost}" Command="{Binding ReloadCommand}" IsEnabled="{Binding CanReload}"
+                            ToolTip="Reload the file from the server and discard local changes" AutomationProperties.Name="Reload from server">
+                        <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Refresh}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Reload"/></StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource Button.Primary}" Command="{Binding SaveCommand}" IsEnabled="{Binding CanSave}" Margin="6,0,0,0" Padding="14,5"
+                            ToolTip="Save to the server (Ctrl+S). The previous server version is kept as .bak." AutomationProperties.Name="Save remote file">
+                        <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Save}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Save"/></StackPanel>
+                    </Button>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="28" Height="28" CornerRadius="8" Background="{DynamicResource Brush.AccentSoft}" Margin="0,0,10,0">
+                        <c:IconView Data="{StaticResource Icon.Edit}" Width="14" Height="14" Foreground="{DynamicResource Brush.Accent}"/>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" MaxWidth="380"/>
+                        <TextBlock Text="{Binding LocationText}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis" MaxWidth="520"/>
+                    </StackPanel>
+                    <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.AccentSoft}" BorderBrush="Transparent" Margin="12,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding SyntaxLabel}" FontSize="11" FontWeight="SemiBold"/>
+                    </Border>
+                    <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.WarningSoft}" BorderBrush="Transparent" Margin="6,0,0,0" VerticalAlignment="Center"
+                            Visibility="{Binding IsDirty, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding DirtyLabel}" FontSize="11" FontWeight="SemiBold"/>
+                    </Border>
+                    <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.WarningSoft}" BorderBrush="Transparent" Margin="6,0,0,0" VerticalAlignment="Center"
+                            Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="Working…" FontSize="11"/>
+                    </Border>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Status bar -->
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0" Padding="14,5">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <TextBlock Text="{Binding SizeLabel}" Style="{StaticResource Text.Small}" Margin="0,0,12,0"/>
+                    <TextBlock Text="{Binding EncodingLabel}" Style="{StaticResource Text.Small}" Margin="0,0,12,0"/>
+                    <TextBlock Text="SFTP text editor · saves keep a .bak backup" Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.TextFaint}"/>
+                </StackPanel>
+                <TextBlock Text="{Binding Status}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+
+        <!-- Editor surface -->
+        <Border Margin="14,12,14,12" CornerRadius="10" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" ClipToBounds="True" Background="#DDE9F4">
+            <Grid>
+                <avalonedit:TextEditor x:Name="Editor" ShowLineNumbers="True" FontFamily="{StaticResource Font.Mono}" FontSize="13"
+                                       HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" WordWrap="False"
+                                       AutomationProperties.Name="Remote text file editor"/>
+                <Border Background="#DDE9F4" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="Loading file from the server…" FontSize="14" Foreground="#50657A" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <Border Background="#FDF2F0" BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1" CornerRadius="10" Padding="18,14"
+                        MaxWidth="560" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding Error, Converter={StaticResource NullToVis}}">
+                    <StackPanel>
+                        <TextBlock Text="Cannot edit this file" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource Brush.Danger}" Margin="0,0,0,4"/>
+                        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="#7A1F17"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+    </DockPanel>
+</UserControl>

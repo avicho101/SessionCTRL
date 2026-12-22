@@ -135,6 +135,9 @@ public sealed class AppSettings
     [AppSetting("Transfers", "Preserve timestamps", "Copy the modification time to the destination file.")]
     public bool PreserveTimestamps { get; set; } = true;
 
+    [AppSetting("Transfers", "Verify transfers (SHA-256)", "After every upload or download, compare the SHA-256 checksum of the source and destination and flag mismatches as failed transfers. Also used by drag & drop uploads, the remote editor and folder sync.")]
+    public bool VerifyTransferChecksum { get; set; } = true;
+
     [AppSetting("Transfers", "Transfer history kept (days)", "Completed transfers older than this are removed from history.", Min = 1, Max = 3650)]
     public int TransferHistoryDays { get; set; } = 30;
 

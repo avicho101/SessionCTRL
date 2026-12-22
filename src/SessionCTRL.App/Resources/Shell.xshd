@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<SyntaxDefinition name="Shell" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+  <Color name="Comment" foreground="#2E7D32" />
+  <Color name="String" foreground="#A31515" />
+  <Color name="Variable" foreground="#001080" />
+  <Color name="Keyword" foreground="#0451A5" fontWeight="bold" />
+  <Color name="Number" foreground="#098658" />
+  <RuleSet>
+    <Span color="Comment" begin="#" />
+    <Span color="String" multiline="true" begin="&quot;" end="&quot;" />
+    <Span color="String" multiline="true" begin="'" end="'" />
+    <Rule color="Variable">\$\{[^}]+\}|\$[A-Za-z_][A-Za-z0-9_]*|\$[0-9@#?$!*-]</Rule>
+    <Keywords color="Keyword">
+      <Word>if</Word>
+      <Word>then</Word>
+      <Word>else</Word>
+      <Word>elif</Word>
+      <Word>fi</Word>
+      <Word>for</Word>
+      <Word>in</Word>
+      <Word>while</Word>
+      <Word>until</Word>
+      <Word>do</Word>
+      <Word>done</Word>
+      <Word>case</Word>
+      <Word>esac</Word>
+      <Word>function</Word>
+      <Word>select</Word>
+      <Word>time</Word>
+      <Word>return</Word>
+      <Word>exit</Word>
+      <Word>export</Word>
+      <Word>local</Word>
+      <Word>readonly</Word>
+      <Word>set</Word>
+      <Word>unset</Word>
+      <Word>shift</Word>
+      <Word>source</Word>
+      <Word>break</Word>
+      <Word>continue</Word>
+      <Word>true</Word>
+      <Word>false</Word>
+    </Keywords>
+    <Rule color="Number">\b\d+(\.\d+)?\b</Rule>
+  </RuleSet>
+</SyntaxDefinition>

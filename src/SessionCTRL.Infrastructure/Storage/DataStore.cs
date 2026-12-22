@@ -2,10 +2,11 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SessionCTRL.Core.ImportExport;
 using SessionCTRL.Core.Models;
+using SessionCTRL.Core.Sync;
 
 namespace SessionCTRL.Infrastructure.Storage;
 
-public enum DataKind { Folders, Sessions, Credentials, Keys, Snippets, KnownHosts, Shortcuts, PowerShellScripts }
+public enum DataKind { Folders, Sessions, Credentials, Keys, Snippets, KnownHosts, Shortcuts, PowerShellScripts, SyncJobs }
 
 public sealed class DataChangedEventArgs : EventArgs
 {
@@ -30,6 +31,7 @@ public sealed class DataStore
     private Dictionary<Guid, KnownHost> _knownHosts = new();
     private Dictionary<Guid, Shortcut> _shortcuts = new();
     private Dictionary<Guid, PowerShellScript> _scripts = new();
+    private Dictionary<Guid, SyncJob> _syncJobs = new();
 
     public DataStore(Database db) { _db = db; }
 
@@ -86,6 +88,12 @@ public sealed class DataStore
             {
                 Id = r.G("id"), Name = r.S("name"), Description = r.Str("description"), Body = r.S("body"), UpdatedUtc = r.D("updated_utc"),
             });
+            var syncJobs = Database.Query(c, "SELECT * FROM sync_jobs;", r => new SyncJob
+            {
+                Id = r.G("id"), Name = r.S("name"), SessionId = r.G("session_id"), SessionName = r.S("session_name"),
+                Direction = (SyncDirection)r.I("direction"), LocalFolder = r.S("local_folder"), RemoteFolder = r.S("remote_folder"),
+                DeleteExtras = r.B("delete_extras"), CreatedUtc = r.D("created_utc"), LastRunUtc = r.DN("last_run_utc"), LastResult = r.Str("last_result"),
+            });
             lock (_gate)
             {
                 _folders = folders.ToDictionary(f => f.Id);
@@ -96,6 +104,7 @@ public sealed class DataStore
                 _knownHosts = known.ToDictionary(x => x.Id);
                 _shortcuts = shortcuts.ToDictionary(x => x.Id);
                 _scripts = scripts.ToDictionary(x => x.Id);
+                _syncJobs = syncJobs.ToDictionary(x => x.Id);
                 // Repair orphans: sessions/folders pointing at missing folders go to the root.
                 foreach (var f in _folders.Values.Where(f => f.ParentId is { } p && !_folders.ContainsKey(p))) f.ParentId = null;
                 foreach (var s in _sessions.Values.Where(s => s.FolderId is { } p && !_folders.ContainsKey(p))) s.FolderId = null;
@@ -114,6 +123,8 @@ public sealed class DataStore
     public IReadOnlyList<KnownHost> KnownHosts { get { lock (_gate) return _knownHosts.Values.Select(k => k.Clone()).OrderBy(k => k.Host).ThenBy(k => k.Port).ToList(); } }
     public IReadOnlyList<Shortcut> Shortcuts { get { lock (_gate) return _shortcuts.Values.Select(s => s.Clone()).OrderBy(s => s.SortOrder).ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).ToList(); } }
     public IReadOnlyList<PowerShellScript> PowerShellScripts { get { lock (_gate) return _scripts.Values.Select(s => s.Clone()).OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).ToList(); } }
+    public IReadOnlyList<SyncJob> SyncJobs { get { lock (_gate) return _syncJobs.Values.Select(s => s.Clone()).OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).ToList(); } }
+    public SyncJob? GetSyncJob(Guid id) { lock (_gate) return _syncJobs.TryGetValue(id, out var j) ? j.Clone() : null; }
 
     public Folder? GetFolder(Guid id) { lock (_gate) return _folders.TryGetValue(id, out var f) ? f.Clone() : null; }
     public Session? GetSession(Guid id) { lock (_gate) return _sessions.TryGetValue(id, out var s) ? s.Clone() : null; }
@@ -351,6 +362,31 @@ public sealed class DataStore
         _db.Write((c, tx) => Database.Exec(c, "DELETE FROM snippets WHERE id = $id;", tx, ("$id", id.ToString())));
         lock (_gate) _snippets.Remove(id);
         Raise(DataKind.Snippets, id);
+    }
+
+    // ---------- Folder sync jobs ----------
+    public void SaveSyncJob(SyncJob job)
+    {
+        if (string.IsNullOrWhiteSpace(job.Name)) throw new ArgumentException("Sync job name is required.");
+        if (string.IsNullOrWhiteSpace(job.LocalFolder) || string.IsNullOrWhiteSpace(job.RemoteFolder)) throw new ArgumentException("Both folders are required.");
+        var copy = job.Clone();
+        _db.Write((c, tx) => Database.Exec(c, """
+            INSERT INTO sync_jobs (id, name, session_id, session_name, direction, local_folder, remote_folder, delete_extras, created_utc, last_run_utc, last_result)
+            VALUES ($id, $n, $sid, $sn, $dir, $lf, $rf, $del, $cr, $lr, $res)
+            ON CONFLICT(id) DO UPDATE SET name = $n, session_id = $sid, session_name = $sn, direction = $dir, local_folder = $lf, remote_folder = $rf,
+                delete_extras = $del, last_run_utc = $lr, last_result = $res;
+            """, tx, ("$id", copy.Id.ToString()), ("$n", copy.Name), ("$sid", copy.SessionId.ToString()), ("$sn", copy.SessionName),
+            ("$dir", (int)copy.Direction), ("$lf", copy.LocalFolder), ("$rf", copy.RemoteFolder), ("$del", copy.DeleteExtras ? 1 : 0),
+            ("$cr", copy.CreatedUtc.Iso()), ("$lr", copy.LastRunUtc?.Iso()), ("$res", copy.LastResult)));
+        lock (_gate) _syncJobs[copy.Id] = copy;
+        Raise(DataKind.SyncJobs, copy.Id);
+    }
+
+    public void DeleteSyncJob(Guid id)
+    {
+        _db.Write((c, tx) => Database.Exec(c, "DELETE FROM sync_jobs WHERE id = $id;", tx, ("$id", id.ToString())));
+        lock (_gate) _syncJobs.Remove(id);
+        Raise(DataKind.SyncJobs, id);
     }
 
     // ---------- Shortcuts ----------

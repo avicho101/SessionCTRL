@@ -165,6 +165,21 @@ public sealed class Database
             );
             """),
         (4, "Pin snippets to the terminal snippet bar", "ALTER TABLE snippets ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0;"),
+        (5, "Folder sync jobs", """
+            CREATE TABLE sync_jobs (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                session_id TEXT NOT NULL,
+                session_name TEXT NOT NULL,
+                direction INTEGER NOT NULL DEFAULT 0,
+                local_folder TEXT NOT NULL,
+                remote_folder TEXT NOT NULL,
+                delete_extras INTEGER NOT NULL DEFAULT 0,
+                created_utc TEXT NOT NULL,
+                last_run_utc TEXT NULL,
+                last_result TEXT NULL
+            );
+            """),
     };
 
     public static int LatestVersion => Migrations[^1].Version;

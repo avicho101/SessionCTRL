@@ -1,0 +1,227 @@
+<Window x:Class="SessionCTRL.App.Views.SyncWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="clr-namespace:SessionCTRL.App.Controls"
+        Title="Folder sync / mirror" Width="1060" Height="740" MinWidth="900" MinHeight="620"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Icon="/Assets/SessionCTRL.ico"
+        Background="{DynamicResource Brush.Window}" Foreground="{DynamicResource Brush.Text}"
+        FontFamily="{DynamicResource Font.Ui}" FontSize="{DynamicResource Size.Body}"
+        AutomationProperties.Name="Folder sync and mirror jobs">
+    <Window.Resources>
+        <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource Text.Label}">
+            <Setter Property="Margin" Value="0,10,0,4"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel>
+        <!-- Header -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Brush.TitleBar}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="20,14">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource Button.Ghost}" Command="{Binding CloseCommand}" ToolTip="Close (Esc)">
+                        <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Close}" Width="11" Height="11" Margin="0,0,6,0"/><TextBlock Text="Close"/></StackPanel>
+                    </Button>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Border Width="36" Height="36" CornerRadius="10" Background="{DynamicResource Brush.AccentSoft}" Margin="0,0,12,0">
+                        <c:IconView Data="{StaticResource Icon.Transfer}" Width="19" Height="19" Foreground="{DynamicResource Brush.Accent}"/>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Folder sync / mirror" Style="{StaticResource Text.Brand}" FontSize="19"/>
+                        <TextBlock Text="Preview one-way changes, then copy new and changed files. Saved jobs can be run again at any time." Style="{StaticResource Text.Small}"/>
+                    </StackPanel>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Footer -->
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0" Padding="16,7">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="SHA-256 verification follows Settings › Transfers" Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.TextFaint}" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding Status}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+
+        <Grid Margin="16,14,16,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="270"/>
+                <ColumnDefinition Width="14"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Saved jobs -->
+            <Border Style="{StaticResource Card}" Padding="12">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="2,0,0,8">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Ghost}" Command="{Binding NewJobCommand}" ToolTip="Start a new sync job" AutomationProperties.Name="New sync job">
+                            <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Plus}" Width="11" Height="11" Margin="0,0,5,0"/><TextBlock Text="New"/></StackPanel>
+                        </Button>
+                        <TextBlock Text="SAVED JOBS" Style="{StaticResource Text.Section}" Margin="0" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <Grid>
+                        <TextBlock TextWrapping="Wrap" Margin="2,6" VerticalAlignment="Top"
+                                   Text="No saved sync jobs yet. Fill in the folders on the right and click Save job to make this sync repeatable.">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Muted}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Jobs.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <ListBox ItemsSource="{Binding Jobs}" SelectedItem="{Binding SelectedJob}" BorderThickness="0" Background="Transparent" AutomationProperties.Name="Saved sync jobs">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="2,3">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Summary}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding LastResult}" Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.TextFaint}" TextTrimming="CharacterEllipsis"
+                                                   Visibility="{Binding LastResult, Converter={StaticResource NullToVis}}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <!-- Job editor and preview -->
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*" MinHeight="150"/>
+                </Grid.RowDefinitions>
+
+                <Border Style="{StaticResource Card}" Padding="16,12">
+                    <StackPanel>
+                        <TextBlock Text="Job settings" Style="{StaticResource Text.Subtitle}" Margin="0,0,0,2"/>
+                        <TextBlock Text="{Binding SessionLabel}" Style="{StaticResource Text.Small}"/>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock Text="Job name" Style="{StaticResource FieldLabel}"/>
+                                <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Sync job name" c:Ui.Placeholder="For example: Website upload"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="Direction (one way)" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox ItemsSource="{Binding Directions}" SelectedItem="{Binding SelectedDirection}" DisplayMemberPath="Label" AutomationProperties.Name="Sync direction"/>
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Text="{Binding DirectionHint}" Style="{StaticResource Text.Small}" Margin="0,4,0,0"/>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                <TextBlock Text="Local folder" Style="{StaticResource FieldLabel}"/>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Button.Ghost}" Command="{Binding BrowseLocalFolderCommand}" Margin="4,0,0,0" ToolTip="Browse for the local folder" AutomationProperties.Name="Browse local folder">
+                                        <c:IconView Data="{StaticResource Icon.Folder}" Width="14" Height="14"/>
+                                    </Button>
+                                    <TextBox Text="{Binding EditLocalFolder, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Local sync folder" c:Ui.Placeholder="C:\Users\me\site"/>
+                                </DockPanel>
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="⇄" VerticalAlignment="Bottom" Margin="4,0,4,7" FontSize="16" Foreground="{DynamicResource Brush.TextMuted}"/>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Remote folder on the server" Style="{StaticResource FieldLabel}"/>
+                                <TextBox Text="{Binding EditRemoteFolder, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource Font.Mono}" AutomationProperties.Name="Remote sync folder" c:Ui.Placeholder="/var/www/site"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <CheckBox Content="Delete extra files and folders at the destination (mirror)" IsChecked="{Binding EditDeleteExtras}" Margin="0,12,0,0" AutomationProperties.Name="Delete extra destination files"/>
+                        <TextBlock Text="{Binding ModeHint}" Style="{StaticResource Text.Small}" Margin="0,4,0,0"/>
+
+                        <Border Background="{DynamicResource Brush.DangerSoft}" BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,10,0,0"
+                                Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding Error}" Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap"/>
+                        </Border>
+
+                        <DockPanel Margin="0,12,0,0">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Command="{Binding SaveJobCommand}" IsEnabled="{Binding IsIdle}" ToolTip="Save this sync job so it can be run again later" AutomationProperties.Name="Save sync job">
+                                    <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Save}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Save job"/></StackPanel>
+                                </Button>
+                                <Button Command="{Binding DeleteJobCommand}" IsEnabled="{Binding HasSelectedJob}" Style="{StaticResource Button.Danger}" Margin="6,0,0,0" ToolTip="Delete the selected saved job (files are not touched)" AutomationProperties.Name="Delete sync job">
+                                    <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Trash}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Delete"/></StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Command="{Binding PreviewCommand}" IsEnabled="{Binding IsIdle}" ToolTip="Compare source and destination and show what would be copied or deleted (nothing is changed)" AutomationProperties.Name="Preview sync changes">
+                                    <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Search}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Preview changes"/></StackPanel>
+                                </Button>
+                                <Button Command="{Binding RunCommand}" IsEnabled="{Binding IsIdle}" Style="{StaticResource Button.Primary}" Margin="6,0,0,0"
+                                        ToolTip="Copy new and changed files (previews first if needed and asks for confirmation)" AutomationProperties.Name="Run folder sync">
+                                    <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Transfer}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Run sync"/></StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <DockPanel Margin="0,10,0,0" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
+                            <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource Button.Ghost}" Margin="10,0,0,0" ToolTip="Cancel the running preview or sync"/>
+                            <ProgressBar VerticalAlignment="Center" Height="6" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}"/>
+                        </DockPanel>
+                        <TextBlock Text="{Binding ProgressText}" Style="{StaticResource Text.Small}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"
+                                   Visibility="{Binding ProgressText, Converter={StaticResource NullToVis}}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Preview list -->
+                <Border Grid.Row="1" Style="{StaticResource Card}" Padding="12" Margin="0,12,0,0">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="2,0,0,8">
+                            <TextBlock DockPanel.Dock="Right" Text="Changes are applied only when you click Run sync" Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.TextFaint}" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal">
+                                <c:IconView Data="{StaticResource Icon.Activity}" Width="14" Height="14" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="PREVIEW" Style="{StaticResource Text.Section}" Margin="0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding PreviewSummary}" FontWeight="SemiBold" Margin="2,0,0,8" TextWrapping="Wrap"/>
+                        <Grid>
+                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" MaxWidth="440"
+                                       Text="No preview yet. Click Preview changes to compare the folders, or Run sync to preview and confirm in one step.">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Muted}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PreviewChanges.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <ListView ItemsSource="{Binding PreviewChanges}" BorderThickness="0" Background="Transparent" AutomationProperties.Name="Sync preview changes">
+                                <ListView.ItemContainerStyle>
+                                    <Style TargetType="ListViewItem" BasedOn="{StaticResource {x:Type ListViewItem}}">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                    </Style>
+                                </ListView.ItemContainerStyle>
+                                <ListView.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="2,1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="70"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding Action}" FontWeight="SemiBold" FontSize="12">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsDelete}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/></DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Grid.Column="1" Text="{Binding RelativePath}" FontFamily="{StaticResource Font.Mono}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding RelativePath}"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding Detail}" Style="{StaticResource Text.Small}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </Grid>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </DockPanel>
+</Window>

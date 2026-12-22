@@ -48,8 +48,8 @@ public class SshWorkspaceTests
                 cmd.ExecuteNonQuery();
             }
             var db = new Database(path);
-            Assert.Equal(1, db.Migrate());
-            Assert.Equal(4, db.GetSchemaVersion());
+            Assert.Equal(2, db.Migrate()); // pin column (4) + sync jobs (5)
+            Assert.Equal(5, db.GetSchemaVersion());
             using (var c = new SqliteConnection($"Data Source={path}"))
             {
                 c.Open();

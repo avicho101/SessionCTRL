@@ -12,7 +12,7 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
 - Reusable credential profiles (password, SSH key, SSH agent, or ask on connect)
 - Embedded RDP tabs that use the Windows Remote Desktop control
 - SSH terminal (xterm.js in WebView2) with split panes, search, logging, snippets, **foldable Quick commands** (the whole menu can be hidden), a **pinned snippets bar**, **drag & drop SFTP upload** and a **quick-connect dropdown** of saved sessions and recent hosts, broadcast input, color schemes and **Save output**
-- Dual-pane SFTP browser with a persistent transfer queue (SCP fallback)
+- Dual-pane SFTP browser with a persistent transfer queue (SCP fallback), optional **SHA-256 verification after every upload/download**, **folder sync / mirror jobs** with preview and optional deletion of extras, a **built-in remote text editor** with syntax highlighting and automatic `.bak` backups, **recursive remote file search** and **Open with default app** with change detection and upload-back
 - Host-key verification and RDP certificate checks; local, remote and dynamic (SOCKS) port forwarding
 - **Detachable tabs** for SSH terminals, file browsers and Remote Desktop, plus **full screen sessions** on the current or any other display, with an auto-hiding bar. Full screen never drops an RDP session: it resizes live when the server supports it and otherwise scales the picture
 - **Two-screen extended mode for RDP**: true multi-monitor RDP inside SessionCTRL's full screen, where each connected display becomes its own extended remote monitor (toolbar button when 2+ displays are attached, display menus, and a per-session *Open on all displays (extended)* setting). Using two-screen mode remembers it for that session, so the next connect opens on both displays directly
@@ -517,6 +517,16 @@ Hide / lightning toggle hides or shows the whole Quick commands section in the P
   host through quick connect). Enter without a highlighted suggestion keeps using the typed text as
   before. Recent hosts are stored locally in the database (`quickconnect.history`).
 
+### File browser: sync, verification, remote editor and search
+
+Open a session as a file browser (double-click an SFTP/SSH session configured for files, or *Open file browser*). The remote pane toolbar has buttons for **recursive search**, **folder sync / mirror** and new folder; right-click a remote file for **Edit text file…**, **Open with default app**, **Search remote files…** and **Folder sync / mirror…**.
+
+- **Folder sync / mirror jobs (saved and repeatable):** click the folder-sync button in the remote pane (or *Folder sync / mirror…* in the remote context menu / command palette `files.sync`). Fill in a job name, direction (Local folder → Remote folder upload, or Remote folder → Local folder download), local folder, remote folder, and optionally **Delete extra files and folders at the destination (mirror)**. **Save job** stores it in `sync_jobs` so it can be selected and run again at any time (the list shows the last run time and result). **Preview changes** compares both trees without touching anything and lists every planned action — *Copy* (new file), *Folder* (new folder), *Copy* (changed file: different size or modification time more than 2 seconds apart) and *Delete* (extras at the destination, top-most extra folders listed once; type conflicts where a file replaces a folder or vice versa are shown as Delete + Copy). **Run sync** previews first if needed, asks for confirmation (extra warning when deletions are included), then executes deletions, folder creation and atomic file copies with progress and Cancel. Closes the loop with **Already in sync** when nothing differs, records the result, and honours the SHA-256 verification setting. Files are copied one way only; extra deletion is off unless *mirror* is ticked.
+- **Verify after transfer (SHA-256):** setting *Settings › Transfers › Verify transfers (SHA-256)* (on by default; also a **Verify SHA-256** checkbox in the file browser toolbar) compares the SHA-256 checksum of the source and destination after every upload and download. Uploads are verified on the server-side temporary file before it is renamed into place; downloads are verified on the local temporary file before it replaces the target. A mismatch marks the transfer **Failed** with both checksums in the error (and the partial file is removed), instead of silently keeping corrupt data. The same check protects drag & drop uploads, editor saves, sync jobs and *Open with default app* uploads.
+- **Built-in remote text editor:** double-click a small text/config file in the remote pane (or right-click → *Edit text file…*) to open it in a **Remote text file editor** tab (SFTP/SCP, limit 1.5 MB; binary files are detected and refused with a clear message). The editor uses AvalonEdit with syntax highlighting by file name/content: PowerShell (`.ps1`, `.psm1`, …), Config/INI/YAML (`.conf`, `.ini`, `.cfg`, `.env`, `.properties`, `.toml`, `.yaml`, `.yml`, `ssh_config`, `sshd_config`, … — `.config` picks XML or Config by content), Shell (`.sh`, `.service`, `.timer`, `Dockerfile`, …), JSON, plus AvalonEdit's built-in XML/XAML, C#, JavaScript, HTML, CSS, Python, Ruby, PHP and Java definitions. Text is decoded from UTF-8 (with or without BOM, BOM preserved on save) or UTF-16/latin-1 fallback. **Save** (Ctrl+S or the Save button) opens a fresh SFTP connection, warns if the server file changed since it was loaded, uploads the previous server content to `<file>.bak` (overwritten each save), then writes the edit atomically (temp file + size check + rename). **Reload** discards changes after confirmation; closing with unsaved changes asks first; unsaved changes are marked with a badge.
+- **Recursive remote file search:** click the magnifier in the remote pane toolbar (or right-click → *Search remote files…*). Enter a name or pattern — plain text matches part of a name case-insensitively, `*` matches any run of characters and `?` matches one character (`*.conf`, `nginx`, `app?.log`). The search walks folders recursively under the current remote folder (skips symlinked folders and unreadable folders, caps at 500 results) and lists Name, Kind, Folder (relative to the search root), Size and Modified. Enter in the box starts the search; **Cancel search** stops a long walk; double-click a result (or Enter on the selected row) navigates the remote pane to its folder (or into it for folders) and closes the overlay. Esc closes the search.
+- **Open remote file with default app:** right-click a remote file → *Open with default app*. It downloads the file to a temporary local copy under the SessionCTRL data folder (`temp\opened\<session>\<hash>\<name>`), launches it with the Windows default app for its type and watches the copy. When the local copy changes (hash differs from the uploaded version), a notification **"<file> changed locally"** offers **Upload changes**; clicking it uploads the file back atomically over SFTP with optional SHA-256 verification, refreshes the remote listing and marks the local copy as synced. Editing the file again prompts again; reopening while local edits are pending keeps the edited copy instead of overwriting it with the server version.
+
 ### Shortcuts
 
 Open with the bookmark icon in the title bar, *New › Shortcuts*, the start page or `open.shortcuts`.
@@ -653,6 +663,29 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
 - [ ] Pause, resume, cancel and retry; a partial download resumes; close the app mid-transfer and
       the job is paused and resumable after restart.
 - [ ] Against a server without SFTP, the SCP fallback is used and labelled.
+- [ ] SHA-256 verification: *Verify SHA-256* is ticked in the file browser toolbar (Settings › Transfers
+      › Verify transfers is on). Upload/download a file: Transfers completes and the local and remote
+      SHA-256 match; untick it and transfers still work without the read-back hash.
+- [ ] Folder sync preview: click the folder-sync button in the remote pane, pick a local folder with a
+      couple of files and a remote folder; *Save job* adds it to Saved jobs (persisted after restart).
+      *Preview changes* lists new files/folders and changed files with reasons without modifying the
+      server; change the local content and preview again to see the changed item.
+- [ ] Folder sync run/mirror: with *Delete extras* unticked, Run sync copies new/changed files and leaves
+      extra remote files alone; tick *Delete extras*, preview shows *Delete* rows for extras (and a top-most
+      extra folder once), Run sync confirms and deletes them, then a fresh preview reports *Already in sync*.
+      Test the reverse direction (Remote → Local) as well.
+- [ ] Built-in remote editor: double-click a small remote text/config file (e.g. `nginx.conf`) — a Remote
+      text editor tab opens with syntax highlighting. Add a line and Save (Ctrl+S): the remote file changes,
+      `<file>.bak` contains the previous version, status shows the backup, and closing without saving asks
+      first. Try a large or binary file: the editor explains why it cannot edit it.
+- [ ] Recursive remote search: click the magnifier in the remote pane, search `*.conf` (or part of a name),
+      results list folders relative to the current folder; Cancel stops a long search, double-click/Enter
+      navigates to the folder, Esc closes the overlay. Patterns with `/` show a validation message.
+- [ ] Open with default app: right-click a remote file → *Open with default app* — it downloads, opens
+      locally with a notification; edit and save it in the app, and after a moment "<file> changed locally"
+      appears with *Upload changes*; click it and confirm the remote file and listing update.
+- [ ] Drag & drop a local file onto an SSH terminal and confirm the SHA-256 verification setting still
+      lets it upload and insert the remote path.
 
 **RDP (manual: needs a Windows host with Remote Desktop enabled)**
 - [ ] Connect embedded with a saved password credential, then with *ask on connect*. The prompt

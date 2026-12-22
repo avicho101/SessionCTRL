@@ -1,14 +1,21 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SessionCTRL.App.Services;
 using SessionCTRL.Core.Connections;
 using SessionCTRL.Core.Models;
 using SessionCTRL.Core.Settings;
+using SessionCTRL.Core.Sync;
 using SessionCTRL.Core.Transfers;
 using SessionCTRL.Infrastructure.Connections;
 using SessionCTRL.Infrastructure.Ssh;
+using SessionCTRL.Infrastructure.Sync;
 using SessionCTRL.Infrastructure.Transfers;
 
 namespace SessionCTRL.App.ViewModels;
@@ -39,6 +46,20 @@ public sealed class RemoteRow
     public string IconKey => Entry.IsDirectory ? "Icon.Folder" : Entry.IsSymlink ? "Icon.Link" : "Icon.File";
 }
 
+/// <summary>One recursive remote search match (name, folder relative to the search root, size and modified time).</summary>
+public sealed class RemoteSearchHit
+{
+    public string Name { get; init; } = "";
+    public string FullPath { get; init; } = "";
+    public string Folder { get; init; } = ".";
+    public bool IsDirectory { get; init; }
+    public bool IsSymlink { get; init; }
+    public long Size { get; init; }
+    public string SizeText => IsDirectory ? "" : TransferJob.FormatBytes(Size);
+    public string Modified { get; init; } = "";
+    public string KindText => IsDirectory ? "Folder" : "File";
+}
+
 /// <summary>Connection handle for the file browser so it shows up in the central registry.</summary>
 public sealed class FilesConnection : ConnectionHandle
 {
@@ -55,6 +76,8 @@ public sealed partial class FilesTabViewModel : TabViewModel
     private readonly FilesConnection _handle;
     private IRemoteFileSystem? _fs;
     private CancellationTokenSource? _cts;
+    private CancellationTokenSource? _searchCts;
+    private readonly Dictionary<string, OpenedRemoteFile> _openedFiles = new(StringComparer.Ordinal);
 
     public FilesTabViewModel(MainViewModel main, Hub hub, Session session)
     {
@@ -69,7 +92,27 @@ public sealed partial class FilesTabViewModel : TabViewModel
         hub.Registry.Register(_handle);
         _localPath = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         hub.Transfers.JobFinished += OnJobFinished;
+        hub.Settings.Changed += OnSettingsChanged;
+        RemoteSearchResults.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasRemoteSearchResults));
         LoadLocal(_localPath);
+    }
+
+    /// <summary>Opens the folder sync / mirror jobs window with this session, local folder and remote folder prefilled.</summary>
+    [RelayCommand]
+    private void OpenSync() => _main.OpenSync(SessionModel, LocalPath, RemotePath);
+
+    private void OnSettingsChanged(object? sender, EventArgs e) => Hub.OnUi(() => OnPropertyChanged(nameof(VerifyTransfers)));
+
+    /// <summary>Global setting: verify uploads/downloads with SHA-256 (toggleable here or in Settings &gt; Transfers).</summary>
+    public bool VerifyTransfers
+    {
+        get => _hub.Settings.Current.VerifyTransferChecksum;
+        set
+        {
+            if (_hub.Settings.Current.VerifyTransferChecksum == value) return;
+            _hub.Settings.Update(s => s.VerifyTransferChecksum = value);
+            OnPropertyChanged();
+        }
     }
 
     public Session SessionModel { get; }
@@ -92,6 +135,16 @@ public sealed partial class FilesTabViewModel : TabViewModel
     [ObservableProperty] private string _remoteFilter = "";
     [ObservableProperty] private string _localFilter = "";
     [ObservableProperty] private ConflictPolicy? _conflictOverride;
+
+    // ---- remote file search ----
+    [ObservableProperty] private bool _isRemoteSearchOpen;
+    [ObservableProperty] private string _remoteSearchPattern = "";
+    [ObservableProperty] private string? _remoteSearchStatus;
+    [ObservableProperty] private bool _isRemoteSearching;
+    public ObservableCollection<RemoteSearchHit> RemoteSearchResults { get; } = new();
+    public bool HasRemoteSearchResults => RemoteSearchResults.Count > 0;
+    public bool CanRunRemoteSearch => !IsRemoteSearching;
+    partial void OnIsRemoteSearchingChanged(bool value) => OnPropertyChanged(nameof(CanRunRemoteSearch));
 
     public IReadOnlyList<LocalEntry> SelectedLocal { get; set; } = Array.Empty<LocalEntry>();
     public IReadOnlyList<RemoteRow> SelectedRemote { get; set; } = Array.Empty<RemoteRow>();
@@ -245,8 +298,291 @@ public sealed partial class FilesTabViewModel : TabViewModel
 
     public void OpenRemote(RemoteRow row)
     {
-        if (row.IsParent || row.IsDirectory) _hub.Fire(() => NavigateRemoteAsync(row.Entry.FullPath));
-        else Download(new[] { row });
+        if (row.IsParent || row.IsDirectory) { _hub.Fire(() => NavigateRemoteAsync(row.Entry.FullPath)); return; }
+        // Double-clicking a small text/config file opens it in the built-in remote text editor; other files
+        // download as before.
+        if (TextFileInspector.IsLikelyTextName(row.Name) && row.Entry.Size <= TextFileInspector.MaxEditableBytes)
+        {
+            OpenRemoteEditor(row.Entry);
+            return;
+        }
+        Download(new[] { row });
+    }
+
+    /// <summary>Opens a remote file in the built-in text editor tab (SFTP read, syntax highlighting, atomic save with .bak backup).</summary>
+    public void OpenRemoteEditor(RemoteEntry entry)
+    {
+        if (entry.IsDirectory) { _hub.Notify.Info("Folders cannot be edited", "Select a text or configuration file."); return; }
+        if (entry.Size > TextFileInspector.MaxEditableBytes)
+        {
+            _hub.Notify.Warning("File is too large for the editor", $"\"{entry.Name}\" is {TransferJob.FormatBytes(entry.Size)}; the built-in editor opens files up to {TransferJob.FormatBytes(TextFileInspector.MaxEditableBytes)}.");
+            return;
+        }
+        _main.OpenRemoteEditor(SessionModel, entry.FullPath);
+    }
+
+    [RelayCommand]
+    private void RemoteEdit()
+    {
+        var row = SelectedRemote.FirstOrDefault(r => !r.IsParent);
+        if (row == null) { _hub.Notify.Info("Select a remote file first", "Select a text or configuration file to edit."); return; }
+        OpenRemoteEditor(row.Entry);
+    }
+
+    // ------------------------------------------------------------- recursive remote file search
+
+    [RelayCommand]
+    private void OpenRemoteSearch()
+    {
+        IsRemoteSearchOpen = true;
+        if (string.IsNullOrEmpty(RemoteSearchStatus) || !IsRemoteSearching)
+            RemoteSearchStatus = $"Searches recursively under {RemotePath}. Use * and ? wildcards, or plain text to match part of a name.";
+    }
+
+    [RelayCommand]
+    private void CloseRemoteSearch()
+    {
+        CancelRemoteSearch();
+        IsRemoteSearchOpen = false;
+    }
+
+    [RelayCommand]
+    private void CancelRemoteSearch()
+    {
+        _searchCts?.Cancel();
+        if (IsRemoteSearching) RemoteSearchStatus = "Search cancelled.";
+    }
+
+    [RelayCommand]
+    private void RunRemoteSearch() => _hub.Fire(() => RunRemoteSearchAsync(), "Remote search failed");
+
+    private async Task RunRemoteSearchAsync()
+    {
+        if (IsRemoteSearching) { _searchCts?.Cancel(); return; }
+        if (RemoteFileSearch.ValidatePattern(RemoteSearchPattern) is { } err) { RemoteSearchStatus = err; return; }
+        if (_fs is not { IsConnected: true } fs)
+        {
+            RemoteSearchStatus = "Connect to the server before searching.";
+            return;
+        }
+        var pattern = RemoteSearchPattern.Trim();
+        var baseFolder = RemotePath;
+        _searchCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _searchCts = cts;
+        var ct = cts.Token;
+        IsRemoteSearching = true;
+        RemoteSearchResults.Clear();
+        RemoteSearchStatus = $"Searching under {baseFolder}…";
+        var truncated = false;
+        var errors = 0;
+        try
+        {
+            var stack = new Stack<(string Path, string Rel, int Depth)>();
+            stack.Push((baseFolder, "", 0));
+            while (stack.Count > 0 && !ct.IsCancellationRequested)
+            {
+                var (dir, relDir, depth) = stack.Pop();
+                IReadOnlyList<RemoteEntry> entries;
+                try { entries = await fs.ListAsync(dir, ct); }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception) { errors++; continue; }
+                foreach (var e in entries)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (e.Name is "." or "..") continue;
+                    var rel = relDir.Length == 0 ? e.Name : relDir + "/" + e.Name;
+                    if (RemoteFileSearch.IsMatch(e.Name, pattern))
+                    {
+                        if (RemoteSearchResults.Count >= RemoteFileSearch.MaxResults) { truncated = true; break; }
+                        RemoteSearchResults.Add(new RemoteSearchHit
+                        {
+                            Name = e.Name, FullPath = e.FullPath, Folder = relDir.Length == 0 ? "." : relDir,
+                            IsDirectory = e.IsDirectory, IsSymlink = e.IsSymlink, Size = e.Size,
+                            Modified = e.ModifiedUtc?.ToLocalTime().ToString("g") ?? "",
+                        });
+                    }
+                    if (e.IsDirectory && !e.IsSymlink && depth < 16) stack.Push((e.FullPath, rel, depth + 1));
+                }
+                if (truncated) break;
+            }
+            if (ct.IsCancellationRequested)
+            {
+                RemoteSearchStatus = "Search cancelled.";
+                return;
+            }
+            var count = RemoteSearchResults.Count;
+            RemoteSearchStatus = count == 0
+                ? $"No files or folders match \"{pattern}\" under {baseFolder}." + (errors > 0 ? $" ({errors} folder(s) could not be read.)" : "")
+                : $"{count}{(truncated ? "+" : "")} match{(count == 1 && !truncated ? "" : "es")} for \"{pattern}\" under {baseFolder}" + (truncated ? $" (showing the first {RemoteFileSearch.MaxResults})" : "") + ".";
+        }
+        catch (OperationCanceledException) { RemoteSearchStatus = "Search cancelled."; }
+        finally
+        {
+            if (ReferenceEquals(_searchCts, cts)) { IsRemoteSearching = false; _searchCts = null; }
+        }
+    }
+
+    [RelayCommand]
+    private void OpenRemoteSearchResult(RemoteSearchHit? hit)
+    {
+        if (hit == null) return;
+        _searchCts?.Cancel();
+        IsRemoteSearchOpen = false;
+        var target = hit.IsDirectory ? hit.FullPath : SafeNames.RemoteParent(hit.FullPath);
+        _hub.Fire(() => NavigateRemoteAsync(target));
+    }
+
+    // ------------------------------------------------------------- open with default app
+
+    [RelayCommand]
+    private void RemoteOpenWith()
+    {
+        var row = SelectedRemote.FirstOrDefault(r => !r.IsParent);
+        if (row == null) { _hub.Notify.Info("Select a remote file first", "Right-click a remote file and choose Open with default app."); return; }
+        if (row.IsDirectory) { _hub.Notify.Info("Folders cannot be opened here", "Open with default app downloads a remote file, opens it locally with its default app and offers to upload changes back."); return; }
+        _hub.Fire(() => OpenRemoteWithAsync(row.Entry), "Could not open the remote file");
+    }
+
+    /// <summary>
+    /// Downloads a remote file to a temporary local copy, launches it with the default Windows app and watches
+    /// the copy for changes. When it changes locally, a notification offers to upload the changes back.
+    /// </summary>
+    public async Task OpenRemoteWithAsync(RemoteEntry entry)
+    {
+        if (_fs is not { IsConnected: true } fs) { _hub.Notify.Warning("Not connected", "Connect to the server first."); return; }
+        var safeName = SafeNames.ToLocalFileName(entry.Name) ?? "remote-file";
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(entry.FullPath)))[..12].ToLowerInvariant();
+        var folder = Path.Combine(_hub.Paths.DataRoot, "temp", "opened", SessionModel.Id.ToString("N"), hash);
+        Directory.CreateDirectory(folder);
+        var localPath = Path.Combine(folder, safeName);
+        var tracked = _openedFiles.TryGetValue(entry.FullPath, out var existing) && File.Exists(localPath) ? existing : null;
+        if (tracked != null)
+        {
+            string localHash;
+            try { localHash = await RemoteFileOperations.Sha256LocalFileAsync(localPath, CancellationToken.None); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { localHash = ""; }
+            // Pending local edits: keep them and just reopen the existing copy instead of overwriting them.
+            if (!string.Equals(localHash, tracked.UploadedHash, StringComparison.OrdinalIgnoreCase))
+            {
+                tracked.LastLength = new FileInfo(localPath).Length;
+                tracked.LastWriteUtc = File.GetLastWriteTimeUtc(localPath);
+                LaunchLocalFile(localPath);
+                return;
+            }
+        }
+        try
+        {
+            await RemoteFileOperations.DownloadFileAtomicAsync(fs, entry.FullPath, localPath, _hub.Settings.Current.VerifyTransferChecksum, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _hub.Notify.Error("Could not download the remote file", ex.Message);
+            return;
+        }
+        var info = new FileInfo(localPath);
+        var opened = new OpenedRemoteFile
+        {
+            RemotePath = entry.FullPath, LocalPath = localPath, Cts = new CancellationTokenSource(),
+            UploadedHash = await RemoteFileOperations.Sha256LocalFileAsync(localPath, CancellationToken.None),
+            LastLength = info.Length, LastWriteUtc = info.LastWriteTimeUtc,
+        };
+        if (tracked != null) { try { tracked.Cts.Cancel(); } catch (Exception) { } }
+        _openedFiles[entry.FullPath] = opened;
+        _ = WatchOpenedFileAsync(opened);
+        LaunchLocalFile(localPath);
+    }
+
+    private void LaunchLocalFile(string localPath)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(localPath) { UseShellExecute = true });
+            _hub.Notify.Info("Opened local copy", $"{Path.GetFileName(localPath)} was downloaded from {SessionModel.Name}. Changes made locally are detected — you are offered to upload them back.");
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or FileNotFoundException)
+        {
+            _hub.Notify.Error("Could not open the file", ex.Message);
+        }
+    }
+
+    private async Task WatchOpenedFileAsync(OpenedRemoteFile entry)
+    {
+        var ct = entry.Cts.Token;
+        while (!ct.IsCancellationRequested)
+        {
+            try { await Task.Delay(1500, ct); } catch (OperationCanceledException) { break; }
+            try
+            {
+                if (!File.Exists(entry.LocalPath)) continue;
+                var info = new FileInfo(entry.LocalPath);
+                if (info.Length == entry.LastLength && info.LastWriteTimeUtc == entry.LastWriteUtc) continue;
+                // Give the app that saved the file a moment to finish writing, then read the settled state.
+                try { await Task.Delay(800, ct); } catch (OperationCanceledException) { break; }
+                info.Refresh();
+                if (!info.Exists) continue;
+                entry.LastLength = info.Length;
+                entry.LastWriteUtc = info.LastWriteTimeUtc;
+                string hash;
+                try { hash = await RemoteFileOperations.Sha256LocalFileAsync(entry.LocalPath, ct); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                if (string.Equals(hash, entry.UploadedHash, StringComparison.OrdinalIgnoreCase)) continue;
+                if (entry.PromptPending && string.Equals(entry.PendingHash, hash, StringComparison.OrdinalIgnoreCase)) continue;
+                entry.PendingHash = hash;
+                entry.PromptPending = false;
+                Hub.OnUi(() => OfferUploadOpenedFile(entry));
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    private void OfferUploadOpenedFile(OpenedRemoteFile entry)
+    {
+        if (entry.PromptPending || entry.PendingHash == null || string.Equals(entry.PendingHash, entry.UploadedHash, StringComparison.OrdinalIgnoreCase)) return;
+        entry.PromptPending = true;
+        var name = Path.GetFileName(entry.RemotePath);
+        _hub.Audit.Record(AuditKind.SessionChanged, $"Local changes detected in {name} opened from {entry.RemotePath}", SessionModel);
+        _hub.Notify.Info($"{name} changed locally",
+            $"\"{name}\" was modified on this PC. Upload the changes back to {SessionModel.Name}:{entry.RemotePath}?",
+            "Upload changes", () => _hub.Fire(() => UploadOpenedFileAsync(entry), "Could not upload the changes"));
+    }
+
+    private async Task UploadOpenedFileAsync(OpenedRemoteFile entry)
+    {
+        entry.PromptPending = false;
+        if (!File.Exists(entry.LocalPath)) { _hub.Notify.Warning("The local copy is missing", $"{Path.GetFileName(entry.RemotePath)} was removed from the temporary folder."); return; }
+        try
+        {
+            var session = _hub.Store.GetSession(SessionModel.Id) ?? SessionModel;
+            using var fs = await _hub.Files.OpenAsync(session, CancellationToken.None);
+            var hash = await RemoteFileOperations.Sha256LocalFileAsync(entry.LocalPath, CancellationToken.None);
+            await RemoteFileOperations.UploadFileAtomicAsync(fs, entry.LocalPath, entry.RemotePath, _hub.Settings.Current.VerifyTransferChecksum, CancellationToken.None);
+            entry.UploadedHash = hash;
+            entry.PendingHash = null;
+            var info = new FileInfo(entry.LocalPath);
+            entry.LastLength = info.Length;
+            entry.LastWriteUtc = info.LastWriteTimeUtc;
+            _hub.Notify.Success("Changes uploaded", $"{Path.GetFileName(entry.RemotePath)} was uploaded back to {SessionModel.Name}:{entry.RemotePath}.", "Open folder", () => _hub.Fire(() => NavigateRemoteAsync(SafeNames.RemoteParent(entry.RemotePath))));
+            _hub.Fire(() => NavigateRemoteAsync(RemotePath));
+        }
+        catch (Exception ex)
+        {
+            entry.PromptPending = false;
+            _hub.Notify.Error("Could not upload the changes", ex.Message);
+        }
+    }
+
+    private sealed class OpenedRemoteFile
+    {
+        public required string RemotePath { get; init; }
+        public required string LocalPath { get; init; }
+        public required CancellationTokenSource Cts { get; init; }
+        public string UploadedHash { get; set; } = "";
+        public string? PendingHash { get; set; }
+        public bool PromptPending { get; set; }
+        public long LastLength { get; set; }
+        public DateTime LastWriteUtc { get; set; }
     }
 
     [RelayCommand]
@@ -459,7 +795,12 @@ public sealed partial class FilesTabViewModel : TabViewModel
         if (pending > 0 && !await _hub.Dialogs.ConfirmAsync("Transfers still running", $"{pending} transfer(s) for this session will keep running in the background. Close the file browser?", "Close"))
             return false;
         _cts?.Cancel();
+        _searchCts?.Cancel();
+        _searchCts = null;
+        foreach (var opened in _openedFiles.Values) { try { opened.Cts.Cancel(); } catch (Exception) { } }
+        _openedFiles.Clear();
         _hub.Transfers.JobFinished -= OnJobFinished;
+        _hub.Settings.Changed -= OnSettingsChanged;
         _fs?.Dispose();
         _hub.Registry.Unregister(_handle);
         return true;

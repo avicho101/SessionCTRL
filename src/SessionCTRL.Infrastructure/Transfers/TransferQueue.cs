@@ -17,6 +17,8 @@ public sealed class TransferQueueOptions
     public bool Resume { get; set; } = true;
     public long BandwidthBytesPerSecond { get; set; }
     public bool PreserveTimestamps { get; set; } = true;
+    /// <summary>Compare SHA-256 of source and destination after every upload/download and fail on mismatch.</summary>
+    public bool VerifyChecksum { get; set; }
     public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(2);
 
     public static TransferQueueOptions From(AppSettings s) => new()
@@ -27,6 +29,7 @@ public sealed class TransferQueueOptions
         Resume = s.ResumeTransfers,
         BandwidthBytesPerSecond = Math.Max(0, (long)s.BandwidthLimitKBps * 1024),
         PreserveTimestamps = s.PreserveTimestamps,
+        VerifyChecksum = s.VerifyTransferChecksum,
     };
 }
 
@@ -410,6 +413,16 @@ public sealed class TransferQueue : IDisposable
         var uploaded = await fs.StatAsync(temp, ct).ConfigureAwait(false);
         if (uploaded == null || uploaded.Size != local.Length)
             throw new IOException($"Upload incomplete: the server has {uploaded?.Size ?? 0} of {local.Length} bytes.");
+        if (options.VerifyChecksum)
+        {
+            var sourceHash = await RemoteFileOperations.Sha256LocalFileAsync(job.LocalPath, ct).ConfigureAwait(false);
+            var destinationHash = await RemoteFileOperations.Sha256RemoteFileAsync(fs, temp, ct).ConfigureAwait(false);
+            if (!string.Equals(sourceHash, destinationHash, StringComparison.OrdinalIgnoreCase))
+            {
+                try { await fs.DeleteFileAsync(temp, CancellationToken.None).ConfigureAwait(false); } catch (Exception) { }
+                throw new IOException($"Checksum mismatch after upload: remote SHA-256 {destinationHash} does not match local source {sourceHash}.");
+            }
+        }
         await fs.RenameAsync(temp, job.RemotePath, overwrite: true, ct).ConfigureAwait(false);
         if (options.PreserveTimestamps)
         {
@@ -457,6 +470,16 @@ public sealed class TransferQueue : IDisposable
         ct.ThrowIfCancellationRequested();
         var got = new FileInfo(temp).Length;
         if (got != remote.Size) throw new IOException($"Download incomplete: received {got} of {remote.Size} bytes.");
+        if (options.VerifyChecksum)
+        {
+            var sourceHash = await RemoteFileOperations.Sha256RemoteFileAsync(fs, job.RemotePath, ct).ConfigureAwait(false);
+            var destinationHash = await RemoteFileOperations.Sha256LocalFileAsync(temp, ct).ConfigureAwait(false);
+            if (!string.Equals(sourceHash, destinationHash, StringComparison.OrdinalIgnoreCase))
+            {
+                try { File.Delete(temp); } catch (Exception) { }
+                throw new IOException($"Checksum mismatch after download: local SHA-256 {destinationHash} does not match remote source {sourceHash}.");
+            }
+        }
         File.SetAttributes(temp, File.GetAttributes(temp) & ~FileAttributes.Hidden);
         File.Move(temp, job.LocalPath, overwrite: true);
         if (options.PreserveTimestamps && remote.ModifiedUtc is { } m)
