@@ -419,6 +419,137 @@ public sealed class ImportExportService
         return OpenSshConfig.Write(rows);
     }
 
+    // ================================================================= KeePass
+
+    /// <summary>
+    /// Imports KeePass entries as credential profiles (name, user name, password, notes with URL/group) and
+    /// optionally as SSH/SFTP/RDP sessions when an entry carries an ssh://, sftp:// or rdp:// link or a Host field.
+    /// Entries whose name and user name already exist are skipped instead of overwritten.
+    /// </summary>
+    public ImportReport ImportKeePassEntries(IReadOnlyList<KeePassEntry> entries, Guid? folderId, bool createSessions)
+    {
+        var report = new ImportReport();
+        if (folderId is { } target && _store.GetFolder(target) == null) folderId = null;
+        var sessions = new List<Session>();
+        var skippedDuplicates = 0;
+        foreach (var entry in entries)
+        {
+            var protocol = ConnectionProtocol.Ssh;
+            var host = "";
+            int? port = null;
+            string? uriUser = null;
+            var hasTarget = createSessions && TryGetKeePassTarget(entry, out protocol, out host, out port, out uriUser);
+            var userName = string.IsNullOrWhiteSpace(entry.UserName) ? uriUser : entry.UserName.Trim();
+            userName = Truncate(userName, 256) ?? "";
+            var title = Truncate(entry.Title, 200) ?? "";
+            if (title.Length == 0) title = hasTarget ? host : (userName.Length > 0 ? userName : "KeePass entry");
+            if (_store.Credentials.Any(c => c.Name.Equals(title, StringComparison.OrdinalIgnoreCase)
+                                            && string.Equals(c.Username ?? "", userName, StringComparison.OrdinalIgnoreCase)))
+            {
+                skippedDuplicates++;
+                continue;
+            }
+            var name = title;
+            if (_store.Credentials.Any(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            {
+                name = Truncate($"{title} ({userName})", 200) ?? title;
+                var n = 2;
+                while (_store.Credentials.Any(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                    name = Truncate($"{title} ({userName} {n++})", 200) ?? title;
+            }
+            var noteLines = new List<string>();
+            if (!string.IsNullOrWhiteSpace(entry.Notes)) noteLines.Add(entry.Notes.Trim());
+            if (!string.IsNullOrWhiteSpace(entry.Url)) noteLines.Add("URL: " + entry.Url.Trim());
+            if (!string.IsNullOrWhiteSpace(entry.GroupPath)) noteLines.Add("KeePass group: " + entry.GroupPath.Trim());
+            var profile = new CredentialProfile
+            {
+                Name = name, Kind = CredentialKind.Password,
+                Username = userName.Length > 0 ? userName : null,
+                Notes = noteLines.Count > 0 ? Truncate(string.Join("\n", noteLines), 4000) : null,
+            };
+            var saved = _credentials.Save(profile, string.IsNullOrEmpty(entry.Password) ? null : entry.Password);
+            report.Credentials++;
+            if (!hasTarget) continue;
+            var issues = HostValidator.Validate(host);
+            if (issues != null) continue;
+            sessions.Add(new Session
+            {
+                Name = title, Protocol = protocol, Host = host, Port = port, FolderId = folderId,
+                Notes = Truncate(entry.Notes, 20000),
+                Settings = new SettingsBag { Username = userName.Length > 0 ? userName : null, CredentialId = saved.Id },
+            });
+        }
+        if (sessions.Count > 0)
+        {
+            _store.SaveSessions(sessions);
+            report.Sessions = sessions.Count;
+        }
+        if (skippedDuplicates > 0)
+            report.Warnings.Add($"{skippedDuplicates} KeePass entr{(skippedDuplicates == 1 ? "y was" : "ies were")} skipped because a credential with the same name and user name already exists.");
+        _audit.Record(AuditKind.Import, $"Imported {report.Credentials} credential(s) and {report.Sessions} session(s) from KeePass");
+        return report;
+    }
+
+    private static bool TryGetKeePassTarget(KeePassEntry entry, out ConnectionProtocol protocol, out string host, out int? port, out string? uriUser)
+    {
+        protocol = ConnectionProtocol.Ssh;
+        host = "";
+        port = null;
+        uriUser = null;
+        string text;
+        var explicitHost = (entry.Host ?? "").Trim();
+        var url = (entry.Url ?? "").Trim();
+        var fromUrl = TryScheme(url, out var p, out text);
+        if (fromUrl) protocol = p;
+        else if (explicitHost.Length > 0)
+        {
+            if (TryScheme(explicitHost, out var p2, out var t2)) { protocol = p2; text = t2; }
+            else text = explicitHost;
+        }
+        else return false;
+
+        if (Uri.TryCreate(text, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.Host))
+        {
+            host = uri.Host;
+            if (!uri.IsDefaultPort && uri.Port is > 0 and < 65536) port = uri.Port;
+            if (!string.IsNullOrEmpty(uri.UserInfo)) uriUser = Uri.UnescapeDataString(uri.UserInfo.Split(':')[0]);
+        }
+        else if (text.Contains(':'))
+        {
+            var at = text.LastIndexOf(':');
+            if (at > 0 && int.TryParse(text[(at + 1)..], out var parsed) && parsed is > 0 and < 65536)
+            {
+                host = text[..at];
+                port = parsed;
+            }
+            else host = text;
+        }
+        else host = text;
+        host = host.Trim('[', ']');
+        if (HostValidator.Validate(host) != null) { host = ""; return false; }
+        port = port is > 0 and < 65536 && port != Session.DefaultPort(protocol) ? port : null;
+        return true;
+    }
+
+    private static bool TryScheme(string value, out ConnectionProtocol protocol, out string text)
+    {
+        protocol = ConnectionProtocol.Ssh;
+        text = value;
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var i = value.IndexOf("://", StringComparison.Ordinal);
+        if (i <= 0) return false;
+        var scheme = value[..i].ToLowerInvariant();
+        switch (scheme)
+        {
+            case "ssh": protocol = ConnectionProtocol.Ssh; break;
+            case "sftp": protocol = ConnectionProtocol.Sftp; break;
+            case "rdp": protocol = ConnectionProtocol.Rdp; break;
+            default: return false;
+        }
+        text = "tcp://" + value[(i + 3)..]; // Uri needs a known scheme; the host/port/user are all we read
+        return true;
+    }
+
     // ================================================================= PuTTY / mRemoteNG / MobaXterm
 
     /// <summary>Imports the SSH sessions saved in PuTTY's registry keys.</summary>

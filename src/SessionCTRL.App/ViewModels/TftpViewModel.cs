@@ -15,7 +15,7 @@ public sealed partial class TftpViewModel : TabViewModel
     public TftpViewModel(Hub hub)
     {
         _hub = hub;
-        Title = "TFTP server";
+        Title = "TFTP server & client";
         Addresses = TftpService.AddressOptions();
         Load();
         hub.Tftp.PropertyChanged += (_, e) =>
@@ -171,6 +171,113 @@ public sealed partial class TftpViewModel : TabViewModel
     }
 
     [RelayCommand] private void ClearFinished() => _hub.Tftp.ClearFinished();
+
+    // ------------------------------------------------------------------ TFTP client (GET / PUT)
+
+    private CancellationTokenSource? _clientCts;
+
+    [ObservableProperty] private string _clientHost = "";
+    [ObservableProperty] private string _clientPortText = "69";
+    [ObservableProperty] private string _clientRemoteFile = "";
+    [ObservableProperty] private string _clientLocalFile = "";
+    [ObservableProperty] private string? _clientStatus;
+    [ObservableProperty] private string? _clientError;
+    [ObservableProperty] private bool _isClientBusy;
+
+    public bool IsClientIdle => !IsClientBusy;
+    public bool HasClientStatus => !string.IsNullOrEmpty(ClientStatus);
+    public bool HasClientError => !string.IsNullOrEmpty(ClientError);
+
+    partial void OnIsClientBusyChanged(bool value) => OnPropertyChanged(nameof(IsClientIdle));
+    partial void OnClientStatusChanged(string? value) => OnPropertyChanged(nameof(HasClientStatus));
+    partial void OnClientErrorChanged(string? value) => OnPropertyChanged(nameof(HasClientError));
+
+    [RelayCommand]
+    private void BrowseClientLocalFile()
+    {
+        var files = FilePicker.Open("Choose the local file to upload", "All files (*.*)|*.*", initialDir: ExistingClientFolder());
+        if (files.Length == 0) return;
+        ClientLocalFile = files[0];
+        if (string.IsNullOrWhiteSpace(ClientRemoteFile)) ClientRemoteFile = Path.GetFileName(files[0]);
+        ClientError = null;
+    }
+
+    private string? ExistingClientFolder()
+    {
+        var path = (ClientLocalFile ?? "").Trim();
+        if (path.Length == 0) return null;
+        if (Directory.Exists(path)) return path;
+        var dir = Path.GetDirectoryName(path);
+        return dir != null && Directory.Exists(dir) ? dir : null;
+    }
+
+    [RelayCommand]
+    private void ClientDownload() => _hub.Fire(() => RunClientAsync(upload: false), "TFTP download failed");
+
+    [RelayCommand]
+    private void ClientUpload() => _hub.Fire(() => RunClientAsync(upload: true), "TFTP upload failed");
+
+    [RelayCommand]
+    private void CancelClientTransfer() => _clientCts?.Cancel();
+
+    private async Task RunClientAsync(bool upload)
+    {
+        if (IsClientBusy) return;
+        ClientError = null;
+        var host = (ClientHost ?? "").Trim();
+        if (host.Length == 0) { ClientError = "Enter the TFTP server host name or IP address."; return; }
+        if (!int.TryParse((ClientPortText ?? "").Trim(), out var port) || port is < 1 or > 65535)
+        {
+            ClientError = "Enter the UDP port of the TFTP server (standard: 69).";
+            return;
+        }
+        var remote = (ClientRemoteFile ?? "").Trim().TrimStart('/');
+        var local = (ClientLocalFile ?? "").Trim().Trim('"');
+        if (!upload)
+        {
+            if (remote.Length == 0) { ClientError = "Enter the file name to download from the server."; return; }
+            var suggested = local.Length > 0 ? Path.GetFileName(local) : remote;
+            var picked = FilePicker.Save("Save downloaded file as", "All files (*.*)|*.*", suggested.Length > 0 ? suggested : "download.bin");
+            if (picked == null) return;
+            local = picked;
+            ClientLocalFile = picked;
+        }
+        else
+        {
+            if (local.Length == 0) { ClientError = "Choose the local file to upload."; return; }
+            if (!File.Exists(local)) { ClientError = $"The local file “{local}” does not exist."; return; }
+            if (remote.Length == 0) { remote = Path.GetFileName(local); ClientRemoteFile = remote; }
+        }
+
+        IsClientBusy = true;
+        ClientStatus = $"{(upload ? "Uploading" : "Downloading")} {remote} {(upload ? "to" : "from")} {host}…";
+        _clientCts = new CancellationTokenSource();
+        var ct = _clientCts.Token;
+        try
+        {
+            var server = await TftpClient.ResolveAsync(host, port, ct);
+            var transfer = await _hub.Tftp.RunClientTransferAsync(upload, host, port, remote, local, server, ct);
+            ClientStatus = $"{remote}: {(upload ? "uploaded to" : "downloaded from")} {host} ({TftpTransferRow.Bytes(transfer.Bytes)}). The transfer is listed below.";
+            _hub.Notify.Success(upload ? "TFTP upload complete" : "TFTP download complete", $"{remote} {(upload ? "to" : "from")} {host}: {TftpTransferRow.Bytes(transfer.Bytes)}.");
+        }
+        catch (OperationCanceledException)
+        {
+            ClientStatus = "Transfer cancelled.";
+            _hub.Notify.Info("TFTP transfer cancelled", remote);
+        }
+        catch (Exception ex)
+        {
+            ClientError = ex.Message;
+            ClientStatus = "Transfer failed.";
+            _hub.Notify.Error(upload ? "TFTP upload failed" : "TFTP download failed", ex.Message);
+        }
+        finally
+        {
+            IsClientBusy = false;
+            _clientCts?.Dispose();
+            _clientCts = null;
+        }
+    }
 
     [RelayCommand]
     private void CopyHint()

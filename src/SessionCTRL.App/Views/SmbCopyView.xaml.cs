@@ -54,6 +54,29 @@ public partial class SmbCopyView : UserControl
         if (_vm != null) _vm.DestinationPassword = DestinationPasswordBox.Password;
     }
 
+    /// <summary>"Recent" button next to each path field: recently used source/destination paths persisted in app_state.</summary>
+    private void OnRecentMenu(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: { } menu } button || DataContext is not SmbCopyViewModel vm) return;
+        var isSource = (button.Tag as string) == "source";
+        menu.Items.Clear();
+        var list = isSource ? vm.RecentSources : vm.RecentDestinations;
+        if (list.Count == 0) menu.Items.Add(new MenuItem { Header = "No recent paths yet", IsEnabled = false });
+        foreach (var path in list)
+        {
+            var value = path;
+            var item = new MenuItem { Header = value, ToolTip = value };
+            item.Click += (_, _) => { if (isSource) vm.SourcePath = value; else vm.DestinationPath = value; };
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new Separator());
+        var clear = new MenuItem { Header = isSource ? "Clear recent sources" : "Clear recent destinations", IsEnabled = list.Count > 0 };
+        clear.Click += (_, _) => vm.ClearRecentPaths(isSource);
+        menu.Items.Add(clear);
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
     /// <summary>"This PC" button next to each path field: a menu of local drives, common folders and a folder picker.</summary>
     private void OnThisPcMenu(object sender, RoutedEventArgs e)
     {

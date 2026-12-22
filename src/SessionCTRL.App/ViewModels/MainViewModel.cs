@@ -8,11 +8,13 @@ using SessionCTRL.App.Views;
 using SessionCTRL.Core.Connections;
 using SessionCTRL.Core.ImportExport;
 using SessionCTRL.Core.Models;
+using SessionCTRL.Core.Notifications;
 using SessionCTRL.Core.Parsing;
 using SessionCTRL.Core.Settings;
 using SessionCTRL.Core.Snippets;
 using SessionCTRL.Infrastructure.Services;
 using SessionCTRL.Infrastructure.Storage;
+using SessionCTRL.Infrastructure.Transfers;
 
 namespace SessionCTRL.App.ViewModels;
 
@@ -42,6 +44,7 @@ public sealed partial class MainViewModel : ObservableObject
         hub.Registry.StatusChanged += (_, _) => Hub.OnUi(() => { OnPropertyChanged(nameof(ActiveConnections)); UpdateDetails(); });
         hub.Registry.Added += (_, _) => Hub.OnUi(() => OnPropertyChanged(nameof(ActiveConnections)));
         hub.Registry.Removed += (_, _) => Hub.OnUi(() => OnPropertyChanged(nameof(ActiveConnections)));
+        hub.Transfers.JobFinished += (_, job) => Hub.OnUi(() => OnLongTransferFinished(job));
         hub.Lock.LockChanged += (_, locked) => Hub.OnUi(() => IsLocked = locked);
         Tabs.CollectionChanged += (_, _) => { OnPropertyChanged(nameof(HasTabs)); Tunnels.Refresh(); };
         RegisterCommands();
@@ -330,6 +333,7 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("powershell.new", "New PowerShell session", "Tools", null, () => OpenPowerShell(null, newSession: true));
         c.Add("open.services", "Services (this PC or a remote PC)", "Open", null, () => OpenServices());
         c.Add("open.ping", "Ping monitor: continuous ping to multiple hosts", "Open", null, () => OpenPing());
+        c.Add("open.nettools", "Network tools: ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN", "Open", null, () => OpenNetworkTools());
         c.Add("open.shortcuts", "Shortcuts", "Open", null, () => OpenShortcuts());
         c.Add("files.sync", "Folder sync / mirror jobs…", "Files", null, () => OpenFolderSync(SelectedTab?.Session, SelectedTab is FilesTabViewModel f ? f.LocalPath : null, SelectedTab is FilesTabViewModel fb ? fb.RemotePath : null));
         c.Add("shortcuts.new", "New shortcut", "Tools", null, () => OpenShortcuts().NewCommand.Execute(null));
@@ -366,6 +370,8 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand] private void OpenPowerShellTab() => OpenPowerShell();
     [RelayCommand] private void OpenServicesTab() => OpenServices();
     [RelayCommand] public void OpenPingTab() => OpenPing();
+    [RelayCommand] public void OpenNetworkToolsTab() => OpenNetworkTools();
+    public NetworkToolsViewModel OpenNetworkTools() => OpenSingleton(() => new NetworkToolsViewModel(Hub));
     [RelayCommand] private void OpenFolderSyncTool() => OpenFolderSync(SelectedTab?.Session);
     [RelayCommand] private void OpenShortcutsTab() => OpenShortcuts();
 
@@ -1104,6 +1110,7 @@ public sealed partial class MainViewModel : ObservableObject
         var i = Tabs.IndexOf(tab);
         if (i < 0) { DetachedTabs.Remove(tab); return; }
         Tabs.RemoveAt(i);
+        _tabStates.Remove(tab);
         if (SelectedTab == tab || SelectedTab == null) SelectedTab = Tabs.Count == 0 ? null : Tabs[Math.Min(i, Tabs.Count - 1)];
         if (_lastTerminal == tab) _lastTerminal = null;
         if (tab is TerminalTabViewModel) Broadcast.OnTabClosed();
@@ -1117,12 +1124,64 @@ public sealed partial class MainViewModel : ObservableObject
             if (!await CloseTabAsync(t)) break;
     }
 
+    private readonly Dictionary<TabViewModel, ConnectionState> _tabStates = new();
+
+    /// <summary>
+    /// Called by connection tabs whenever their status changes. Background sessions (not the selected tab and not
+    /// the focused detached window) raise a toast — and a sound when enabled — when they drop, disconnect, fail,
+    /// reconnect or return after a failure.
+    /// </summary>
     public void OnTabStatusChanged(TabViewModel tab)
     {
         if (tab == SelectedTab) UpdateDetails();
         Tunnels.Refresh();
-        if (tab.Status is { State: ConnectionState.Failed } st && tab != SelectedTab)
-            Notify.Error($"{tab.Title}: connection failed", st.Message, "Show", () => SelectedTab = tab);
+        var state = tab.Status?.State ?? ConnectionState.Idle;
+        _tabStates.TryGetValue(tab, out var previous);
+        _tabStates[tab] = state;
+        if (previous == state) return;
+        var background = NotificationRules.IsBackground(tab == SelectedTab, ReferenceEquals(tab, ActiveDetachedTab?.Invoke()));
+        if (!background) return;
+        var dropped = previous is ConnectionState.Connected or ConnectionState.Reconnecting;
+        switch (state)
+        {
+            case ConnectionState.Failed:
+                if (dropped)
+                    NotifyWithSound(ToastKind.Error, $"{tab.Title} dropped", tab.Status?.Message ?? "The connection was lost.", "Show", () => ActivateTab(tab));
+                else
+                    NotifyWithSound(ToastKind.Error, $"{tab.Title}: connection failed", tab.Status?.Message, "Show", () => ActivateTab(tab));
+                break;
+            case ConnectionState.Reconnecting when previous == ConnectionState.Connected:
+                NotifyWithSound(ToastKind.Warning, $"{tab.Title} connection lost", "Reconnecting to the session…", "Show", () => ActivateTab(tab));
+                break;
+            case ConnectionState.Disconnected when previous is ConnectionState.Connected or ConnectionState.Reconnecting or ConnectionState.Connecting:
+                NotifyWithSound(ToastKind.Warning, $"{tab.Title} disconnected", tab.Status?.Message ?? "The session was disconnected.", "Show", () => ActivateTab(tab));
+                break;
+            case ConnectionState.Connected when previous is ConnectionState.Reconnecting or ConnectionState.Failed or ConnectionState.Disconnected:
+                NotifyWithSound(ToastKind.Success, $"{tab.Title} reconnected", "The session is connected again.", "Show", () => ActivateTab(tab));
+                break;
+        }
+    }
+
+    private void NotifyWithSound(ToastKind kind, string title, string? message = null, string? actionText = null, Action? action = null)
+    {
+        Notify.Show(kind, title, message, actionText, action);
+        if (Hub.Settings.Current.NotificationSounds) SoundAlerts.Play(kind);
+    }
+
+    /// <summary>A background file transfer that ran for a while (15 s or more) reports its outcome with a toast and optional sound.</summary>
+    private void OnLongTransferFinished(TransferJob job)
+    {
+        if (job.IsDirectory || job.State is not (TransferState.Completed or TransferState.Failed or TransferState.Cancelled)) return;
+        var elapsed = (job.CompletedUtc ?? DateTimeOffset.UtcNow) - job.CreatedUtc;
+        if (!NotificationRules.IsLongTransfer(elapsed)) return;
+        var verb = job.Direction == TransferDirection.Upload ? "upload" : "download";
+        var duration = NotificationRules.FormatDuration(elapsed);
+        if (job.State == TransferState.Completed)
+            NotifyWithSound(ToastKind.Success, $"Long {verb} finished", $"{job.FileName} — {TransferJob.FormatBytes(job.Size)} in {duration} ({job.SessionName}).", "Show transfers", ShowTransfers);
+        else if (job.State == TransferState.Failed)
+            NotifyWithSound(ToastKind.Error, $"Long {verb} failed", $"{job.FileName} ({job.SessionName}): {job.Error}", "Show transfers", ShowTransfers);
+        else
+            NotifyWithSound(ToastKind.Info, $"Long {verb} cancelled", $"{job.FileName} stopped after {duration}.");
     }
 
     public void Duplicate(TabViewModel tab)
@@ -1180,6 +1239,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!await tab.CloseAsync()) return false;
         DetachedTabs.Remove(tab);
+        _tabStates.Remove(tab);
         if (tab is TerminalTabViewModel) Broadcast.OnTabClosed();
         Tunnels.Refresh();
         SaveWorkspace();

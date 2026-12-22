@@ -49,6 +49,26 @@ public sealed class TftpTransfer
             return Bytes / secs;
         }
     }
+
+    /// <summary>Updates progress for client-initiated transfers (bytes transferred so far).</summary>
+    public void ReportProgress(long bytes, long? totalBytes = null)
+    {
+        Bytes = bytes;
+        if (totalBytes is { } total) TotalBytes = total;
+    }
+
+    public void MarkCompleted()
+    {
+        EndedUtc = DateTime.UtcNow;
+        State = TftpTransferState.Completed;
+    }
+
+    public void MarkFailed(string error)
+    {
+        Error = error;
+        EndedUtc = DateTime.UtcNow;
+        State = TftpTransferState.Failed;
+    }
 }
 
 /// <summary>Thrown when the listening socket cannot be opened (port in use, no permission, bad address).</summary>

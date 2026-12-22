@@ -36,7 +36,14 @@ public partial class DialogWindow : Window
 
     private void OnButtonClick(object sender, RoutedEventArgs e)
     {
-        if (e.OriginalSource is not Button { Tag: "Accept" }) return;
+        if (e.OriginalSource is not Button button) return;
+        if (button.Tag is "GeneratePassword" or "CopyPassword")
+        {
+            HandleCredentialSecretButton(button.Tag as string ?? "", button);
+            e.Handled = true;
+            return;
+        }
+        if (button.Tag is not "Accept") return;
         var boxes = Find<PasswordBox>(this).ToList();
         string Get(string name) => boxes.FirstOrDefault(b => b.Name == name && b.IsVisible)?.Password ?? "";
         switch (DataContext)
@@ -44,12 +51,31 @@ public partial class DialogWindow : Window
             case SecretDialog s: s.Accept(Get("Secret"), Get("Confirm")); break;
             case ExportDialog x: x.Accept(Get("Secret"), Get("Confirm")); break;
             case CredentialDialog c: c.Accept(Get("Secret")); break;
+            case KeePassImportDialog k: k.Accept(Get("KeePassPassword")); break;
             case KeyboardInteractiveDialog k: k.Accept(k.Echo ? k.Text : Get("Secret")); break;
             case MultiPromptDialog m:
                 m.Accept(boxes.Where(b => b.Tag is PromptField { IsSecret: true }).ToDictionary(b => (PromptField)b.Tag, b => b.Password));
                 break;
         }
         e.Handled = true;
+    }
+
+    /// <summary>Generate/Copy buttons beside the credential editor's PasswordBox. The secret stays inside the PasswordBox.</summary>
+    private void HandleCredentialSecretButton(string tag, Button button)
+    {
+        if (DataContext is not CredentialDialog dialog) return;
+        var secretBox = Find<PasswordBox>(this).FirstOrDefault(b => b.Name == "Secret" && b.IsVisible);
+        if (secretBox == null) return;
+        if (tag == "GeneratePassword")
+        {
+            secretBox.Password = dialog.GenerateStrongPassword();
+            secretBox.Focus();
+            secretBox.SelectAll();
+        }
+        else if (tag == "CopyPassword")
+        {
+            dialog.CopyPasswordForEditor(secretBox.Password);
+        }
     }
 
     internal static IEnumerable<T> Find<T>(DependencyObject root) where T : DependencyObject

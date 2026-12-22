@@ -151,6 +151,13 @@
                         <TextBlock Text="Continuous ping to several hosts with drop alerts" Style="{StaticResource Text.Small}"/>
                     </StackPanel>
                 </Button>
+                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenNetworkToolsCommand}" AutomationProperties.Name="Network tools">
+                    <StackPanel>
+                        <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Globe}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
+                        <TextBlock Text="Network tools" Style="{StaticResource ActionTitle}"/>
+                        <TextBlock Text="Ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN" Style="{StaticResource Text.Small}"/>
+                    </StackPanel>
+                </Button>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding OpenFolderSyncCommand}" AutomationProperties.Name="Folder sync / mirror">
                     <StackPanel>
                         <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Transfer}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>

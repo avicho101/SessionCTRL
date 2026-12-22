@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SessionCTRL.App.Services;
 using SessionCTRL.Core.Models;
+using SessionCTRL.Infrastructure.Security;
 using SessionCTRL.Infrastructure.Ssh;
 using SessionCTRL.Infrastructure.Storage;
 
@@ -58,6 +59,59 @@ public sealed partial class KnownHostRow : ObservableObject
     public string LastSeen => Host.LastSeenUtc?.ToLocalTime().ToString("g") ?? "never";
     public string? Comment => Host.Comment;
     [ObservableProperty] private bool _isChecked;
+}
+
+public sealed record KeePassImportRequest(string Path, string? KeyFile, bool CreateSessions, string Password);
+
+/// <summary>Dialog for importing credentials (and optionally sessions) from a KeePass .kdbx database.</summary>
+public sealed partial class KeePassImportDialog : DialogBase<KeePassImportRequest>
+{
+    private readonly Hub _hub;
+
+    public KeePassImportDialog(Hub hub)
+    {
+        _hub = hub;
+        Title = "Import from KeePass";
+        Width = 580;
+    }
+
+    [ObservableProperty] private string _databasePath = "";
+    [ObservableProperty] private string? _keyFilePath;
+    [ObservableProperty] private bool _createSessions;
+    [ObservableProperty] private string? _error;
+
+    [RelayCommand]
+    private void BrowseDatabase()
+    {
+        var files = FilePicker.Open("Choose a KeePass database", "KeePass databases (*.kdbx)|*.kdbx|All files (*.*)|*.*",
+            initialDir: Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+        if (files.Length == 0) return;
+        DatabasePath = files[0];
+        Error = null;
+    }
+
+    [RelayCommand]
+    private void BrowseKeyFile()
+    {
+        var files = FilePicker.Open("Choose a KeePass key file (optional)", "Key files (*.key;*.keyx)|*.key;*.keyx|All files (*.*)|*.*",
+            initialDir: Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+        if (files.Length > 0) KeyFilePath = files[0];
+    }
+
+    [RelayCommand]
+    private void ClearKeyFile() => KeyFilePath = "";
+
+    partial void OnDatabasePathChanged(string value) => Error = null;
+
+    internal void Accept(string password)
+    {
+        Error = null;
+        var path = (DatabasePath ?? "").Trim().Trim('"');
+        if (path.Length == 0 || !File.Exists(path)) { Error = "Choose an existing KeePass database file (.kdbx)."; return; }
+        var key = (KeyFilePath ?? "").Trim().Trim('"');
+        if (key.Length > 0 && !File.Exists(key)) { Error = "The key file was not found."; return; }
+        Complete(new KeePassImportRequest(path, key.Length > 0 ? key : null, CreateSessions, password));
+    }
 }
 
 /// <summary>Credentials, SSH keys, known hosts and the SSH agent.</summary>
@@ -152,6 +206,49 @@ public sealed partial class VaultViewModel : TabViewModel
     {
         row ??= SelectedCredential;
         if (row != null) await CredentialDialog.CreateAsync(_hub, row.Profile, null);
+    }
+
+    [RelayCommand]
+    private void CopyPassword(CredentialRow? row)
+    {
+        row ??= SelectedCredential;
+        if (row == null) return;
+        if (!row.HasPassword) { _hub.Notify.Info("No saved password", $"{row.Name} has no stored password."); return; }
+        var password = _hub.Credentials.GetPassword(row.Profile);
+        if (string.IsNullOrEmpty(password)) { _hub.Notify.Warning("Could not read password", "The saved password is not available in the vault."); return; }
+        if (!SecretClipboard.Copy(password, () => _hub.Notify.Info("Clipboard cleared", "The copied password was removed from the clipboard after 30 seconds.")))
+        {
+            _hub.Notify.Warning("The clipboard is busy", "Try copying again.");
+            return;
+        }
+        _hub.Notify.Info("Password copied", $"The clipboard will be cleared in {SecretClipboard.ClearSeconds} seconds.");
+    }
+
+    [RelayCommand]
+    private async Task ImportKeePass()
+    {
+        var request = await _hub.Dialogs.ShowAsync(new KeePassImportDialog(_hub));
+        if (request == null) return;
+        try
+        {
+            _hub.Notify.Info("Reading KeePass database…", "Decrypting the database can take a few seconds.");
+            var entries = await Task.Run(() => KeePassReader.Read(request.Path, request.Password, request.KeyFile));
+            if (entries.Count == 0)
+            {
+                _hub.Notify.Warning("No entries found", "The KeePass database contains no entries outside the recycle bin.");
+                return;
+            }
+            var report = _hub.ImportExport.ImportKeePassEntries(entries, null, request.CreateSessions);
+            var message = report.Summary + (report.Warnings.Count > 0 ? " " + string.Join(" ", report.Warnings.Take(3)) : "");
+            if (report.Credentials == 0 && report.Warnings.Count > 0) _hub.Notify.Warning("Nothing new was imported", message);
+            else _hub.Notify.Success("KeePass import finished", message, "Show credentials", () => SectionIndex = 0);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var message = Core.Security.Redactor.Redact(ex.Message);
+            _hub.Log.Warn("keepass", "KeePass import failed: " + message);
+            _hub.Notify.Error("KeePass import failed", "Could not open the database. Check the master password, the optional key file and that the file is a KeePass .kdbx database. (" + message + ")");
+        }
     }
 
     [RelayCommand]

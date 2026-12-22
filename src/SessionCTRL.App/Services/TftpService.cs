@@ -172,6 +172,69 @@ public sealed partial class TftpService : ObservableObject
         await StartAsync();
     }
 
+    /// <summary>
+    /// Runs a client GET (upload = false) or PUT (upload = true) transfer against a TFTP server. The transfer is
+    /// added to the same Transfers list and server log as requests served by the built-in TFTP server.
+    /// </summary>
+    public async Task<TftpTransfer> RunClientTransferAsync(bool upload, string host, int port, string remoteFile, string localPath, System.Net.IPEndPoint server, CancellationToken ct)
+    {
+        var transfer = new TftpTransfer
+        {
+            Client = server,
+            FileName = remoteFile,
+            Direction = upload ? TftpDirection.Upload : TftpDirection.Download,
+        };
+        if (upload)
+        {
+            try { transfer.ReportProgress(0, new FileInfo(localPath).Length); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        var verb = upload ? "PUT" : "GET";
+        Hub.OnUi(() =>
+        {
+            OnStarted(transfer);
+            AddLog($"Client {verb} {remoteFile} {(upload ? "to" : "from")} {host} ({server.Address}) started");
+        });
+        var progress = new Progress<TftpClientProgress>(p => Hub.OnUi(() =>
+        {
+            transfer.ReportProgress(p.Bytes, p.TotalBytes);
+            Transfers.FirstOrDefault(r => r.Transfer.Id == transfer.Id)?.Refresh();
+        }));
+        try
+        {
+            var client = new TftpClient();
+            if (upload) await client.UploadAsync(server, remoteFile, localPath, progress, ct).ConfigureAwait(false);
+            else await client.DownloadAsync(server, remoteFile, localPath, progress, ct).ConfigureAwait(false);
+            Hub.OnUi(() =>
+            {
+                if (transfer.TotalBytes is not { } total || total == 0) transfer.ReportProgress(transfer.Bytes, upload ? transfer.Bytes : null);
+                transfer.MarkCompleted();
+                OnEnded(transfer);
+                AddLog($"Client {verb} {remoteFile} {(upload ? "to" : "from")} {host} completed ({TftpTransferRow.Bytes(transfer.Bytes)})");
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            Hub.OnUi(() =>
+            {
+                transfer.MarkFailed("Cancelled.");
+                OnEnded(transfer);
+                AddLog($"Client {verb} {remoteFile} {(upload ? "to" : "from")} {host} cancelled");
+            });
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Hub.OnUi(() =>
+            {
+                transfer.MarkFailed(ex.Message);
+                OnEnded(transfer);
+                AddLog($"Client {verb} {remoteFile} {(upload ? "to" : "from")} {host} failed: {ex.Message}");
+            });
+            throw;
+        }
+        return transfer;
+    }
+
     public void ClearFinished()
     {
         foreach (var r in Transfers.Where(r => !r.IsRunning).ToList()) Transfers.Remove(r);

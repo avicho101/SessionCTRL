@@ -22,9 +22,15 @@
             <TabItem Header="Credential profiles">
                 <DockPanel Margin="0,12,0,0">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                        <Button DockPanel.Dock="Right" Command="{Binding NewCredentialCommand}" Style="{StaticResource Button.Primary}" AutomationProperties.Name="New credential">
-                            <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Plus}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="New credential"/></StackPanel>
-                        </Button>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Command="{Binding ImportKeePassCommand}" Margin="0,0,8,0" ToolTip="Import credentials (and optionally sessions) from a KeePass or KeePassXC .kdbx database"
+                                    AutomationProperties.Name="Import from KeePass">
+                                <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Key}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Import from KeePass…"/></StackPanel>
+                            </Button>
+                            <Button Command="{Binding NewCredentialCommand}" Style="{StaticResource Button.Primary}" AutomationProperties.Name="New credential">
+                                <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Plus}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="New credential"/></StackPanel>
+                            </Button>
+                        </StackPanel>
                         <TextBox Style="{StaticResource TextBox.Search}" Width="260" HorizontalAlignment="Left" Text="{Binding CredentialFilter, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="Filter credentials" AutomationProperties.Name="Filter credentials"/>
                     </DockPanel>
                     <Grid>
@@ -46,6 +52,8 @@
                             </ListView.View>
                             <ListView.ContextMenu>
                                 <ContextMenu>
+                                    <MenuItem Header="Copy password (clears after 30 s)" Command="{Binding CopyPasswordCommand}" CommandParameter="{Binding SelectedCredential}"
+                                              IsEnabled="{Binding SelectedCredential.HasPassword}" ToolTip="Copy the saved password; the clipboard is cleared automatically after 30 seconds"/>
                                     <MenuItem Header="Edit…" Command="{Binding EditCredentialCommand}" CommandParameter="{Binding SelectedCredential}" InputGestureText="Enter"/>
                                     <MenuItem Header="Delete…" Command="{Binding DeleteCredentialCommand}" CommandParameter="{Binding SelectedCredential}" InputGestureText="Del"/>
                                 </ContextMenu>

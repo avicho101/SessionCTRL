@@ -48,6 +48,10 @@
                                       ToolTip="Choose a file to copy" AutomationProperties.Name="Choose source file"/>
                         <c:IconButton DockPanel.Dock="Right" Icon="{StaticResource Icon.Folder}" Command="{Binding BrowseSourceFolderCommand}" Margin="4,0,0,0"
                                       ToolTip="Choose a folder to copy" AutomationProperties.Name="Choose source folder"/>
+                        <Button DockPanel.Dock="Right" Content="Recent" Tag="source" Click="OnRecentMenu" Margin="6,0,0,0" Padding="10,4" MinHeight="30"
+                                ToolTip="Pick a recently used source path" AutomationProperties.Name="Recent source paths">
+                            <Button.ContextMenu><ContextMenu/></Button.ContextMenu>
+                        </Button>
                         <Button DockPanel.Dock="Right" Content="This PC" Tag="source" Click="OnThisPcMenu" Margin="6,0,0,0" Padding="10,4" MinHeight="30"
                                 ToolTip="Pick a drive or folder on this PC" AutomationProperties.Name="Choose this PC path for the source">
                             <Button.ContextMenu><ContextMenu/></Button.ContextMenu>
@@ -84,6 +88,10 @@
                                       ToolTip="Choose a destination file name" AutomationProperties.Name="Choose destination file"/>
                         <c:IconButton DockPanel.Dock="Right" Icon="{StaticResource Icon.Folder}" Command="{Binding BrowseDestinationFolderCommand}" Margin="4,0,0,0"
                                       ToolTip="Choose a destination folder" AutomationProperties.Name="Choose destination folder"/>
+                        <Button DockPanel.Dock="Right" Content="Recent" Tag="destination" Click="OnRecentMenu" Margin="6,0,0,0" Padding="10,4" MinHeight="30"
+                                ToolTip="Pick a recently used destination path" AutomationProperties.Name="Recent destination paths">
+                            <Button.ContextMenu><ContextMenu/></Button.ContextMenu>
+                        </Button>
                         <Button DockPanel.Dock="Right" Content="This PC" Tag="destination" Click="OnThisPcMenu" Margin="6,0,0,0" Padding="10,4" MinHeight="30"
                                 ToolTip="Pick a drive or folder on this PC" AutomationProperties.Name="Choose this PC path for the destination">
                             <Button.ContextMenu><ContextMenu/></Button.ContextMenu>
@@ -114,12 +122,25 @@
                     </Expander>
 
                     <!-- Options -->
-                    <TextBlock Grid.Row="4" Text="Options" Style="{StaticResource Text.Label}" VerticalAlignment="Center" Margin="0,18,0,0"/>
-                    <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,18,0,0">
-                        <TextBlock Text="If a file already exists" Style="{StaticResource Text.Muted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <ComboBox ItemsSource="{Binding ConflictOptions}" SelectedItem="{Binding SelectedConflict}" DisplayMemberPath="Label" Width="250"
-                                  AutomationProperties.Name="When a file already exists"/>
-                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding PreserveTimestamps}" Content="Keep original timestamps" Margin="18,0,0,0" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Row="4" Text="Options" Style="{StaticResource Text.Label}" VerticalAlignment="Top" Margin="0,18,0,0"/>
+                    <StackPanel Grid.Row="4" Grid.Column="1" Margin="0,18,0,0">
+                        <WrapPanel>
+                            <TextBlock Text="If a file already exists" Style="{StaticResource Text.Muted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <ComboBox ItemsSource="{Binding ConflictOptions}" SelectedItem="{Binding SelectedConflict}" DisplayMemberPath="Label" Width="250"
+                                      IsEnabled="{Binding IsSyncModeOff}" AutomationProperties.Name="When a file already exists"
+                                      ToolTip="Used when Sync mode is off. In Sync mode, changed files are overwritten without asking."/>
+                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding PreserveTimestamps}" Content="Keep original timestamps" Margin="18,0,0,0" VerticalAlignment="Center"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,12,0,0">
+                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding VerifyCopy}" Content="Verify after copy (SHA-256)" VerticalAlignment="Center"
+                                      ToolTip="Compare the SHA-256 of every copied file against the source before it replaces the destination file" AutomationProperties.Name="Verify after copy (SHA-256)"/>
+                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SyncMode}" Content="Sync: only new or changed files" Margin="18,0,0,0" VerticalAlignment="Center"
+                                      ToolTip="Sync mode copies new files and files whose size or timestamp differs, skips identical files, and overwrites changed files without asking" AutomationProperties.Name="Sync mode (only new or changed files)"/>
+                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DeleteExtras}" IsEnabled="{Binding SyncMode}" Content="Delete extras at destination (mirror)" Margin="18,0,0,0" VerticalAlignment="Center"
+                                      ToolTip="In Sync mode, delete files and folders at the destination that do not exist in the source" AutomationProperties.Name="Delete extra files at destination (mirror)"/>
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   Text="Verify reads every copied file back and fails the file if the SHA-256 differs. Sync skips files with the same size and timestamp; changed files are replaced without asking. With Delete extras, the destination is mirrored to the source (the destination must not contain the source folder)."/>
                     </StackPanel>
 
                     <!-- Actions -->
@@ -131,6 +152,8 @@
                             </StackPanel>
                         </Button>
                         <Button Content="Cancel" Command="{Binding CancelCopyCommand}" Margin="8,0,0,0" Visibility="{Binding IsCopying, Converter={StaticResource BoolToVis}}"/>
+                        <Button Content="Retry failed" Command="{Binding RetryFailedCommand}" Margin="8,0,0,0" Visibility="{Binding HasFailed, Converter={StaticResource BoolToVis}}"
+                                ToolTip="Copy only the files that failed in the last run again" AutomationProperties.Name="Retry failed files"/>
                         <Button Content="Clear list" Command="{Binding ClearListCommand}" Style="{StaticResource Button.Ghost}" Margin="4,0,0,0"/>
                     </StackPanel>
 

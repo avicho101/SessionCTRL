@@ -16,6 +16,7 @@
     <DataTemplate DataType="{x:Type vm:SnippetsViewModel}"><v:SnippetsView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:TftpViewModel}"><v:TftpView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:SmbCopyViewModel}"><v:SmbCopyView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:NetworkToolsViewModel}"><v:NetworkToolsView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:WelcomeViewModel}"><v:WelcomeView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:PowerShellViewModel}"><v:PowerShellView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ShortcutsViewModel}"><v:ShortcutsView/></DataTemplate>
@@ -173,6 +174,46 @@
                                         <Setter Property="ContentTemplate">
                                             <Setter.Value>
                                                 <DataTemplate><ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding SelectedOption}" DisplayMemberPath="Label" AutomationProperties.Name="{Binding LabelText}"/></DataTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsAccentColor}" Value="True">
+                                        <Setter Property="ContentTemplate">
+                                            <Setter.Value>
+                                                <DataTemplate>
+                                                    <StackPanel>
+                                                        <TextBox Text="{Binding TextValue, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{Binding LabelText}" c:Ui.Placeholder="Scheme default"/>
+                                                        <ItemsControl ItemsSource="{Binding AccentSwatches}" Focusable="False" Margin="0,8,0,0">
+                                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Button Width="26" Height="26" Margin="0,0,6,6" Padding="0" Background="Transparent" BorderThickness="0"
+                                                                            Command="{Binding DataContext.SelectAccentCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                                            ToolTip="{Binding ToolTip}" AutomationProperties.Name="{Binding ToolTip}">
+                                                                        <Button.Template>
+                                                                            <ControlTemplate TargetType="Button">
+                                                                                <Grid Width="26" Height="26" Background="Transparent">
+                                                                                    <Border CornerRadius="8" Background="{Binding Brush}"/>
+                                                                                    <Border x:Name="Ring" CornerRadius="9" BorderThickness="2" BorderBrush="{DynamicResource Brush.Text}" Visibility="Collapsed"/>
+                                                                                    <c:IconView x:Name="Check" Data="{StaticResource Icon.Check}" Width="11" Height="11" Foreground="{Binding CheckBrush}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                                </Grid>
+                                                                                <ControlTemplate.Triggers>
+                                                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                                        <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
+                                                                                        <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+                                                                                    </DataTrigger>
+                                                                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
+                                                                                </ControlTemplate.Triggers>
+                                                                            </ControlTemplate>
+                                                                        </Button.Template>
+                                                                    </Button>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                        <Button Content="Use scheme accent" Command="{Binding UseSchemeAccentCommand}" Style="{StaticResource Button.Ghost}" HorizontalAlignment="Left" Padding="8,3" MinHeight="26"
+                                                                ToolTip="Remove the custom accent and use the accent color that belongs to the current color scheme" AutomationProperties.Name="Use scheme accent color"/>
+                                                    </StackPanel>
+                                                </DataTemplate>
                                             </Setter.Value>
                                         </Setter>
                                     </DataTrigger>
@@ -481,6 +522,34 @@
         </StackPanel>
     </DataTemplate>
 
+    <DataTemplate DataType="{x:Type vm:KeePassImportDialog}">
+        <StackPanel>
+            <TextBlock Style="{StaticResource Text.Muted}" TextWrapping="Wrap"
+                       Text="Open a KeePass or KeePassXC database (.kdbx, KDBX 3.x or 4.x) and import its entries as credential profiles. The database file is only read; imported passwords are stored encrypted in the SessionCTRL vault."/>
+            <TextBlock Text="Database file" Style="{StaticResource Text.Label}" Margin="0,12,0,0"/>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Browse…" Command="{Binding BrowseDatabaseCommand}" Margin="6,0,0,0"/>
+                <TextBox Text="{Binding DatabasePath, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="C:\Users\me\Documents\passwords.kdbx" AutomationProperties.Name="KeePass database file"/>
+            </DockPanel>
+            <TextBlock Text="Key file (optional)" Style="{StaticResource Text.Label}" Margin="0,10,0,0"/>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Clear" Command="{Binding ClearKeyFileCommand}" Margin="6,0,0,0"/>
+                <Button DockPanel.Dock="Right" Content="Browse…" Command="{Binding BrowseKeyFileCommand}" Margin="6,0,0,0"/>
+                <TextBox Text="{Binding KeyFilePath, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="Leave empty if the database uses only a master password" AutomationProperties.Name="KeePass key file (optional)"/>
+            </DockPanel>
+            <TextBlock Text="Master password" Style="{StaticResource Text.Label}" Margin="0,10,0,0"/>
+            <PasswordBox x:Name="KeePassPassword" c:Ui.TrackPassword="True" AutomationProperties.Name="KeePass master password"/>
+            <CheckBox Content="Also create sessions from entries with ssh://, sftp:// or rdp:// links (or a Host field)" IsChecked="{Binding CreateSessions}" Margin="0,12,0,0"/>
+            <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,6,0,0"
+                       Text="Entries whose name and user name already exist are skipped rather than overwritten. The recycle bin is ignored. Use the optional key file if your database requires one."/>
+            <TextBlock Style="{StaticResource Text.Error}" Text="{Binding Error}" TextWrapping="Wrap" Visibility="{Binding Error, Converter={StaticResource NullToVis}}" Margin="0,8,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="Import" Tag="Accept" IsDefault="True" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" MinWidth="88"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:CredentialDialog}">
         <StackPanel>
             <TextBlock Text="Name" Style="{StaticResource Text.Label}"/>
@@ -508,6 +577,14 @@
                 <PasswordBox x:Name="Secret" c:Ui.TrackPassword="True" AutomationProperties.Name="Password"/>
                 <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0" Visibility="{Binding HasStoredPassword, Converter={StaticResource BoolToVis}}" Text="A password is saved. Leave empty to keep it."/>
                 <CheckBox Content="Remove the saved password" IsChecked="{Binding ClearPassword}" Margin="0,6,0,0" Visibility="{Binding HasStoredPassword, Converter={StaticResource BoolToVis}}"/>
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <TextBlock Text="Length" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Text="{Binding GeneratorLengthText, UpdateSourceTrigger=PropertyChanged}" Width="44" Margin="0,0,10,0" AutomationProperties.Name="Generated password length" ToolTip="Password length (8–128)"/>
+                    <CheckBox Content="Symbols" IsChecked="{Binding GeneratorSymbols}" VerticalAlignment="Center" Margin="0,0,10,0" ToolTip="Include symbols such as ! @ # $ % in generated passwords"/>
+                    <Button Content="Generate" Tag="GeneratePassword" Padding="10,4" MinHeight="28" ToolTip="Fill the password box with a new strong random password" AutomationProperties.Name="Generate strong password"/>
+                    <Button Content="Copy" Tag="CopyPassword" Padding="10,4" MinHeight="28" Margin="6,0,0,0" ToolTip="Copy the password text; the clipboard clears after 30 seconds" AutomationProperties.Name="Copy password (clears after 30 seconds)"/>
+                </StackPanel>
+                <TextBlock Text="{Binding GeneratedInfo}" Style="{StaticResource Text.Small}" Margin="0,5,0,0" TextWrapping="Wrap" Visibility="{Binding HasGeneratedInfo, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
             <StackPanel Visibility="{Binding IsKey, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
                 <TextBlock Text="SSH key" Style="{StaticResource Text.Label}"/>

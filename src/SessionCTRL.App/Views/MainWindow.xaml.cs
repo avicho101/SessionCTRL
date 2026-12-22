@@ -461,6 +461,7 @@ public partial class MainWindow : Window
     private void OnOpenShortcuts(object sender, RoutedEventArgs e) => _vm.OpenShortcutsTabCommand.Execute(null);
     private void OnOpenServices(object sender, RoutedEventArgs e) => _vm.OpenServicesTabCommand.Execute(null);
     private void OnOpenPing(object sender, RoutedEventArgs e) => _vm.OpenPingTabCommand.Execute(null);
+    private void OnOpenNetworkTools(object sender, RoutedEventArgs e) => _vm.OpenNetworkToolsTabCommand.Execute(null);
     private void OnOpenFolderSync(object sender, RoutedEventArgs e) => _vm.OpenFolderSyncToolCommand.Execute(null);
     private void OnOpenStart(object sender, RoutedEventArgs e) => RunCommand("open.start");
     private void OnOpenTftp(object sender, RoutedEventArgs e) => RunCommand("open.tftp");

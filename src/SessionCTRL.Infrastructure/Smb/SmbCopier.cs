@@ -2,6 +2,7 @@ using System.Buffers;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using SessionCTRL.Core.Abstractions;
 using SessionCTRL.Core.Settings;
 using SessionCTRL.Core.Transfers;
@@ -17,6 +18,12 @@ public sealed class SmbCopyRequest
     public SmbCredentials? DestinationCredentials { get; init; }
     public ConflictPolicy ConflictPolicy { get; init; } = ConflictPolicy.Ask;
     public bool PreserveTimestamps { get; init; } = true;
+    /// <summary>After copying each file, compare the SHA-256 of the source and the copied destination file before it replaces the target.</summary>
+    public bool VerifyAfterCopy { get; init; }
+    /// <summary>Sync mode: copy only new or changed files (identical size + timestamp files are skipped as up to date) and overwrite changed ones without asking.</summary>
+    public bool Sync { get; init; }
+    /// <summary>In sync mode, delete files and folders at the destination that do not exist in the source (mirror).</summary>
+    public bool DeleteExtras { get; init; }
     /// <summary>Bytes per read/write. Large sequential buffers keep SMB transfers at line rate.</summary>
     public int BufferSize { get; init; } = 1024 * 1024;
     /// <summary>Minimum time between progress updates for a file being copied (0 reports every chunk).</summary>
@@ -34,6 +41,7 @@ public sealed class SmbCopyItem : INotifyPropertyChanged
     private long _bytesCopied;
     private string? _error;
     private string? _note;
+    private bool _verified;
     private string _destinationPath = "";
 
     public int Index { get; init; }
@@ -65,6 +73,8 @@ public sealed class SmbCopyItem : INotifyPropertyChanged
     public string? Error { get => _error; set => Set(ref _error, value); }
     /// <summary>Extra outcome detail such as the new name after an automatic rename.</summary>
     public string? Note { get => _note; set => Set(ref _note, value); }
+    /// <summary>True when the copied file was verified against the source with SHA-256.</summary>
+    public bool Verified { get => _verified; set => Set(ref _verified, value); }
 
     public bool IsFinished => State is SmbCopyItemState.Completed or SmbCopyItemState.Skipped or SmbCopyItemState.Failed or SmbCopyItemState.Cancelled;
     public bool IsFailed => State == SmbCopyItemState.Failed;
@@ -92,6 +102,10 @@ public sealed class SmbCopyPlan
     /// <summary>Folders to create at the destination (including the destination root when copying a folder).</summary>
     public required IReadOnlyList<string> Directories { get; init; }
     public long TotalBytes { get; init; }
+    public bool SourceIsDirectory { get; init; }
+    public string? SourceRoot { get; init; }
+    public string? DestinationRoot { get; init; }
+    public bool DeleteExtras { get; init; }
 }
 
 /// <summary>Progress snapshot reported to the UI. <see cref="Plan"/> is set on the Planned update.</summary>
@@ -110,6 +124,9 @@ public sealed class SmbCopyResult
     public int CancelledCount => Items.Count(i => i.State == SmbCopyItemState.Cancelled);
     public long BytesCopied => Items.Where(i => i.State == SmbCopyItemState.Completed).Sum(i => i.ActualBytes);
     public double AverageBytesPerSecond => Elapsed.TotalSeconds > 0 ? BytesCopied / Elapsed.TotalSeconds : 0;
+    public int DeletedCount { get; init; }
+    public IReadOnlyList<string> DeleteErrors { get; init; } = Array.Empty<string>();
+    public int VerifiedCount => Items.Count(i => i.State == SmbCopyItemState.Completed && i.Verified);
 }
 
 /// <summary>
@@ -148,7 +165,86 @@ public sealed class SmbCopyEngine
         var plan = BuildPlan(request, source, dest, sourceIsDir, destExistsDir, destExistsFile, destIsDirHint);
         progress?.Report(new SmbCopyUpdate(SmbCopyPhase.Planned, plan, null, 0, plan.TotalBytes, 0, plan.Items.Count, 0));
 
-        var items = plan.Items;
+        var pass = await CopyItemsAsync(request, plan, plan.Items, plan.Directories, progress, ask, ct).ConfigureAwait(false);
+
+        var deleted = 0;
+        var deleteErrors = new List<string>();
+        if (request.Sync && request.DeleteExtras && plan.DeleteExtras && !pass.Cancelled && plan.SourceRoot != null && plan.DestinationRoot != null)
+        {
+            var extras = DeleteDestinationExtras(plan, ct);
+            deleted = extras.Deleted;
+            deleteErrors.AddRange(extras.Errors);
+        }
+
+        progress?.Report(new SmbCopyUpdate(pass.Cancelled ? SmbCopyPhase.Cancelled : SmbCopyPhase.Completed, null, null,
+            pass.FinishedBytes, plan.TotalBytes, pass.FinishedFiles, plan.Items.Count,
+            pass.Elapsed.TotalSeconds > 0 ? pass.FinishedBytes / pass.Elapsed.TotalSeconds : 0));
+
+        return new SmbCopyResult { Plan = plan, Cancelled = pass.Cancelled, Elapsed = pass.Elapsed, DeletedCount = deleted, DeleteErrors = deleteErrors };
+    }
+
+    /// <summary>
+    /// Retries only the files that failed in a previous run, reusing the same plan and row objects. The original
+    /// SmbCopyResult is returned unchanged when there is nothing to retry.
+    /// </summary>
+    public async Task<SmbCopyResult> RetryFailedAsync(SmbCopyRequest request, SmbCopyResult previous, IProgress<SmbCopyUpdate>? progress = null,
+        Func<TransferConflictRequest, CancellationToken, Task<TransferConflictResponse>>? ask = null, CancellationToken ct = default)
+    {
+        if (!SmbPath.TryParse(request.Source, out var source, out var error)) throw new SmbCopyException("Source path: " + error);
+        if (!SmbPath.TryParse(request.Destination, out var dest, out var destError)) throw new SmbCopyException("Destination path: " + destError);
+        using var connections = new ConnectionSet(_connector);
+        connections.Open(source, request.SourceCredentials);
+        connections.Open(dest, request.DestinationCredentials);
+        ct.ThrowIfCancellationRequested();
+
+        var retryItems = previous.Plan.Items.Where(i => i.State == SmbCopyItemState.Failed).ToList();
+        if (retryItems.Count == 0) return previous;
+        foreach (var item in retryItems)
+        {
+            item.State = SmbCopyItemState.Pending;
+            item.Error = null;
+            item.Note = null;
+            item.BytesCopied = 0;
+            item.Verified = false;
+        }
+        var optionPlan = new SmbCopyPlan
+        {
+            Items = retryItems,
+            Directories = previous.Plan.Directories,
+            TotalBytes = retryItems.Sum(i => i.Size),
+            SourceIsDirectory = previous.Plan.SourceIsDirectory,
+            SourceRoot = previous.Plan.SourceRoot,
+            DestinationRoot = previous.Plan.DestinationRoot,
+            DeleteExtras = previous.Plan.DeleteExtras,
+        };
+        var pass = await CopyItemsAsync(request, optionPlan, retryItems, previous.Plan.Directories, progress, ask, ct).ConfigureAwait(false);
+
+        var deleted = 0;
+        var deleteErrors = new List<string>(previous.DeleteErrors);
+        if (request.Sync && request.DeleteExtras && previous.Plan.DeleteExtras && !pass.Cancelled && previous.Plan.SourceRoot != null && previous.Plan.DestinationRoot != null)
+        {
+            var extras = DeleteDestinationExtras(previous.Plan, ct);
+            deleted = extras.Deleted;
+            deleteErrors.AddRange(extras.Errors);
+        }
+
+        progress?.Report(new SmbCopyUpdate(pass.Cancelled ? SmbCopyPhase.Cancelled : SmbCopyPhase.Completed, null, null,
+            pass.FinishedBytes, optionPlan.TotalBytes, pass.FinishedFiles, retryItems.Count,
+            pass.Elapsed.TotalSeconds > 0 ? pass.FinishedBytes / pass.Elapsed.TotalSeconds : 0));
+
+        return new SmbCopyResult
+        {
+            Plan = previous.Plan, Cancelled = pass.Cancelled, Elapsed = previous.Elapsed + pass.Elapsed,
+            DeletedCount = previous.DeletedCount + deleted, DeleteErrors = deleteErrors,
+        };
+    }
+
+    private sealed record CopyPass(bool Cancelled, TimeSpan Elapsed, int FinishedFiles, long FinishedBytes);
+
+    private async Task<CopyPass> CopyItemsAsync(SmbCopyRequest request, SmbCopyPlan progressPlan, IReadOnlyList<SmbCopyItem> items,
+        IReadOnlyList<string> directories, IProgress<SmbCopyUpdate>? progress,
+        Func<TransferConflictRequest, CancellationToken, Task<TransferConflictResponse>>? ask, CancellationToken ct)
+    {
         var bufferSize = Math.Clamp(request.BufferSize, 64 * 1024, 16 * 1024 * 1024);
         var reportIntervalMs = Math.Max(0, request.ProgressIntervalMs);
         var buffer = ArrayPool<byte>.Shared.Rent(bufferSize);
@@ -165,13 +261,13 @@ public sealed class SmbCopyEngine
             if (progress == null) return;
             var processed = finishedBytes + currentBytes;
             var seconds = clock.Elapsed.TotalSeconds;
-            progress.Report(new SmbCopyUpdate(phase, phase == SmbCopyPhase.Planned ? plan : null, item, processed, plan.TotalBytes,
+            progress.Report(new SmbCopyUpdate(phase, phase == SmbCopyPhase.Planned ? progressPlan : null, item, processed, progressPlan.TotalBytes,
                 finishedFiles, items.Count, seconds > 0 ? processed / seconds : 0));
         }
 
         try
         {
-            foreach (var dir in plan.Directories)
+            foreach (var dir in directories)
             {
                 ct.ThrowIfCancellationRequested();
                 try { Directory.CreateDirectory(dir); }
@@ -190,28 +286,49 @@ public sealed class SmbCopyEngine
 
                     if (File.Exists(destPath))
                     {
-                        var outcome = await ResolveConflictAsync(request, item, destPath, srcInfo, ask, () => applyToAll, d => applyToAll = d, ct).ConfigureAwait(false);
-                        if (outcome.Decision == ConflictDecision.Skip)
+                        if (request.Sync)
                         {
-                            item.State = SmbCopyItemState.Skipped;
-                            item.Note = "Already exists";
-                            item.BytesCopied = 0;
-                            finishedFiles++;
-                            finishedBytes += item.Size;
-                            Report(SmbCopyPhase.Copying, item, 0);
-                            continue;
+                            var dstInfo = new FileInfo(destPath);
+                            if (IsUpToDate(srcInfo, dstInfo, request.PreserveTimestamps))
+                            {
+                                item.State = SmbCopyItemState.Skipped;
+                                item.Note = "Up to date";
+                                item.Error = null;
+                                item.BytesCopied = 0;
+                                finishedFiles++;
+                                finishedBytes += item.Size;
+                                Report(SmbCopyPhase.Copying, item, 0);
+                                continue;
+                            }
+                            // Sync mode: changed files are overwritten without asking.
                         }
-                        if (outcome.Decision == ConflictDecision.Rename && outcome.TargetName != Path.GetFileName(destPath))
+                        else
                         {
-                            var dir = Path.GetDirectoryName(destPath) ?? "";
-                            destPath = Path.Combine(dir, outcome.TargetName);
-                            item.DestinationPath = destPath;
-                            item.Note = $"Saved as {outcome.TargetName}";
+                            var outcome = await ResolveConflictAsync(request, item, destPath, srcInfo, ask, () => applyToAll, d => applyToAll = d, ct).ConfigureAwait(false);
+                            if (outcome.Decision == ConflictDecision.Skip)
+                            {
+                                item.State = SmbCopyItemState.Skipped;
+                                item.Note = "Already exists";
+                                item.BytesCopied = 0;
+                                finishedFiles++;
+                                finishedBytes += item.Size;
+                                Report(SmbCopyPhase.Copying, item, 0);
+                                continue;
+                            }
+                            if (outcome.Decision == ConflictDecision.Rename && outcome.TargetName != Path.GetFileName(destPath))
+                            {
+                                var dir = Path.GetDirectoryName(destPath) ?? "";
+                                destPath = Path.Combine(dir, outcome.TargetName);
+                                item.DestinationPath = destPath;
+                                item.Note = $"Saved as {outcome.TargetName}";
+                            }
                         }
                     }
 
                     item.State = SmbCopyItemState.Copying;
                     item.BytesCopied = 0;
+                    item.Error = null;
+                    item.Verified = false;
                     Report(SmbCopyPhase.Copying, item, 0);
 
                     var tempPath = destPath + ".sessionctrl-part";
@@ -229,10 +346,27 @@ public sealed class SmbCopyEngine
                             }).ConfigureAwait(false);
                         ct.ThrowIfCancellationRequested();
 
+                        if (request.VerifyAfterCopy)
+                        {
+                            var verified = await VerifyCopyAsync(item.SourcePath, tempPath, ct).ConfigureAwait(false);
+                            if (!verified)
+                            {
+                                TryDelete(tempPath);
+                                item.State = SmbCopyItemState.Failed;
+                                item.Error = "Checksum mismatch: the copied file differs from the source (SHA-256).";
+                                finishedFiles++;
+                                finishedBytes += item.Size;
+                                Report(SmbCopyPhase.Copying, item, 0);
+                                continue;
+                            }
+                            item.Verified = true;
+                        }
+
                         if (File.Exists(destPath)) ClearReadOnly(destPath);
                         File.Move(tempPath, destPath, overwrite: true);
                         if (request.PreserveTimestamps) ApplyTimestamps(srcInfo, destPath);
 
+                        if (item.Verified) item.Note = string.IsNullOrEmpty(item.Note) ? "Copied · verified (SHA-256)" : item.Note + " · verified (SHA-256)";
                         item.SetActualBytes(copied);
                         item.BytesCopied = copied;
                         item.State = SmbCopyItemState.Completed;
@@ -283,12 +417,93 @@ public sealed class SmbCopyEngine
         }
 
         clock.Stop();
-        progress?.Report(new SmbCopyUpdate(cancelled ? SmbCopyPhase.Cancelled : SmbCopyPhase.Completed, null, null,
-            finishedBytes, plan.TotalBytes, finishedFiles, items.Count,
-            clock.Elapsed.TotalSeconds > 0 ? finishedBytes / clock.Elapsed.TotalSeconds : 0));
-
-        return new SmbCopyResult { Plan = plan, Cancelled = cancelled, Elapsed = clock.Elapsed };
+        return new CopyPass(cancelled, clock.Elapsed, finishedFiles, finishedBytes);
     }
+
+    private static bool IsUpToDate(FileInfo source, FileInfo destination, bool compareTimestamps)
+    {
+        if (source.Length != destination.Length) return false;
+        if (!compareTimestamps) return true;
+        return Math.Abs((source.LastWriteTimeUtc - destination.LastWriteTimeUtc).TotalSeconds) <= 2;
+    }
+
+    private static async Task<bool> VerifyCopyAsync(string sourcePath, string copiedPath, CancellationToken ct)
+    {
+        static async Task<byte[]> HashAsync(string path, CancellationToken token)
+        {
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            return await SHA256.HashDataAsync(stream, token).ConfigureAwait(false);
+        }
+        var a = await HashAsync(sourcePath, ct).ConfigureAwait(false);
+        var b = await HashAsync(copiedPath, ct).ConfigureAwait(false);
+        return CryptographicOperations.FixedTimeEquals(a, b);
+    }
+
+    private static (int Deleted, List<string> Errors) DeleteDestinationExtras(SmbCopyPlan plan, CancellationToken ct)
+    {
+        var errors = new List<string>();
+        var deleted = 0;
+        var srcRoot = plan.SourceRoot!;
+        var destRoot = plan.DestinationRoot!;
+        if (!Directory.Exists(destRoot)) return (0, errors);
+
+        var sourceFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in plan.Items) sourceFiles.Add(NormalizeRelative(item.RelativePath));
+        var sourceDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var d in Directory.EnumerateDirectories(srcRoot, "*", SearchOption.AllDirectories))
+                sourceDirs.Add(NormalizeRelative(Path.GetRelativePath(srcRoot, d)));
+        }
+        catch (Exception ex) when (IsIo(ex))
+        {
+            errors.Add("Could not list the source folders: " + Describe(ex));
+            return (0, errors);
+        }
+
+        var removedDirs = new List<string>();
+        try
+        {
+            var destDirs = Directory.EnumerateDirectories(destRoot, "*", SearchOption.AllDirectories)
+                .Select(d => (Full: d, Rel: NormalizeRelative(Path.GetRelativePath(destRoot, d))))
+                .OrderBy(x => x.Rel.Split('\\').Length).ToList();
+            foreach (var (full, rel) in destDirs)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (sourceDirs.Contains(rel) || removedDirs.Any(r => IsUnder(r, rel))) continue;
+                try
+                {
+                    if ((File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0) { errors.Add($"Skipped link {rel}."); continue; }
+                    Directory.Delete(full, recursive: true);
+                    removedDirs.Add(rel);
+                    deleted++;
+                }
+                catch (Exception ex) when (IsIo(ex)) { errors.Add($"Could not delete extra folder {rel}: {Describe(ex)}"); }
+            }
+            foreach (var file in Directory.EnumerateFiles(destRoot, "*", SearchOption.AllDirectories))
+            {
+                ct.ThrowIfCancellationRequested();
+                var rel = NormalizeRelative(Path.GetRelativePath(destRoot, file));
+                if (sourceFiles.Contains(rel) || removedDirs.Any(r => IsUnder(r, rel))) continue;
+                try
+                {
+                    var attrs = File.GetAttributes(file);
+                    if ((attrs & FileAttributes.ReparsePoint) != 0) continue;
+                    if ((attrs & FileAttributes.ReadOnly) != 0) File.SetAttributes(file, attrs & ~FileAttributes.ReadOnly);
+                    File.Delete(file);
+                    deleted++;
+                }
+                catch (Exception ex) when (IsIo(ex)) { errors.Add($"Could not delete extra file {rel}: {Describe(ex)}"); }
+            }
+        }
+        catch (Exception ex) when (IsIo(ex)) { errors.Add("Could not clean the destination: " + Describe(ex)); }
+        return (deleted, errors);
+    }
+
+    private static string NormalizeRelative(string relative) => relative.Replace('/', '\\').Trim('\\');
+
+    private static bool IsUnder(string parent, string candidate)
+        => candidate.Length > parent.Length && candidate.StartsWith(parent + "\\", StringComparison.OrdinalIgnoreCase);
 
     // ------------------------------------------------------------------ planning
 
@@ -307,6 +522,8 @@ public sealed class SmbCopyEngine
             var destRoot = SmbPath.NormalizeForCompare(dest.FullPath);
             if (IsSameOrInside(srcRoot, destRoot))
                 throw new SmbCopyException("The destination is the source folder or inside it. Choose a destination outside the source folder.");
+            if (request.Sync && request.DeleteExtras && IsSameOrInside(destRoot, srcRoot))
+                throw new SmbCopyException("With Delete extras on, the destination cannot be the source folder or a folder that contains it. Choose another destination.");
 
             directories.Add(destRoot);
 
@@ -356,6 +573,10 @@ public sealed class SmbCopyEngine
             Items = items,
             Directories = directories.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             TotalBytes = items.Sum(i => i.Size),
+            SourceIsDirectory = sourceIsDir,
+            SourceRoot = sourceIsDir ? SmbPath.NormalizeForCompare(source.FullPath) : null,
+            DestinationRoot = sourceIsDir ? SmbPath.NormalizeForCompare(dest.FullPath) : null,
+            DeleteExtras = request.Sync && request.DeleteExtras,
         };
     }
 

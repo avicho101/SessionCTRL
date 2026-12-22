@@ -14,7 +14,8 @@ SessionCTRL ships the components below. Each remains under its own license. Test
 | System.Security.Cryptography.ProtectedData | 8.0.0 | MIT | Windows DPAPI |
 | System.Memory | 4.5.3 | MIT | Dependency of SSH.NET |
 | SSH.NET (Renci.SshNet) | 2026.0.1 | MIT | SSH, SFTP and SCP protocols |
-| BouncyCastle.Cryptography | 2.7.0 | MIT | Cryptography used by SSH.NET |
+| BouncyCastle.Cryptography | 2.7.0 | MIT | Cryptography used by SSH.NET and DgNet.Keepass |
+| DgNet.Keepass | 0.2.0 | MIT | Reading KeePass (.kdbx) databases for the Vault import |
 | Microsoft.Web.WebView2 SDK | 1.0.4402.50 | BSD-3-Clause style (below) | Hosting the terminal page |
 | xterm.js, @xterm/addon-fit, addon-search, addon-unicode11, addon-web-links | 6.0.0 / 0.x | MIT | Terminal emulator |
 
@@ -27,7 +28,8 @@ or by the Evergreen bootstrapper), Windows Credential Manager and DPAPI, and Win
 Copyright (c) .NET Foundation and Contributors (.NET runtime, Microsoft.Extensions.*, Microsoft.Data.Sqlite, System.*)  
 Copyright (c) .NET Foundation and Contributors (CommunityToolkit.Mvvm)  
 Copyright (c) Renci, Oleg Kapeljushnik, Gert Driesen and contributors (SSH.NET)  
-Copyright (c) 2000-2024 The Legion of the Bouncy Castle Inc. (BouncyCastle.Cryptography)
+Copyright (c) 2000-2024 The Legion of the Bouncy Castle Inc. (BouncyCastle.Cryptography)  
+Copyright (c) 2026 pidamg (DgNet.Keepass)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
 associated documentation files (the "Software"), to deal in the Software without restriction,

@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SessionCTRL.App.Services;
@@ -13,6 +14,31 @@ using SessionCTRL.Core.Settings;
 using SessionCTRL.Infrastructure.Storage;
 
 namespace SessionCTRL.App.ViewModels;
+
+/// <summary>One clickable accent swatch next to the accent color setting.</summary>
+public sealed partial class AccentSwatch : ObservableObject
+{
+    public AccentSwatch(AccentPreset preset, bool selected)
+    {
+        Name = preset.Name;
+        Hex = preset.Hex;
+        ToolTip = $"{preset.Name} ({preset.Hex})";
+        var color = (Color)ColorConverter.ConvertFromString(preset.Hex);
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        Brush = brush;
+        var luminance = (0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B) / 255.0;
+        CheckBrush = luminance > 0.6 ? new SolidColorBrush(Color.FromRgb(0x10, 0x14, 0x1A)) : Brushes.White;
+        _isSelected = selected;
+    }
+
+    public string Name { get; }
+    public string Hex { get; }
+    public string ToolTip { get; }
+    public SolidColorBrush Brush { get; }
+    public Brush CheckBrush { get; }
+    [ObservableProperty] private bool _isSelected;
+}
 
 /// <summary>One application setting. Edits are validated and saved immediately.</summary>
 public sealed partial class AppSettingRow : ObservableObject
@@ -30,6 +56,7 @@ public sealed partial class AppSettingRow : ObservableObject
         Kind = t == typeof(bool) ? SettingEditorKind.Toggle : t == typeof(int) ? SettingEditorKind.Number : t.IsEnum ? SettingEditorKind.Choice : SettingEditorKind.Text;
         if (t.IsEnum) Options = Enum.GetValues(t).Cast<object>().Select(v => new SettingOption(v, Label(v))).ToList();
         Default = property.GetValue(new AppSettings());
+        if (IsAccentColor) RebuildAccentSwatches();
     }
 
     internal static string Label(object v) => v switch
@@ -120,6 +147,30 @@ public sealed partial class AppSettingRow : ObservableObject
         Refresh();
     }
 
+    /// <summary>Curated accent swatches tuned for the current color scheme (the accent color row shows them under the text box).</summary>
+    public ObservableCollection<AccentSwatch> AccentSwatches { get; } = new();
+    public bool IsAccentColor => Key == nameof(AppSettings.AccentColor);
+
+    private void RebuildAccentSwatches()
+    {
+        AccentSwatches.Clear();
+        var current = (Convert.ToString(Value, CultureInfo.CurrentCulture) ?? "").Trim();
+        foreach (var preset in AccentPresets.For(_hub.Settings.Current.ColorScheme, _hub.Theme.IsDark).Where(p => !p.IsSchemeDefault && p.Hex.Length == 7))
+            AccentSwatches.Add(new AccentSwatch(preset, string.Equals(preset.Hex, current, StringComparison.OrdinalIgnoreCase)));
+        OnPropertyChanged(nameof(HasAccentSwatches));
+    }
+
+    public bool HasAccentSwatches => AccentSwatches.Count > 0;
+
+    [RelayCommand]
+    private void SelectAccent(AccentSwatch? swatch)
+    {
+        if (swatch != null) TextValue = swatch.Hex;
+    }
+
+    [RelayCommand]
+    private void UseSchemeAccent() => TextValue = "";
+
     public void Refresh()
     {
         OnPropertyChanged(nameof(Value));
@@ -127,6 +178,7 @@ public sealed partial class AppSettingRow : ObservableObject
         OnPropertyChanged(nameof(TextValue));
         OnPropertyChanged(nameof(SelectedOption));
         OnPropertyChanged(nameof(IsDefault));
+        if (IsAccentColor) RebuildAccentSwatches();
     }
 
     [RelayCommand]

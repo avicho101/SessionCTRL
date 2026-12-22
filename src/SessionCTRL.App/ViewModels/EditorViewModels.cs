@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using SessionCTRL.App.Services;
 using SessionCTRL.Core;
 using SessionCTRL.Core.Models;
+using SessionCTRL.Core.Security;
 using SessionCTRL.Infrastructure.Ssh;
 
 namespace SessionCTRL.App.ViewModels;
@@ -571,7 +572,11 @@ public sealed partial class CredentialDialog : DialogBase<CredentialProfile>
     [ObservableProperty] private SettingOption? _key;
     [ObservableProperty] private bool _clearPassword;
     [ObservableProperty] private string? _error;
+    [ObservableProperty] private string _generatorLengthText = "20";
+    [ObservableProperty] private bool _generatorSymbols = true;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasGeneratedInfo))] private string? _generatedInfo;
 
+    public bool HasGeneratedInfo => !string.IsNullOrEmpty(GeneratedInfo);
     public bool IsPassword => Kind == CredentialKind.Password;
     public bool IsKey => Kind == CredentialKind.PrivateKey;
     public bool IsAgent => Kind == CredentialKind.Agent;
@@ -591,6 +596,27 @@ public sealed partial class CredentialDialog : DialogBase<CredentialProfile>
         CredentialKind.Agent => "SSH agent",
         _ => "Ask on connect",
     };
+
+    /// <summary>Called by the view's Generate button: builds a strong random password for the PasswordBox and describes it.</summary>
+    internal string GenerateStrongPassword()
+    {
+        var length = int.TryParse(GeneratorLengthText, out var parsed) ? parsed : 20;
+        length = Math.Clamp(length, PasswordGenerator.MinLength, PasswordGenerator.MaxLength);
+        GeneratorLengthText = length.ToString();
+        var password = PasswordGenerator.Generate(new PasswordGeneratorOptions { Length = length, Symbols = GeneratorSymbols });
+        GeneratedInfo = PasswordGenerator.Describe(password) + (GeneratorSymbols ? "" : " (symbols off)");
+        ClearPassword = false;
+        Error = null;
+        return password;
+    }
+
+    internal void CopyPasswordForEditor(string password)
+    {
+        if (string.IsNullOrEmpty(password)) { GeneratedInfo = null; Error = "Enter or generate a password first."; return; }
+        if (!SecretClipboard.Copy(password)) { Error = "The clipboard is busy. Try copying again."; return; }
+        Error = null;
+        _hub.Notify.Info("Password copied", $"The clipboard will be cleared in {SecretClipboard.ClearSeconds} seconds.");
+    }
 
     /// <summary>Called by the view with the PasswordBox content (empty = keep the stored password).</summary>
     internal void Accept(string password)

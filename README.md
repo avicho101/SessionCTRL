@@ -9,7 +9,7 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
 
 - Session explorer with nested folders, tags, favorites, recent sessions, fuzzy search and filters
 - Folder defaults that sessions inherit, with every inherited and overridden value labelled
-- Reusable credential profiles (password, SSH key, SSH agent, or ask on connect)
+- Reusable credential profiles (password, SSH key, SSH agent, or ask on connect), a **strong password generator** in the credential editor, **KeePass (.kdbx) import** of entries and passwords, and automatic **clipboard clearing after 30 seconds** for copied secrets
 - Embedded RDP tabs that use the Windows Remote Desktop control
 - SSH terminal (xterm.js in WebView2) with split panes, search, logging, snippets, **foldable Quick commands** (the whole menu can be hidden), a **pinned snippets bar**, **drag & drop SFTP upload** and a **quick-connect dropdown** of saved sessions and recent hosts, broadcast input, color schemes and **Save output**
 - Dual-pane SFTP browser with a persistent transfer queue (SCP fallback), optional **SHA-256 verification after every upload/download**, **folder sync / mirror jobs** with preview and optional deletion of extras, a **built-in remote text editor** with syntax highlighting and automatic `.bak` backups, **recursive remote file search** and **Open with default app** with change detection and upload-back
@@ -21,9 +21,11 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
 - **RDP “Send keys” menu**: one-click Ctrl+Alt+Del, Ctrl+Esc, Alt+Tab, Alt+Shift+Tab, Windows key, Win+D, Win+E, Win+R and Print Screen sent straight to the remote session
 - **Wake-on-LAN**: optional MAC address per session; **Wake PC and connect** sends the magic packet and connects as soon as the host answers
 - **Quick Reconnect** button on the title of any tab whose session is disconnected or failed
-- Built-in tools: a **TFTP server** (with large-block options) and **fast SMB file copy** to, from or between Windows PCs, with a *This PC* picker for local drives and folders
+- Built-in tools: **Network tools** (ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN in one diagnostics page), a **TFTP server with a built-in GET/PUT client**, and **fast SMB file copy** to, from or between Windows PCs with SHA-256 verification, retry of failed files, recent path history and a Sync/mirror mode
 - **PowerShell sessions section**: interactive ConPTY PowerShell consoles rendered with xterm.js and PSReadLine (colours, history, Tab completion menu, inline suggestions, Ctrl+C) plus an ISE-style script editor with PowerShell syntax highlighting, word completion (Ctrl+Space / Tab) and F5/F8 run; foldable quick-command categories, saved scripts, working-folder picker, embedded elevated sessions through UAC with no external PowerShell window, clear LOCAL/REMOTE location badges, and remote PowerShell from any session's context menu (elevated saved credential via the SessionCTRL SMB remote agent, non-elevated current user over WinRM)
 - **Services section**: lists Windows services on this PC or a saved remote PC over WinRM, with search, status filters, details and Start/Stop/Restart, and an explicit LOCAL/REMOTE computer-name badge in the header and tab title
+- **Background notifications**: toasts (and an optional sound, on by default) when a background session drops, disconnects, reconnects or fails, and when a long transfer (15 s or more) finishes or fails
+- **Accent presets per color scheme**: curated color swatches beside the accent color setting apply a tuned accent in one click for every scheme; *Use scheme accent* returns to the scheme default
 - **Ping monitor**: continuously ping several hosts or IP addresses in parallel (like many ping -t windows in one list), with live reply time, packet loss, min/max/average latency, consecutive-reply streak and a history strip per target, plus notifications when a host that was replying drops and when it recovers
 - **SSH Quick commands & pinned snippets**: a foldable, category-grouped command pane in every SSH terminal tab with a Hide button (and toolbar toggle); pinned snippets appear as one-click chips at the bottom of every SSH tab, and dropping local files onto a terminal uploads them over SFTP and inserts the remote path
 - **Shortcuts manager**: visual card deck for URL, file, folder and PowerShell-command shortcuts with captured page screenshots and favicons; drag a URL straight from a browser's address bar onto the page to add it
@@ -375,8 +377,19 @@ SessionCTRL actions while typing in a terminal.
 
 ## 6. Built-in tools
 
-Both tools open as tabs from **New**, the start page cards or the command palette (`open.tftp`,
-`open.smbcopy`).
+These tools open as tabs from **New**, the start page cards, the title-bar icons or the command palette (`open.nettools`, `open.tftp`, `open.smbcopy`).
+
+### Network tools
+
+A local diagnostics tab to test reachability before connecting (title-bar globe icon, Start page **Network tools** card, *New › Network tools* or command palette `open.nettools`).
+
+- **Target host:** one host name or IP address shared by Ping, Traceroute, TCP port check and DNS lookup, with an optional *saved session* picker that fills it in.
+- **Ping:** sends 1–20 ICMP echo requests (default 4), lists each reply with address, time and TTL, then a summary with sent/received/lost counts, loss percentage and min/max/average latency.
+- **Traceroute:** ICMP traceroute with increasing TTL (up to 30 hops by default) showing each hop's address and round-trip time; stops at the destination or when the maximum hop count is reached.
+- **TCP port check:** tries a TCP connection to the host and port (default 443) with a 3-second timeout and reports OPEN with the connect time, or CLOSED/blocked with the reason (refused, timed out, unreachable, blocked).
+- **DNS lookup:** resolves a host name to its host name, IPv4/IPv6 addresses and aliases; an IP address performs a reverse (PTR) lookup.
+- **Wake-on-LAN:** enter a MAC address (or pick a saved PC that has one) and send a magic packet to the limited broadcast address and every active IPv4 subnet broadcast on UDP ports 9 and 7, with the result and an audit entry.
+- **Cancel** stops a running ping/traceroute or lookup; **Clear results** empties all output. Each tool reports errors inline without blocking the others.
 
 ### TFTP server
 
@@ -393,6 +406,7 @@ A self-contained TFTP server (RFC 1350) for switches, phones, routers and boot l
 - The tab lists transfers with progress, speed and block size, plus a server log. Settings changed
   while the server runs show a *Restart* button. Windows may ask once to allow SessionCTRL through the
   firewall.
+- **TFTP client panel (GET / PUT):** the *TFTP client (GET / PUT)* card on the same TFTP tab talks to any TFTP server: enter the server host/IP and UDP port, the remote file name and a local file. **GET — download** asks where to save the file and downloads it to a temporary `.sessionctrl-part` file that is renamed into place only when complete; **PUT — upload** uploads the chosen local file (remote name defaults to the local file name). Client transfers use RFC 1350 octet mode with 512-byte blocks and automatic retransmission, appear in the same **Transfers** list (Direction Download/Upload, remote server address, progress, size, speed) and write to the same **log**, and are recorded in the audit log. Failures show the TFTP error reason (file not found, access denied/uploads disabled, file exists, timeout after retries). **Cancel** stops a running transfer.
 
 ### SMB copy
 
@@ -419,6 +433,10 @@ Fast file copy over Windows file sharing (SMB), for moving files between Windows
   half-written destination file. A failed file does not stop the rest; the list shows why it failed.
   *Keep original timestamps* copies the modification and creation times. Read-only destination files
   are replaced when overwrite is chosen.
+- **Verify after copy (SHA-256):** when ticked (on by default, follows the transfer verification setting), every copied file is hashed at the source and the server-side `.sessionctrl-part` file is read back and hashed before it is renamed into place. A mismatch fails that file with *Checksum mismatch* and leaves the existing destination untouched; verified files show *Copied · verified (SHA-256)* and are counted as verified in the summary.
+- **Retry failed files:** after a copy finishes with errors, **Retry failed** appears next to *Clear list* and re-runs only the files whose state is Failed (reusing the same rows, credentials still in memory for that tab, verify/sync options and progress), leaving completed files as they are.
+- **Recent source and destination paths:** the **Recent** button beside *From* and *To* lists the last 8 paths used for that side (persisted in `app_state`, most recent first, duplicates moved to the top) so a repeat copy is one click away; *Clear recent* empties the list. Paths are remembered whenever a copy starts.
+- **Sync mode:** tick *Sync: only new or changed files* to reconcile the destination with the source: files that exist at the destination with the same size and modification time (within 2 seconds; size only when timestamps are not preserved) are skipped as *Up to date*, changed files are overwritten without asking, and new files/folders are copied. Tick *Delete extras at destination (mirror)* to also delete files and folders at the destination that do not exist in the source (top-most extra folders are removed recursively; links are skipped; for safety the destination must not be the source or contain it). The summary reports extras deleted and any errors deleting them.
 - **Progress:** the summary shows files finished, bytes, live speed and time left; each file row has
   its own bar. *Cancel* stops at the current block and removes the partial file. Closing the tab
   while copying asks first. Finished copies are recorded in the activity history. A successful copy
@@ -543,6 +561,18 @@ Folder sync is available from anywhere: the **Folder sync / mirror** card on the
   *New › Import sessions…* additionally recognises **mRemoteNG** XML exports / `confCons.xml` (`.xml`): containers (`Type="Container"`) become folders and `SSH1`/`SSH2`, `RDP` and `SFTP` connections are imported with host, port, user, domain (RDP), description/notes and folder hierarchy; VNC/Telnet/other protocols are skipped, and mRemoteNG passwords are not imported because they are encrypted. The same picker still handles SessionCTRL JSON, `.rdp` files, OpenSSH config and `.mxtsessions`/`.moba`/`MobaXterm.ini` (auto-detected by content). Imported folders are reused by name when they already exist; every import is recorded in the audit log and shows a summary (with up to 30 warnings).
 - **Tray quick menu:** the notification-area icon is shown by default (*Settings › General › Show tray icon*) and its right-click menu is rebuilt each time it opens: **Active sessions** (every connecting/connected/reconnecting tab, including detached ones, with its status — click to bring that main tab or detached window to the front), **Recent sessions** (up to 8 recently connected saved sessions — click to connect), **Start TFTP server / Stop TFTP server**, **Connect to…** (restores the window and focuses Quick connect), **Disconnect all** (disconnects every active session, including detached ones, leaving the tabs open so they can reconnect), **Open SessionCTRL** and **Exit**. The tooltip shows the number of active connections.
 - **Start page "Active sessions" panel:** the Start page lists every connection tab that is currently connecting, connected or reconnecting, with its protocol icon, live status dot/label, host subtitle and a *Detached* badge when it lives in its own window. Each row has **Go to** (selects the tab or brings its detached window forward), **Detach / Reattach** (moves it between the tab strip and its own window) and **Disconnect** (disconnects the session, leaving the tab open). The panel updates as connections start, change state, detach or disconnect.
+
+### KeePass import, password generator and clipboard safety
+
+- **Import from KeePass:** in *Vault › Credential profiles* click **Import from KeePass…**. Choose a KeePass or KeePassXC database (`.kdbx`, KDBX 3.x or 4.x), optionally a key file, and enter the master password. The database is opened read-only with the MIT-licensed DgNet.Keepass library; entries outside the recycle bin become password credential profiles (title as name, user name, password encrypted into the SessionCTRL vault, and notes combining the KeePass notes, URL and group path). Entries whose name and user name already exist are skipped rather than overwritten. Tick *Also create sessions from entries with ssh://, sftp:// or rdp:// links (or a Host field)* to also create SSH, SFTP or RDP sessions wired to the new credential profile (host, port, user name from the URL/entry). The import summary reports created credentials/sessions and skipped duplicates; a wrong password or damaged file shows a clear error and imports nothing.
+- **Strong password generator:** in the credential editor (New credential / Edit credential, password type) the generator row next to the password box has a length field (8–128, default 20), a *Symbols* switch and **Generate**, which fills the password box with a cryptographically random password containing upper case, lower case, digits and (when enabled) symbols while excluding ambiguous characters such as `I l 1 O 0 o`. A strength line shows the estimated entropy and label (Weak / Fair / Strong / Very strong).
+- **Clipboard clears after 30 seconds:** **Copy** in the credential editor and *Copy password (clears after 30 s)* in the credential list copy the secret with a toast confirming the countdown; after 30 seconds the clipboard is cleared if it still holds that secret. Copying another secret restarts the countdown and leaves the older one alone.
+
+### Background notifications, sounds and accent presets
+
+- **Connection-drop and reconnect notifications:** a background session (not the selected tab and not the focused detached window) raises a toast — plus a short system sound when *Settings › General › Notification sounds* is on (default) — when a connected or reconnecting tab drops/fails (*"<title> dropped"* or *"<title>: connection failed"*), loses its connection and starts reconnecting, disconnects, or reconnects after a drop/failure (*"<title> reconnected"*). Each toast has a *Show* action that brings that tab or detached window to the front; notifications are not repeated for repeated messages in the same state.
+- **Long transfer notifications:** when a non-directory transfer that ran for 15 seconds or more finishes, the *Long upload/download finished* toast shows the file, size, duration and session (or *Long upload/download failed* with the error); each has a *Show transfers* action. A cancelled long transfer shows an info toast. Sound follows the same setting.
+- **Saved accent presets per color scheme:** in *Settings › Appearance*, the **Accent color** row shows the color text box plus a row of curated swatches tuned for the active color scheme (Standard follows the current light/dark theme; each named scheme has its own set of 6 colors) and a **Use scheme accent** button that removes the custom accent. Clicking a swatch saves that accent immediately; the current swatch is ringed with a check mark, and changing the color scheme or theme refreshes the swatch set.
 
 ### Shortcuts
 
@@ -826,6 +856,11 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
 - [ ] *Start with SessionCTRL* starts the server at the next launch. Changing settings while running
       shows *Restart*; stopping frees the port again.
 - [ ] A large transfer requests `blksize`/`windowsize` and completes faster than 512-byte blocks.
+- [ ] TFTP client GET/PUT: on the TFTP tab, enter the server host and port, remote file and local file.
+      *GET — download* prompts for a save path, downloads with the temporary `.sessionctrl-part` file
+      renamed at the end, and the transfer appears in Transfers and the log; *PUT — upload* uploads a
+      local file (remote name defaults to the local name). Cancel stops a transfer; a missing remote
+      file or uploads disabled on the server shows the TFTP error reason.
 
 *SMB copy*
 - [ ] Click *This PC* beside a path: the menu lists this PC's drives and common folders; choosing one
@@ -842,6 +877,43 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       remains. A file locked by another program fails with a reason while the rest still copy.
 - [ ] Copying a folder into itself, a file onto itself, or a folder onto a file path is refused
       before anything is written. Copying a single file to a new name and into a folder both work.
+- [ ] Verify after copy: with *Verify after copy (SHA-256)* on, copy a folder — each completed row says
+      *verified (SHA-256)* and the summary reports verified files; a mismatch would mark the file failed
+      and leave the destination untouched.
+- [ ] Retry failed files: make one file fail (for example a folder/lock at its destination temp name or
+      a file locked by another program), finish the copy, remove the cause, click *Retry failed* — only
+      the failed file is copied again and the completed rows stay completed.
+- [ ] Recent paths: *Recent* beside From and To lists paths from earlier copies; click one to fill the
+      field; restart SessionCTRL and confirm the list is still there; *Clear recent* empties it.
+- [ ] Sync mode: tick *Sync: only new or changed files* — identical files are skipped as *Up to date*,
+      changed and new files are copied without conflict prompts, extras stay. Tick *Delete extras at
+      destination (mirror)* and run again: extra files/folders at the destination are deleted and
+      reported in the summary; a destination that contains the source is refused.
+
+**Security, notifications and appearance**
+- [ ] Network tools: open from the title-bar globe icon, Start page **Network tools** card or *New ›
+      Network tools*. Enter `127.0.0.1`: *Ping* shows 4 replies and a 0% loss summary, *Traceroute*
+      reaches the destination on hop 1, *Check port* against a listening port reports OPEN and against a
+      closed port reports CLOSED, *Look up* shows `localhost` and loopback addresses, and entering a MAC
+      (or picking a saved PC) with *Send magic packet* reports the broadcast targets sent.
+- [ ] KeePass import: open Vault › Credential profiles › *Import from KeePass…*, choose a `.kdbx` file
+      (password and optional key file): entries appear as credential profiles with passwords that can
+      be copied; existing name+user pairs are skipped; ticking *Also create sessions…* creates SSH/SFTP/
+      RDP sessions for entries with `ssh://`, `sftp://` or `rdp://` links; a wrong password shows an
+      error and imports nothing.
+- [ ] Password generator and clipboard: open New credential, set length 24, click *Generate* — the
+      password box is filled with a mixed-character password and the strength line shows Very strong;
+      *Copy* puts it on the clipboard, the toast says it clears in 30 seconds, and after 30 seconds the
+      clipboard is empty (if still holding that password). *Copy password (clears after 30 s)* in the
+      credential list does the same for a saved password.
+- [ ] Background notifications: connect an SSH session, switch to another tab, break the connection
+      (or stop the server): a toast reports the drop/reconnect with *Show*; with *Notification sounds*
+      on a beep plays; turning the setting off keeps the toasts but silences the sound. A transfer that
+      takes 15 s or more produces a *Long upload/download finished* toast with *Show transfers*.
+- [ ] Accent presets: open Settings › Appearance — the Accent color row shows six swatches for the
+      current color scheme plus *Use scheme accent*. Clicking one changes the accent immediately, shows
+      the selection ring/check and saves it; switching to another color scheme refreshes the swatches to
+      that scheme's curated set.
 
 **UI and accessibility**
 - [ ] Light, dark, follow-Windows and Windows high-contrast themes all stay readable; a custom

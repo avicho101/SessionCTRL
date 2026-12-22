@@ -1,0 +1,207 @@
+<UserControl x:Class="SessionCTRL.App.Views.NetworkToolsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:SessionCTRL.App.Controls">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource Brush.Window}" Focusable="False">
+        <StackPanel MaxWidth="980" Margin="36,28,36,28">
+            <!-- Header -->
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Cancel" Command="{Binding CancelCommand}" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" Margin="0,0,8,0"/>
+                    <Button Content="Clear results" Command="{Binding ClearCommand}" Style="{StaticResource Button.Ghost}" ToolTip="Clear all outputs"/>
+                </StackPanel>
+                <c:IconView Data="{StaticResource Icon.Globe}" Width="34" Height="34" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Network tools" Style="{StaticResource Text.Title}"/>
+                    <TextBlock Text="Ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN — local diagnostics to test reachability before connecting." Style="{StaticResource Text.Muted}" Margin="0,2,0,0"/>
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Busy / error -->
+            <Border CornerRadius="8" Padding="12,8" Margin="0,14,0,0" Background="{DynamicResource Brush.AccentSoft}" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelCommand}" Margin="10,0,0,0" Padding="10,3" MinHeight="26"/>
+                    <TextBlock Text="{Binding BusyText}" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                </DockPanel>
+            </Border>
+            <Border CornerRadius="8" Padding="12,8" Margin="0,14,0,0" Background="{DynamicResource Brush.DangerSoft}" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="{Binding Error}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+            </Border>
+
+            <!-- Target host -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0" Padding="18,14">
+                <StackPanel>
+                    <TextBlock Text="Target host" Style="{StaticResource Text.Label}"/>
+                    <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="260"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" Text="{Binding Host, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="Host name or IP address, e.g. 192.168.1.10 or web01.example.com"
+                                 AutomationProperties.Name="Network tools host"/>
+                        <ComboBox Grid.Column="2" ItemsSource="{Binding SavedHosts}" SelectedItem="{Binding SelectedSavedHost}" DisplayMemberPath="Label"
+                                  ToolTip="Fill the host from a saved session" AutomationProperties.Name="Pick a saved session"/>
+                    </Grid>
+                    <TextBlock Style="{StaticResource Text.Small}" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="The host is used by Ping, Traceroute, TCP port check and DNS lookup. Enter an IP address for a reverse DNS (PTR) lookup."/>
+                </StackPanel>
+            </Border>
+
+            <!-- Ping -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="18,14">
+                <StackPanel>
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Count" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBox Text="{Binding PingCountText, UpdateSourceTrigger=PropertyChanged}" Width="46" Margin="0,0,10,0" ToolTip="Number of echo requests (1–20)" AutomationProperties.Name="Ping count"/>
+                            <Button Style="{StaticResource Button.Primary}" Command="{Binding PingCommand}" IsEnabled="{Binding IsIdle}" AutomationProperties.Name="Run ping">
+                                <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Ping}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Ping"/></StackPanel>
+                            </Button>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <c:IconView Data="{StaticResource Icon.Ping}" Width="16" Height="16" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,8,0"/>
+                            <TextBlock Text="Ping" Style="{StaticResource Text.Subtitle}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Grid Margin="0,8,0,0">
+                        <TextBlock Text="Run a ping to send echo requests and measure reply time and packet loss.">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Muted}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers><DataTrigger Binding="{Binding PingLines.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <ListBox ItemsSource="{Binding PingLines}" MaxHeight="170" BorderThickness="0" Background="Transparent" FontFamily="{StaticResource Font.Mono}" FontSize="12"
+                                 AutomationProperties.Name="Ping results" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Traceroute -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="18,14">
+                <StackPanel>
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Max hops" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBox Text="{Binding TraceMaxHopsText, UpdateSourceTrigger=PropertyChanged}" Width="46" Margin="0,0,10,0" ToolTip="Maximum number of hops (1–30)" AutomationProperties.Name="Traceroute max hops"/>
+                            <Button Command="{Binding TraceCommand}" IsEnabled="{Binding IsIdle}" AutomationProperties.Name="Run traceroute">
+                                <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Tunnel}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Traceroute"/></StackPanel>
+                            </Button>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <c:IconView Data="{StaticResource Icon.Tunnel}" Width="16" Height="16" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,8,0"/>
+                            <TextBlock Text="Traceroute" Style="{StaticResource Text.Subtitle}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Grid Margin="0,8,0,0">
+                        <TextBlock Text="Run a traceroute to list each router between this PC and the target (ICMP, increasing TTL).">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Muted}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers><DataTrigger Binding="{Binding TraceLines.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <ListBox ItemsSource="{Binding TraceLines}" MaxHeight="220" BorderThickness="0" Background="Transparent" FontFamily="{StaticResource Font.Mono}" FontSize="12"
+                                 AutomationProperties.Name="Traceroute results" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- TCP port check -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="18,14">
+                <StackPanel>
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Port" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBox Text="{Binding PortText, UpdateSourceTrigger=PropertyChanged}" Width="70" Margin="0,0,10,0" ToolTip="TCP port (SSH 22, RDP 3389, HTTP 80, HTTPS 443…)" AutomationProperties.Name="TCP port"/>
+                            <Button Command="{Binding CheckPortCommand}" IsEnabled="{Binding IsIdle}" AutomationProperties.Name="Check TCP port">
+                                <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Plug}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Check port"/></StackPanel>
+                            </Button>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <c:IconView Data="{StaticResource Icon.Plug}" Width="16" Height="16" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,8,0"/>
+                            <TextBlock Text="TCP port check" Style="{StaticResource Text.Subtitle}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBlock Text="Try a TCP connection to the host and port and report whether it is open, refused or blocked." Margin="0,8,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Muted}">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers><DataTrigger Binding="{Binding HasTcpResult}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <Border CornerRadius="7" Padding="10,7" Margin="0,8,0,0" Visibility="{Binding HasTcpResult, Converter={StaticResource BoolToVis}}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}"/>
+                                <Style.Triggers><DataTrigger Binding="{Binding IsTcpOpen}" Value="True"><Setter Property="Background" Value="{DynamicResource Brush.SuccessSoft}"/></DataTrigger></Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="{Binding TcpResult}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- DNS lookup -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="18,14">
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Command="{Binding DnsCommand}" IsEnabled="{Binding IsIdle}" VerticalAlignment="Center" AutomationProperties.Name="Run DNS lookup">
+                            <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Search}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Look up"/></StackPanel>
+                        </Button>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <c:IconView Data="{StaticResource Icon.Server}" Width="16" Height="16" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,8,0"/>
+                            <TextBlock Text="DNS lookup" Style="{StaticResource Text.Subtitle}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Grid Margin="0,8,0,0">
+                        <TextBlock Text="Resolve the host name to its IPv4/IPv6 addresses and aliases. An IP address is looked up in reverse (PTR).">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Muted}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers><DataTrigger Binding="{Binding DnsLines.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <ListBox ItemsSource="{Binding DnsLines}" MaxHeight="180" BorderThickness="0" Background="Transparent" FontFamily="{StaticResource Font.Mono}" FontSize="12"
+                                 AutomationProperties.Name="DNS lookup results" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Wake-on-LAN -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="18,14">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <c:IconView Data="{StaticResource Icon.Lightning}" Width="16" Height="16" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,8,0"/>
+                        <TextBlock Text="Wake-on-LAN" Style="{StaticResource Text.Subtitle}"/>
+                    </StackPanel>
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="240"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" Text="{Binding MacAddress, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="MAC address, e.g. AA:BB:CC:DD:EE:FF" AutomationProperties.Name="Wake-on-LAN MAC address"/>
+                        <ComboBox Grid.Column="2" ItemsSource="{Binding SavedMacHosts}" SelectedItem="{Binding SelectedMacHost}" DisplayMemberPath="Label"
+                                  ToolTip="Fill the MAC address from a saved session" AutomationProperties.Name="Pick a saved PC for Wake-on-LAN"/>
+                        <Button Grid.Column="4" Style="{StaticResource Button.Primary}" Command="{Binding SendWolCommand}" IsEnabled="{Binding IsIdle}" AutomationProperties.Name="Send Wake-on-LAN magic packet">
+                            <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Lightning}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Send magic packet"/></StackPanel>
+                        </Button>
+                    </Grid>
+                    <TextBlock Style="{StaticResource Text.Small}" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="Sends a magic packet to the limited broadcast address and every active IPv4 subnet broadcast on UDP ports 9 and 7. Wake-on-LAN must be enabled in the PC's firmware and network adapter."/>
+                    <Border CornerRadius="7" Padding="10,7" Margin="0,8,0,0" Background="{DynamicResource Brush.SurfaceAlt}" Visibility="{Binding HasWolStatus, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding WolStatus}" TextWrapping="Wrap"/>
+                    </Border>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -8,6 +8,7 @@ using SessionCTRL.App.Services;
 using SessionCTRL.Core.Abstractions;
 using SessionCTRL.Core.Models;
 using SessionCTRL.Core.Settings;
+using SessionCTRL.Core.Storage;
 using SessionCTRL.Core.Transfers;
 using SessionCTRL.Infrastructure.Smb;
 using SessionCTRL.Infrastructure.Transfers;
@@ -33,6 +34,7 @@ public sealed class SmbCopyRow : ObservableObject
     public double Progress => Item.Progress * 100;
     public bool IsRunning => Item.State == SmbCopyItemState.Copying;
     public bool IsFailed => Item.IsFailed;
+    public bool IsVerified => Item.Verified;
     public bool HasNote => !string.IsNullOrEmpty(Item.Note);
 
     public string IconKey => Item.State switch
@@ -61,7 +63,7 @@ public sealed class SmbCopyRow : ObservableObject
         foreach (var p in new[]
                  {
                      nameof(DestinationPath), nameof(SizeText), nameof(Progress), nameof(IsRunning), nameof(IsFailed),
-                     nameof(HasNote), nameof(IconKey), nameof(StateText),
+                     nameof(IsVerified), nameof(HasNote), nameof(IconKey), nameof(StateText),
                  })
             OnPropertyChanged(p);
     }
@@ -78,6 +80,10 @@ public sealed partial class SmbCopyViewModel : TabViewModel
     private readonly Dictionary<SmbCopyItem, SmbCopyRow> _rows = new();
     private CancellationTokenSource? _cts;
     private bool _closed;
+    private SmbCopyRequest? _lastRequest;
+    private SmbCopyResult? _lastResult;
+    private const string RecentSourcesKey = "smbcopy.recent.sources";
+    private const string RecentDestinationsKey = "smbcopy.recent.destinations";
 
     public SmbCopyViewModel(Hub hub)
     {
@@ -94,11 +100,16 @@ public sealed partial class SmbCopyViewModel : TabViewModel
         var s = hub.Settings.Current;
         _selectedConflict = ConflictOptions.FirstOrDefault(o => o.Policy == s.ConflictPolicy) ?? ConflictOptions[0];
         _preserveTimestamps = s.PreserveTimestamps;
+        _verifyCopy = s.VerifyTransferChecksum;
+        foreach (var path in RecentPaths.Parse(hub.Store.GetState(RecentSourcesKey))) RecentSources.Add(path);
+        foreach (var path in RecentPaths.Parse(hub.Store.GetState(RecentDestinationsKey))) RecentDestinations.Add(path);
     }
 
     public override string IconKey => "Icon.Transfer";
     public IReadOnlyList<SmbConflictOption> ConflictOptions { get; }
     public ObservableCollection<SmbCopyRow> Items { get; } = new();
+    public ObservableCollection<string> RecentSources { get; } = new();
+    public ObservableCollection<string> RecentDestinations { get; } = new();
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartCopyCommand))]
@@ -112,12 +123,26 @@ public sealed partial class SmbCopyViewModel : TabViewModel
     [ObservableProperty] private string _destinationUser = "";
     [ObservableProperty] private SmbConflictOption _selectedConflict;
     [ObservableProperty] private bool _preserveTimestamps;
+    [ObservableProperty] private bool _verifyCopy;
+    [ObservableProperty] private bool _syncMode;
+    [ObservableProperty] private bool _deleteExtras;
+
+    public bool IsSyncModeOff => !SyncMode;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartCopyCommand))]
     [NotifyCanExecuteChangedFor(nameof(CancelCopyCommand))]
     [NotifyCanExecuteChangedFor(nameof(ClearListCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RetryFailedCommand))]
     private bool _isCopying;
+
+    public bool HasFailed => _lastResult?.FailedCount > 0;
+
+    partial void OnSyncModeChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsSyncModeOff));
+        if (!value) DeleteExtras = false;
+    }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(CancelCopyCommand))]
@@ -172,7 +197,15 @@ public sealed partial class SmbCopyViewModel : TabViewModel
             DestinationCredentials = new SmbCredentials(DestinationUser.Trim(), DestinationPassword),
             ConflictPolicy = SelectedConflict.Policy,
             PreserveTimestamps = PreserveTimestamps,
+            VerifyAfterCopy = VerifyCopy,
+            Sync = SyncMode,
+            DeleteExtras = SyncMode && DeleteExtras,
         };
+        RememberPaths(request.Source, request.Destination);
+        _lastRequest = request;
+        _lastResult = null;
+        OnPropertyChanged(nameof(HasFailed));
+        RetryFailedCommand.NotifyCanExecuteChanged();
 
         IsCopying = true;
         IsCancelling = false;
@@ -181,6 +214,7 @@ public sealed partial class SmbCopyViewModel : TabViewModel
         try
         {
             var result = await _engine.CopyAsync(request, progress, AskConflictAsync, ct);
+            _lastResult = result;
             ApplyResult(result);
         }
         catch (OperationCanceledException)
@@ -234,7 +268,63 @@ public sealed partial class SmbCopyViewModel : TabViewModel
         SummaryText = "";
         Error = null;
         StatusText = "Choose what to copy, then start the copy.";
+        _lastRequest = null;
+        _lastResult = null;
+        OnPropertyChanged(nameof(HasFailed));
         ClearListCommand.NotifyCanExecuteChanged();
+        RetryFailedCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool CanRetryFailed() => !IsCopying && _lastRequest != null && _lastResult?.FailedCount > 0;
+
+    /// <summary>Copies only the files that failed in the last run again, keeping the completed rows as they are.</summary>
+    [RelayCommand(CanExecute = nameof(CanRetryFailed))]
+    private async Task RetryFailedAsync()
+    {
+        if (_lastRequest is not { } request || _lastResult is not { } previous) return;
+        Error = null;
+        var failed = previous.FailedCount;
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+        IsCopying = true;
+        IsCancelling = false;
+        StatusText = $"Retrying {failed} failed file{(failed == 1 ? "" : "s")}.";
+        var progress = new Progress<SmbCopyUpdate>(OnProgress);
+        try
+        {
+            var result = await _engine.RetryFailedAsync(request, previous, progress, AskConflictAsync, ct);
+            _lastResult = result;
+            ApplyResult(result);
+        }
+        catch (OperationCanceledException)
+        {
+            if (!_closed)
+            {
+                StatusText = "Retry cancelled.";
+                _hub.Notify.Info("SMB retry cancelled");
+            }
+        }
+        catch (Exception ex)
+        {
+            var message = Core.Security.Redactor.Redact(ex.Message);
+            if (!_closed)
+            {
+                Error = message;
+                StatusText = "The retry did not run.";
+                _hub.Log.Warn("smb", "SMB retry did not run: " + message);
+                _hub.Notify.Error("SMB retry failed", message);
+            }
+        }
+        finally
+        {
+            IsCopying = false;
+            IsCancelling = false;
+            _cts?.Dispose();
+            _cts = null;
+            ClearSecrets();
+            RetryFailedCommand.NotifyCanExecuteChanged();
+        }
     }
 
     [RelayCommand]
@@ -336,12 +426,17 @@ public sealed partial class SmbCopyViewModel : TabViewModel
     {
         foreach (var row in Items) row.Refresh();
         ClearListCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(HasFailed));
+        RetryFailedCommand.NotifyCanExecuteChanged();
+        if (result.DeleteErrors.Count > 0) Error = "Some extra items could not be deleted:\n" + string.Join("\n", result.DeleteErrors.Take(8));
 
         var parts = new List<string>();
         if (result.CompletedCount > 0) parts.Add($"{result.CompletedCount:N0} copied");
         if (result.SkippedCount > 0) parts.Add($"{result.SkippedCount:N0} skipped");
         if (result.FailedCount > 0) parts.Add($"{result.FailedCount:N0} failed");
         if (result.CancelledCount > 0) parts.Add($"{result.CancelledCount:N0} cancelled");
+        if (result.DeletedCount > 0) parts.Add($"{result.DeletedCount:N0} extras deleted");
+        if (result.VerifiedCount > 0) parts.Add($"{result.VerifiedCount:N0} verified (SHA-256)");
         var summary = parts.Count == 0 ? "No files to copy" : string.Join(", ", parts);
         var size = TransferJob.FormatBytes(result.BytesCopied);
         var speed = result.AverageBytesPerSecond > 0 ? $" at {TransferJob.FormatBytes((long)result.AverageBytesPerSecond)}/s" : "";
@@ -383,6 +478,29 @@ public sealed partial class SmbCopyViewModel : TabViewModel
         var dialog = new ConflictDialog(request);
         using var reg = ct.Register(() => dialog.Cancel());
         return await _hub.Dialogs.ShowAsync(dialog).ConfigureAwait(false) ?? new TransferConflictResponse(ConflictDecision.Skip, false);
+    }
+
+    // ------------------------------------------------------------------ recent paths
+
+    /// <summary>Remembers a source or destination path in the persisted recent list (most recent first, max 8).</summary>
+    private void RememberPaths(string source, string destination)
+    {
+        void Remember(ObservableCollection<string> list, string path, string key)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            var updated = RecentPaths.Add(list, path);
+            list.Clear();
+            foreach (var item in updated) list.Add(item);
+            _hub.Store.SetState(key, RecentPaths.Serialize(list));
+        }
+        Remember(RecentSources, source, RecentSourcesKey);
+        Remember(RecentDestinations, destination, RecentDestinationsKey);
+    }
+
+    public void ClearRecentPaths(bool sources)
+    {
+        if (sources) { RecentSources.Clear(); _hub.Store.SetState(RecentSourcesKey, "[]"); }
+        else { RecentDestinations.Clear(); _hub.Store.SetState(RecentDestinationsKey, "[]"); }
     }
 
     // ------------------------------------------------------------------ helpers

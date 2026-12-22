@@ -68,6 +68,9 @@ public sealed class AppSettings
     [AppSetting("General", "Confirm closing active sessions", "Ask before closing a tab or the window while connections are active.")]
     public bool ConfirmCloseActive { get; set; } = true;
 
+    [AppSetting("General", "Notification sounds", "Play a short sound when a background session drops or reconnects, or when a long transfer finishes. Toasts are always shown.")]
+    public bool NotificationSounds { get; set; } = true;
+
     [AppSetting("General", "Minimize to tray", "Keep SessionCTRL running in the notification area when the window is minimized.")]
     public bool MinimizeToTray { get; set; }
 
