@@ -1,7 +1,7 @@
 <Project Sdk="WixToolset.Sdk/5.0.2">
   <PropertyGroup>
     <OutputName>SessionCTRL-$(ProductVersion)-x64</OutputName>
-    <ProductVersion Condition="'$(ProductVersion)' == ''">0.94.0</ProductVersion>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">0.95.0</ProductVersion>
     <Platform>x64</Platform>
     <InstallerPlatform>x64</InstallerPlatform>
     <PublishDir Condition="'$(PublishDir)' == ''">$(MSBuildThisFileDirectory)..\artifacts\publish\</PublishDir>

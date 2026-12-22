@@ -200,6 +200,7 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("open.powershell", "PowerShell sessions", "Open", null, () => OpenPowerShell());
         c.Add("powershell.new", "New PowerShell session", "Tools", null, () => OpenPowerShell(null, newSession: true));
         c.Add("open.services", "Services (this PC or a remote PC)", "Open", null, () => OpenServices());
+        c.Add("open.ping", "Ping monitor: continuous ping to multiple hosts", "Open", null, () => OpenPing());
         c.Add("open.shortcuts", "Shortcuts", "Open", null, () => OpenShortcuts());
         c.Add("shortcuts.new", "New shortcut", "Tools", null, () => OpenShortcuts().NewCommand.Execute(null));
         c.Add("app.lock", "Lock SessionCTRL", "General", "Ctrl+Shift+L", Lock);
@@ -234,6 +235,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand] private void OpenSnippetsTab() => OpenSingleton(() => new SnippetsViewModel(this, Hub));
     [RelayCommand] private void OpenPowerShellTab() => OpenPowerShell();
     [RelayCommand] private void OpenServicesTab() => OpenServices();
+    [RelayCommand] public void OpenPingTab() => OpenPing();
     [RelayCommand] private void OpenShortcutsTab() => OpenShortcuts();
 
     /// <summary>Opens (or focuses) the PowerShell section, optionally starting a new session and running a command.</summary>
@@ -272,6 +274,14 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var tab = OpenSingleton(() => new ServicesViewModel(Hub));
         if (target != null) tab.SelectSession(target);
+        return tab;
+    }
+
+    /// <summary>Opens (or focuses) the Ping monitor tab; optionally starts monitoring <paramref name="host"/> right away.</summary>
+    public PingViewModel OpenPing(string? host = null)
+    {
+        var tab = OpenSingleton(() => new PingViewModel(this, Hub));
+        if (!string.IsNullOrWhiteSpace(host)) tab.AddHosts(host, reportErrors: false);
         return tab;
     }
 
@@ -1145,6 +1155,7 @@ public sealed partial class MainViewModel : ObservableObject
                     case RdpTabViewModel rdp: rdp.Controller.Dispose(); break;
                     case FilesTabViewModel: break;
                     case PowerShellViewModel ps: ps.Dispose(); break;
+                    case PingViewModel ping: ping.Dispose(); break;
                 }
             }
             catch (Exception ex) { Hub.Log.Warn("shutdown", ex.Message); }

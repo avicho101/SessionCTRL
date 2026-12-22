@@ -22,6 +22,7 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
 - Built-in tools: a **TFTP server** (with large-block options) and **fast SMB file copy** to, from or between Windows PCs, with a *This PC* picker for local drives and folders
 - **PowerShell sessions section**: interactive ConPTY PowerShell consoles rendered with xterm.js and PSReadLine (colours, history, Tab completion menu, inline suggestions, Ctrl+C) plus an ISE-style script editor with PowerShell syntax highlighting, word completion (Ctrl+Space / Tab) and F5/F8 run; foldable quick-command categories, saved scripts, working-folder picker, embedded elevated sessions through UAC with no external PowerShell window, clear LOCAL/REMOTE location badges, and remote PowerShell from any session's context menu (elevated saved credential via the SessionCTRL SMB remote agent, non-elevated current user over WinRM)
 - **Services section**: lists Windows services on this PC or a saved remote PC over WinRM, with search, status filters, details and Start/Stop/Restart, and an explicit LOCAL/REMOTE computer-name badge in the header and tab title
+- **Ping monitor**: continuously ping several hosts or IP addresses in parallel (like many ping -t windows in one list), with live reply time, packet loss, min/max/average latency, consecutive-reply streak and a history strip per target, plus notifications when a host that was replying drops and when it recovers
 - **SSH Quick commands**: a foldable, category-grouped command pane in every SSH terminal tab (toggleable from the terminal toolbar); click a command to send it to the active pane and press Enter
 - **Shortcuts manager**: visual card deck for URL, file, folder and PowerShell-command shortcuts with captured page screenshots and favicons; drag a URL straight from a browser's address bar onto the page to add it
 - Optional **Stay signed in while a session is connected** (Settings → General): keeps Windows from locking or signing out for inactivity mid-session, even under a domain inactivity policy
@@ -240,9 +241,21 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
   wordmark and drifting ice ribbons) inside a rounded, shadowed splash card with a version badge, a loading
   caption and a slim brand progress shimmer while the workspace loads (shown for about one full GIF loop, ~3.8 s
   minimum), then fades into the main window.
-- **Tool tabs.** TFTP server, SMB copy, PowerShell, Services and Shortcuts are ordinary tabs opened from *New*, the
-  start page, the title-bar icons or the command palette; they stay open in the workspace like other
-  non-connection tabs.
+- **Ping monitor section.** Open it from the title-bar Ping icon, *New › Ping monitor*, the start page or
+  the command palette (`open.ping`), or right-click a saved host in the Sessions pane → *Ping host* to
+  start monitoring that address immediately. Enter one hostname or IP address and press Enter, or paste
+  several separated by commas, spaces or new lines; each target gets its own parallel continuous ping
+  loop. The header badge and summary line show how many targets are online, offline, waiting or paused.
+  Every target card shows a live state (Online, Offline, Waiting, Paused), the resolved IP address, the
+  latest latency in ms with average and min/max, packet loss percentage with received/lost counts and
+  the current streak of replies or failures, the last reply detail, and a 60-ping latency history strip
+  (green bars scale with latency, red bars are failed pings). The **Interval** picker sets 1, 2 or 5
+  seconds between pings for all targets; **Pause all / Resume all** freezes or resumes every loop, and
+  each card has a remove button plus **Clear** for all. Alerts: once a target has answered successfully
+  and then stops replying, SessionCTRL shows a **Ping drop** warning notification (with the reply count,
+  average latency and failure reason), a tray balloon if the tray icon is shown, and logs it; when the
+  host replies again a **Ping restored** notification reports how long it was down and the new reply
+  time. Targets that never answered stay offline without a drop alert until they answer first.
 - **Remote PowerShell from the explorer.** Right-click a saved session in the Sessions pane and choose
   *Open remote PowerShell*. *Elevated — saved credential* opens a real console on the remote computer through
   the SessionCTRL **SMB remote agent**: the session's saved username/password (a saved Password credential is
@@ -667,11 +680,15 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       PowerShell* → *Non-elevated — current Windows user*. With WinRM/PSRemoting enabled on the target and
       TCP 5985 reachable the prompt becomes `[host]: PS ...>`; otherwise a clear WinRM hint is printed and
       the local shell closes instead of giving you a local prompt under a REMOTE PC badge.
-- [ ] Services: open the section (Services icon / New / start page / session context menu). On *This PC*
-      the list shows hundreds of local services with running count; search and filter pills work; selecting
-      a service shows details and Start/Stop/Restart (as administrator for state changes). Choose a saved
-      remote computer in the Computer picker: the badge and title switch to REMOTE PC · name (host), the
-      list loads over WinRM (or shows the WinRM error hint), and actions refresh the list.
+- [ ] Ping monitor: open it from the title-bar Ping icon, *New › Ping monitor*, the start page card,
+      command palette or right-click a saved host → *Ping host*. Add several targets at once (e.g.
+      `127.0.0.1, 10.108.150.244, no-such-host.invalid`): each card pings in parallel every 1 s with live
+      latency, loss, streak, reply detail and a growing history strip; the badge counts online/offline.
+      Change Interval and confirm the cadence changes; Pause all freezes all cards (Paused) and Resume
+      restarts them. Disconnect a host that was replying (or stop its replies) and confirm one **Ping drop**
+      notification appears (plus tray balloon when the tray icon is shown), no repeats while it stays
+      down, and one **Ping restored** notification with the downtime when it answers again. Remove clears
+      the card and stops pinging.
 - [ ] SSH Quick commands: open an SSH tab, click the lightning button in the toolbar to show/hide the Quick
       commands pane, fold *QUICK COMMANDS* and individual categories, and click a command (for example *IP
       addresses*): it is typed into the active terminal pane and executed with Enter.

@@ -77,4 +77,5 @@
     <Geometry x:Key="Icon.DownloadTray">M8,2 V9.5 M5,6.7 L8,9.7 L11,6.7 M2.5,12.5 H13.5</Geometry>
     <Geometry x:Key="Icon.Services">M2.5,4 H13.5 M2.5,8 H13.5 M2.5,12 H13.5 M5,2.3 V5.7 M10.5,6.3 V9.7 M7,10.3 V13.7</Geometry>
     <Geometry x:Key="Icon.Lightning">M9,1.5 L3.8,9 H7.4 L6.6,14.5 L13,6.8 H9 Z</Geometry>
+    <Geometry x:Key="Icon.Ping">M8,2.2 A5.8,5.8 0 1 1 7.99,2.2 M8,8 L11.8,4.2 M9.4,8 A1.4,1.4 0 1 1 9.39,8</Geometry>
 </ResourceDictionary>

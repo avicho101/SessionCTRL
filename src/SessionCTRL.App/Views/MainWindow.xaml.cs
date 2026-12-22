@@ -389,6 +389,7 @@ public partial class MainWindow : Window
     private void OnOpenPowerShell(object sender, RoutedEventArgs e) => _vm.OpenPowerShellTabCommand.Execute(null);
     private void OnOpenShortcuts(object sender, RoutedEventArgs e) => _vm.OpenShortcutsTabCommand.Execute(null);
     private void OnOpenServices(object sender, RoutedEventArgs e) => _vm.OpenServicesTabCommand.Execute(null);
+    private void OnOpenPing(object sender, RoutedEventArgs e) => _vm.OpenPingTabCommand.Execute(null);
     private void OnOpenStart(object sender, RoutedEventArgs e) => RunCommand("open.start");
     private void OnOpenTftp(object sender, RoutedEventArgs e) => RunCommand("open.tftp");
     private void OnOpenSmbCopy(object sender, RoutedEventArgs e) => RunCommand("open.smbcopy");
@@ -617,6 +618,11 @@ public partial class MainWindow : Window
     private void OnMenuServices(object sender, RoutedEventArgs e)
     {
         if (MenuSession(sender) is { } s) _vm.OpenServices(s);
+    }
+
+    private void OnMenuPing(object sender, RoutedEventArgs e)
+    {
+        if (MenuSession(sender) is { } s) _vm.OpenPing(s.Host);
     }
     private void OnMenuEdit(object sender, RoutedEventArgs e) { SelectForMenu(sender); _vm.EditSelected(); }
     private void OnMenuRename(object sender, RoutedEventArgs e) { SelectForMenu(sender); _vm.Hub.Fire(_vm.RenameSelectedAsync); }

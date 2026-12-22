@@ -123,6 +123,7 @@
                           ToolTip="Connects to this computer's PowerShell over WinRM with the session's saved username and password (use an administrator credential). Warns if the remote token is not elevated."/>
             </MenuItem>
             <MenuItem Header="Open Services" Click="OnMenuServices" c:Ui.Icon="{StaticResource Icon.Services}" ToolTip="Show Windows services on this computer (local or remote) and start, stop or restart them"/>
+            <MenuItem Header="Ping host" Click="OnMenuPing" c:Ui.Icon="{StaticResource Icon.Ping}" ToolTip="Continuously ping this host in the Ping monitor and notify when replies stop"/>
             <Separator/>
             <MenuItem Header="Edit…" Click="OnMenuEdit" c:Ui.Icon="{StaticResource Icon.Edit}"/>
             <MenuItem Header="Rename" Click="OnMenuRename" InputGestureText="F2" c:Ui.Icon="{StaticResource Icon.Edit}"/>
@@ -190,6 +191,7 @@
                                     <Separator/>
                                     <MenuItem Header="PowerShell sessions" Click="OnOpenPowerShell" c:Ui.Icon="{StaticResource Icon.PowerShell}"/>
                                     <MenuItem Header="Services" Click="OnOpenServices" c:Ui.Icon="{StaticResource Icon.Services}"/>
+                                    <MenuItem Header="Ping monitor" Click="OnOpenPing" c:Ui.Icon="{StaticResource Icon.Ping}"/>
                                     <MenuItem Header="Shortcuts" Click="OnOpenShortcuts" c:Ui.Icon="{StaticResource Icon.Bookmark}"/>
                                     <Separator/>
                                     <MenuItem Header="Snippets" Click="OnOpenSnippets" c:Ui.Icon="{StaticResource Icon.Snippet}"/>
@@ -239,6 +241,7 @@
                         <c:IconButton Icon="{StaticResource Icon.Command}" IconSize="18" Command="{Binding ShowPaletteCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Command palette (Ctrl+K)" AutomationProperties.Name="Command palette"/>
                         <c:IconButton Icon="{StaticResource Icon.PowerShell}" IconSize="18" Command="{Binding OpenPowerShellTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="PowerShell sessions" AutomationProperties.Name="PowerShell" Foreground="{DynamicResource Brush.Accent}"/>
                         <c:IconButton Icon="{StaticResource Icon.Services}" IconSize="18" Command="{Binding OpenServicesTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Services on this PC or a remote PC" AutomationProperties.Name="Services"/>
+                        <c:IconButton Icon="{StaticResource Icon.Ping}" IconSize="18" Command="{Binding OpenPingTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Ping monitor — continuous ping to multiple hosts" AutomationProperties.Name="Ping monitor"/>
                         <c:IconButton Icon="{StaticResource Icon.Bookmark}" IconSize="18" Command="{Binding OpenShortcutsTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Shortcuts" AutomationProperties.Name="Shortcuts"/>
                         <c:IconButton Icon="{StaticResource Icon.Key}" IconSize="18" Command="{Binding OpenVaultTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Credentials, keys and known hosts" AutomationProperties.Name="Vault"/>
                         <c:IconButton Icon="{StaticResource Icon.Home}" IconSize="18" Command="{Binding OpenStartTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Start page (Home)" AutomationProperties.Name="Start page"/>

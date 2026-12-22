@@ -54,6 +54,7 @@ public sealed partial class WelcomeViewModel : TabViewModel
     [RelayCommand] private void OpenPowerShell() => _main.OpenPowerShell();
     [RelayCommand] private void OpenShortcuts() => _main.OpenShortcuts();
     [RelayCommand] private void OpenServices() => _main.OpenServices();
+    [RelayCommand] private void OpenPing() => _main.OpenPing();
     [RelayCommand] private void NewRdp() => _main.NewSession(ConnectionProtocol.Rdp);
     [RelayCommand] private void NewSftp() => _main.NewSession(ConnectionProtocol.Sftp);
     [RelayCommand] private void Import() => _main.ImportCommand.Execute(null);
