@@ -7,7 +7,7 @@
           no install needed) and artifacts\installer\RemoteHub-<version>-x64.msi
   Signing: set $env:REMOTEHUB_SIGN_THUMBPRINT to a code-signing certificate thumbprint (see README).
 #>
-param([string]$Version = "0.89.0", [switch]$SkipTests)
+param([string]$Version = "0.90.0", [switch]$SkipTests)
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 $publish = Join-Path $root "artifacts\publish"
