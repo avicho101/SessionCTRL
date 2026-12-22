@@ -192,6 +192,7 @@
                                     <MenuItem Header="PowerShell sessions" Click="OnOpenPowerShell" c:Ui.Icon="{StaticResource Icon.PowerShell}"/>
                                     <MenuItem Header="Services" Click="OnOpenServices" c:Ui.Icon="{StaticResource Icon.Services}"/>
                                     <MenuItem Header="Ping monitor" Click="OnOpenPing" c:Ui.Icon="{StaticResource Icon.Ping}"/>
+                                    <MenuItem Header="Folder sync / mirror…" Click="OnOpenFolderSync" c:Ui.Icon="{StaticResource Icon.Transfer}" ToolTip="Copy new and changed files one way between a local folder and a server folder; preview first, optional mirror deletes"/>
                                     <MenuItem Header="Shortcuts" Click="OnOpenShortcuts" c:Ui.Icon="{StaticResource Icon.Bookmark}"/>
                                     <Separator/>
                                     <MenuItem Header="Snippets" Click="OnOpenSnippets" c:Ui.Icon="{StaticResource Icon.Snippet}"/>
@@ -267,7 +268,8 @@
                         <c:IconButton Icon="{StaticResource Icon.Command}" IconSize="18" Command="{Binding ShowPaletteCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Command palette (Ctrl+K)" AutomationProperties.Name="Command palette"/>
                         <c:IconButton Icon="{StaticResource Icon.PowerShell}" IconSize="18" Command="{Binding OpenPowerShellTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="PowerShell sessions" AutomationProperties.Name="PowerShell" Foreground="{DynamicResource Brush.Accent}"/>
                         <c:IconButton Icon="{StaticResource Icon.Services}" IconSize="18" Command="{Binding OpenServicesTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Services on this PC or a remote PC" AutomationProperties.Name="Services"/>
-                        <c:IconButton Icon="{StaticResource Icon.Ping}" IconSize="18" Command="{Binding OpenPingTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Ping monitor — continuous ping to multiple hosts" AutomationProperties.Name="Ping monitor"/>
+                        <c:IconButton Icon="{StaticResource Icon.Ping}" IconSize="18" Command="{Binding OpenPingTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Ping monitor - continuous ping to multiple hosts" AutomationProperties.Name="Ping monitor"/>
+                        <c:IconButton Icon="{StaticResource Icon.Transfer}" IconSize="18" Command="{Binding OpenFolderSyncToolCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Folder sync / mirror jobs — preview and copy changed files one way" AutomationProperties.Name="Folder sync / mirror"/>
                         <c:IconButton Icon="{StaticResource Icon.Bookmark}" IconSize="18" Command="{Binding OpenShortcutsTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Shortcuts" AutomationProperties.Name="Shortcuts"/>
                         <c:IconButton Icon="{StaticResource Icon.Key}" IconSize="18" Command="{Binding OpenVaultTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Credentials, keys and known hosts" AutomationProperties.Name="Vault"/>
                         <c:IconButton Icon="{StaticResource Icon.Home}" IconSize="18" Command="{Binding OpenStartTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Start page (Home)" AutomationProperties.Name="Start page"/>

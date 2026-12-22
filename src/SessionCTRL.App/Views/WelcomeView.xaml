@@ -151,6 +151,13 @@
                         <TextBlock Text="Continuous ping to several hosts with drop alerts" Style="{StaticResource Text.Small}"/>
                     </StackPanel>
                 </Button>
+                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenFolderSyncCommand}" AutomationProperties.Name="Folder sync / mirror">
+                    <StackPanel>
+                        <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Transfer}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
+                        <TextBlock Text="Folder sync / mirror" Style="{StaticResource ActionTitle}"/>
+                        <TextBlock Text="Copy new and changed files one way; preview first, optional mirror deletes" Style="{StaticResource Text.Small}"/>
+                    </StackPanel>
+                </Button>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding OpenSmbCopyCommand}" AutomationProperties.Name="SMB file copy">
                     <StackPanel>
                         <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Transfer}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>

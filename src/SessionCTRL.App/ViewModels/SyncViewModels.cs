@@ -16,6 +16,7 @@ namespace SessionCTRL.App.ViewModels;
 
 public sealed record SyncDirectionOption(SyncDirection Value, string Label, string Hint);
 public sealed record SyncDirectionChoice(SyncDirection Value, string Label);
+public sealed record SyncSessionOption(Guid Id, string Label);
 
 /// <summary>One row of the sync preview: a pending copy or delete with its reason and size.</summary>
 public sealed class SyncChangeRow
@@ -33,7 +34,7 @@ public sealed class SyncChangeRow
 public sealed partial class SyncViewModel : ObservableObject
 {
     private readonly Hub _hub;
-    private readonly Session _defaultSession;
+    private readonly Guid? _defaultSessionId;
     private readonly string _defaultLocal;
     private readonly string _defaultRemote;
     private CancellationTokenSource? _cts;
@@ -46,10 +47,9 @@ public sealed partial class SyncViewModel : ObservableObject
     private string _currentSessionName = "";
     private string? _currentSessionHost;
 
-    public SyncViewModel(Hub hub, Session defaultSession, string? localFolder, string? remoteFolder)
+    public SyncViewModel(Hub hub, Session? defaultSession, string? localFolder, string? remoteFolder)
     {
         _hub = hub;
-        _defaultSession = defaultSession;
         _defaultLocal = Directory.Exists(localFolder) ? localFolder! : "";
         _defaultRemote = string.IsNullOrWhiteSpace(remoteFolder) ? "/" : remoteFolder!;
         Directions = new[]
@@ -58,6 +58,13 @@ public sealed partial class SyncViewModel : ObservableObject
             new SyncDirectionChoice(SyncDirection.RemoteToLocal, "Remote folder → Local folder (download)"),
         };
         _selectedDirection = Directions[0];
+        Sessions = new ObservableCollection<SyncSessionOption>();
+        foreach (var s in hub.Store.Sessions
+                     .OrderByDescending(x => x.LastConnectedUtc ?? DateTimeOffset.MinValue)
+                     .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase))
+            Sessions.Add(new SyncSessionOption(s.Id, $"{s.Name} ({s.Host})"));
+        _defaultSessionId = defaultSession?.Id
+            ?? hub.Store.Sessions.OrderByDescending(x => x.LastConnectedUtc ?? DateTimeOffset.MinValue).Select(x => (Guid?)x.Id).FirstOrDefault();
         Jobs = new ObservableCollection<SyncJob>();
         foreach (var j in hub.Store.SyncJobs) Jobs.Add(j);
         StartNewJob();
@@ -65,8 +72,11 @@ public sealed partial class SyncViewModel : ObservableObject
 
     public event EventHandler? CloseRequested;
     public ObservableCollection<SyncJob> Jobs { get; }
+    public ObservableCollection<SyncSessionOption> Sessions { get; }
     public ObservableCollection<SyncChangeRow> PreviewChanges { get; } = new();
     public IReadOnlyList<SyncDirectionChoice> Directions { get; }
+
+    [ObservableProperty] private SyncSessionOption? _selectedSession;
 
     [ObservableProperty] private SyncJob? _selectedJob;
     [ObservableProperty] private string _editName = "";
@@ -111,6 +121,30 @@ public sealed partial class SyncViewModel : ObservableObject
         if (!_loadingJob) ClearPreview();
     }
 
+    partial void OnSelectedSessionChanged(SyncSessionOption? value)
+    {
+        if (_loadingJob) return;
+        _currentSessionId = value?.Id ?? Guid.Empty;
+        var s = value != null ? _hub.Store.GetSession(value.Id) : null;
+        _currentSessionName = s?.Name ?? "";
+        _currentSessionHost = s?.Host;
+        UpdateSessionLabel();
+        Error = null;
+        ClearPreview();
+    }
+
+    private void UpdateSessionLabel(string? extra = null)
+    {
+        var label = _currentSessionId != Guid.Empty
+            ? _hub.Store.GetSession(_currentSessionId) is { } s
+                ? $"Session: {s.Name} ({s.Host})"
+                : $"Session: {_currentSessionName} — this session no longer exists. Pick another session, or delete this job."
+            : Sessions.Count == 0
+                ? "No saved sessions yet. Create an SSH or file-transfer session first — folder sync connects to it over SFTP/SCP."
+                : "Pick the session (server) this sync connects to.";
+        SessionLabel = label + extra;
+    }
+
     partial void OnSelectedJobChanged(SyncJob? value)
     {
         OnPropertyChanged(nameof(HasSelectedJob));
@@ -129,7 +163,8 @@ public sealed partial class SyncViewModel : ObservableObject
             _currentSessionName = value.SessionName;
             var session = _hub.Store.GetSession(value.SessionId);
             _currentSessionHost = session?.Host;
-            SessionLabel = $"Session: {value.SessionName}" + (session != null ? $" ({session.Host})" : " — session no longer exists") + (value.LastRunUtc is { } lr ? $" · last run {lr.ToLocalTime():g}: {value.LastResult}" : "");
+            SelectedSession = session != null ? Sessions.FirstOrDefault(o => o.Id == value.SessionId) : null;
+            UpdateSessionLabel(value.LastRunUtc is { } lr ? $" · last run {lr.ToLocalTime():g}: {value.LastResult}" : "");
             Error = null;
             Status = null;
         }
@@ -145,15 +180,18 @@ public sealed partial class SyncViewModel : ObservableObject
             SelectedJob = null;
             _currentJobId = Guid.NewGuid();
             _currentCreatedUtc = DateTimeOffset.UtcNow;
-            _currentSessionId = _defaultSession.Id;
-            _currentSessionName = _defaultSession.Name;
-            _currentSessionHost = _defaultSession.Host;
-            EditName = $"{_defaultSession.Name} sync";
+            var pick = (_defaultSessionId is { } id ? Sessions.FirstOrDefault(o => o.Id == id) : null) ?? Sessions.FirstOrDefault();
+            SelectedSession = pick;
+            var s = pick != null ? _hub.Store.GetSession(pick.Id) : null;
+            _currentSessionId = pick?.Id ?? Guid.Empty;
+            _currentSessionName = s?.Name ?? "";
+            _currentSessionHost = s?.Host;
+            EditName = s != null ? $"{s.Name} sync" : "Folder sync";
             EditLocalFolder = _defaultLocal;
             EditRemoteFolder = _defaultRemote;
             EditDeleteExtras = false;
             SelectedDirection = Directions[0];
-            SessionLabel = $"Session: {_defaultSession.Name} ({_defaultSession.Host})";
+            UpdateSessionLabel();
             Error = null;
             Status = null;
         }
@@ -191,13 +229,22 @@ public sealed partial class SyncViewModel : ObservableObject
         if (!remote.StartsWith('/')) remote = "/" + remote;
         if (SelectedDirection == null) { error = "Choose a direction."; return null; }
         if (SelectedDirection.Value == SyncDirection.LocalToRemote && !Directory.Exists(local)) { error = "The local source folder does not exist."; return null; }
-        if (_hub.Store.GetSession(_currentSessionId) == null) { error = "The session for this job no longer exists."; return null; }
+        var session = _currentSessionId != Guid.Empty ? _hub.Store.GetSession(_currentSessionId) : null;
+        if (session == null)
+        {
+            error = _currentSessionId != Guid.Empty
+                ? "The session for this job no longer exists. Pick another session, or delete this job."
+                : Sessions.Count == 0
+                    ? "Add a saved SSH or file-transfer session first — folder sync needs a server to connect to."
+                    : "Choose the session (server) this sync connects to.";
+            return null;
+        }
         try { local = Path.GetFullPath(local); }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { error = "The local folder path is not valid."; return null; }
         return new SyncJob
         {
             Id = _currentJobId, Name = EditName.Trim(), CreatedUtc = _currentCreatedUtc,
-            SessionId = _currentSessionId, SessionName = _currentSessionName,
+            SessionId = session.Id, SessionName = session.Name,
             Direction = SelectedDirection.Value, LocalFolder = local, RemoteFolder = remote, DeleteExtras = EditDeleteExtras,
         };
     }

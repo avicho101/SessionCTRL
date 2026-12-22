@@ -324,7 +324,7 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("open.services", "Services (this PC or a remote PC)", "Open", null, () => OpenServices());
         c.Add("open.ping", "Ping monitor: continuous ping to multiple hosts", "Open", null, () => OpenPing());
         c.Add("open.shortcuts", "Shortcuts", "Open", null, () => OpenShortcuts());
-        c.Add("files.sync", "Folder sync / mirror jobs…", "Files", null, () => { if (SelectedTab?.Session is { } s) OpenSync(s, SelectedTab is FilesTabViewModel f ? f.LocalPath : null, SelectedTab is FilesTabViewModel fb ? fb.RemotePath : null); }, () => SelectedTab?.Session != null);
+        c.Add("files.sync", "Folder sync / mirror jobs…", "Files", null, () => OpenFolderSync(SelectedTab?.Session, SelectedTab is FilesTabViewModel f ? f.LocalPath : null, SelectedTab is FilesTabViewModel fb ? fb.RemotePath : null));
         c.Add("shortcuts.new", "New shortcut", "Tools", null, () => OpenShortcuts().NewCommand.Execute(null));
         c.Add("app.lock", "Lock SessionCTRL", "General", "Ctrl+Shift+L", Lock);
         c.Add("app.exit", "Exit SessionCTRL", "General", null, RequestExit);
@@ -359,6 +359,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand] private void OpenPowerShellTab() => OpenPowerShell();
     [RelayCommand] private void OpenServicesTab() => OpenServices();
     [RelayCommand] public void OpenPingTab() => OpenPing();
+    [RelayCommand] private void OpenFolderSyncTool() => OpenFolderSync(SelectedTab?.Session);
     [RelayCommand] private void OpenShortcutsTab() => OpenShortcuts();
 
     /// <summary>Opens (or focuses) the PowerShell section, optionally starting a new session and running a command.</summary>
@@ -667,11 +668,15 @@ public sealed partial class MainViewModel : ObservableObject
 
     private Window? _syncWindow;
 
-    /// <summary>Opens the folder sync / mirror jobs window, prefilled with the session and current file-browser folders.</summary>
-    public void OpenSync(Session session, string? localFolder = null, string? remoteFolder = null)
+    /// <summary>Opens the folder sync / mirror jobs window. Works from the home screen too: the session is picked in the window when none is given.</summary>
+    public void OpenFolderSync(Session? session = null, string? localFolder = null, string? remoteFolder = null)
     {
         if (_syncWindow is { IsLoaded: true }) { _syncWindow.Activate(); return; }
-        var latest = Hub.Store.GetSession(session.Id) ?? session;
+        var source = session ?? SelectedTab?.Session;
+        var latest = (source != null ? Hub.Store.GetSession(source.Id) ?? source : null)
+            ?? Hub.Store.Sessions.OrderByDescending(s => s.LastConnectedUtc ?? DateTimeOffset.MinValue).FirstOrDefault();
+        if (localFolder == null && SelectedTab is FilesTabViewModel f) localFolder = f.LocalPath;
+        if (remoteFolder == null && SelectedTab is FilesTabViewModel fb) remoteFolder = fb.RemotePath;
         var vm = new SyncViewModel(Hub, latest, localFolder, remoteFolder);
         var owner = Application.Current?.MainWindow is { IsLoaded: true } mw ? mw : null;
         var win = new SyncWindow { DataContext = vm, Owner = owner };

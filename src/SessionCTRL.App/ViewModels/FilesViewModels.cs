@@ -99,7 +99,7 @@ public sealed partial class FilesTabViewModel : TabViewModel
 
     /// <summary>Opens the folder sync / mirror jobs window with this session, local folder and remote folder prefilled.</summary>
     [RelayCommand]
-    private void OpenSync() => _main.OpenSync(SessionModel, LocalPath, RemotePath);
+    private void OpenSync() => _main.OpenFolderSync(SessionModel, LocalPath, RemotePath);
 
     private void OnSettingsChanged(object? sender, EventArgs e) => Hub.OnUi(() => OnPropertyChanged(nameof(VerifyTransfers)));
 
