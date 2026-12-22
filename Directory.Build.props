@@ -3,9 +3,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>0.90.0</Version>
-    <Company>RemoteHub</Company>
-    <Product>RemoteHub</Product>
+    <Version>0.91.0</Version>
+    <Company>SessionCTRL</Company>
+    <Product>SessionCTRL</Product>
     <Copyright>Copyright © 2026 Avraham Chocron</Copyright>
     <Authors>Avraham Chocron</Authors>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>

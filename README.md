@@ -1,10 +1,11 @@
-# RemoteHub
+# SessionCTRL
 
-RemoteHub is an offline-first Windows desktop app for managing and opening **Remote Desktop (RDP)**,
-**SSH** and **SFTP/SCP** sessions in one tabbed workspace. It has no cloud service, account or
+SessionCTRL (formerly RemoteHub) is an offline-first Windows desktop app for managing and opening **Remote Desktop (RDP)**,
+**SSH** and **SFTP/SCP** sessions in one tabbed workspace, plus a local **PowerShell** console section and a visual
+**Shortcuts** deck for links, files, folders and commands. It has no cloud service, account or
 telemetry. Everything stays on your PC, and secrets stay encrypted.
 
-**Download:** [Latest release](https://github.com/avicho101/RemoteHub/releases/latest) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
 
 - Session explorer with nested folders, tags, favorites, recent sessions, fuzzy search and filters
 - Folder defaults that sessions inherit, with every inherited and overridden value labelled
@@ -14,20 +15,22 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
 - Dual-pane SFTP browser with a persistent transfer queue (SCP fallback)
 - Host-key verification and RDP certificate checks; local, remote and dynamic (SOCKS) port forwarding
 - **Detachable tabs** for SSH terminals, file browsers and Remote Desktop, plus **full screen sessions** on the current or any other display, with an auto-hiding bar. Full screen never drops an RDP session: it resizes live when the server supports it and otherwise scales the picture
-- **Two-screen extended mode for RDP**: true multi-monitor RDP inside RemoteHub's full screen, where each connected display becomes its own extended remote monitor (toolbar button when 2+ displays are attached, display menus, and a per-session *Open on all displays (extended)* setting). Using two-screen mode remembers it for that session, so the next connect opens on both displays directly
+- **Two-screen extended mode for RDP**: true multi-monitor RDP inside SessionCTRL's full screen, where each connected display becomes its own extended remote monitor (toolbar button when 2+ displays are attached, display menus, and a per-session *Open on all displays (extended)* setting). Using two-screen mode remembers it for that session, so the next connect opens on both displays directly
 - **RDP “Send keys” menu**: one-click Ctrl+Alt+Del, Ctrl+Esc, Alt+Tab, Alt+Shift+Tab, Windows key, Win+D, Win+E, Win+R and Print Screen sent straight to the remote session
 - **Wake-on-LAN**: optional MAC address per session; **Wake PC and connect** sends the magic packet and connects as soon as the host answers
 - **Quick Reconnect** button on the title of any tab whose session is disconnected or failed
 - Built-in tools: a **TFTP server** (with large-block options) and **fast SMB file copy** to, from or between Windows PCs, with a *This PC* picker for local drives and folders
+- **PowerShell sessions section**: persistent local PowerShell consoles with command history, quick-command library, saved scripts, working-folder picker, elevated shell launch, and copy/save output
+- **Shortcuts manager**: visual card deck for URL, file, folder and PowerShell-command shortcuts with captured page screenshots and favicons; drag a URL straight from a browser's address bar onto the page to add it
 - Optional **Stay signed in while a session is connected** (Settings → General): keeps Windows from locking or signing out for inactivity mid-session, even under a domain inactivity policy
-- Import and export: RemoteHub JSON (optionally encrypted, with secrets), `.rdp` files, OpenSSH `config`
+- Import and export: SessionCTRL JSON (optionally encrypted, with secrets), `.rdp` files, OpenSSH `config`
 
 ---
 
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/demo.gif" alt="RemoteHub demo — SSH workspace, dual-pane SFTP file browser and settings" width="75%">
+  <img src="docs/screenshots/demo.gif" alt="SessionCTRL demo — SSH workspace, dual-pane SFTP file browser and settings" width="75%">
   <br>
   <em>Short demo: SSH workspace, dual-pane SFTP file browser and settings</em>
 </p>
@@ -38,7 +41,7 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
   <em>SSH workspace and session explorer</em> &nbsp;·&nbsp; <em>Dual-pane SFTP file browser</em>
 </p>
 <p align="center">
-  <img src="docs/screenshots/settings-general.png" alt="RemoteHub settings — General" width="48%">
+  <img src="docs/screenshots/settings-general.png" alt="SessionCTRL settings — General" width="48%">
   <br>
   <em>Settings — startup, reconnect and privacy defaults</em>
 </p>
@@ -52,20 +55,27 @@ are supported), and the Microsoft Edge WebView2 Runtime. WebView2 ships with Win
 Windows 10 builds. Without it, RDP and file transfer still work, but the terminal tells you to install
 the runtime from <https://go.microsoft.com/fwlink/p/?LinkId=2124703>.
 
-**Installer:** run `RemoteHub-<version>-x64.msi`. It installs per machine into
-`C:\Program Files\RemoteHub`, adds a **RemoteHub** Start menu entry, and appears in
-*Settings → Apps* for uninstall. Uninstalling leaves your data in `%LOCALAPPDATA%\RemoteHub`; delete
+**Installer:** run `SessionCTRL-<version>-x64.msi`. It installs per machine into
+`C:\Program Files\SessionCTRL`, adds a **SessionCTRL** Start menu entry, and appears in
+*Settings → Apps* for uninstall. Uninstalling leaves your data in `%LOCALAPPDATA%\SessionCTRL`; delete
 that folder too to remove everything. The vault key is a Credential Manager entry named
-`RemoteHub/VaultKey/<id>`; you can delete it from *Settings → Advanced → Reset secret vault* before
+`SessionCTRL/VaultKey/<id>`; you can delete it from *Settings → Advanced → Reset secret vault* before
 uninstalling, or in Windows Credential Manager.
 
-**Standalone exe (no install):** `artifacts\portable\RemoteHub.exe` is one self-contained file, with
+**Upgrading from RemoteHub (0.90.0 or earlier):** on first start SessionCTRL automatically copies the old
+`%LOCALAPPDATA%\RemoteHub` data folder (database, settings, logs, backups — not the WebView2 cache) to
+`%LOCALAPPDATA%\SessionCTRL` and renames the database to `sessionctrl.db`; the old folder is left as a
+backup. Saved secrets keep working because the vault master key is migrated from the credential entry
+`RemoteHub/VaultKey/<id>` to `SessionCTRL/VaultKey/<id>` on first unlock. Keep the MSI `UpgradeCode`
+unchanged so the new installer upgrades an existing installation in place.
+
+**Standalone exe (no install):** `artifacts\portable\SessionCTRL.exe` is one self-contained file, with
 .NET included. Copy it anywhere and double-click it; no admin rights are needed. On first start it
-unpacks its runtime files to `%TEMP%\.net\RemoteHub\`, so the first launch takes a few seconds longer.
-It uses the same data folder as the installed app (`%LOCALAPPDATA%\RemoteHub`) unless you pass
+unpacks its runtime files to `%TEMP%\.net\SessionCTRL\`, so the first launch takes a few seconds longer.
+It uses the same data folder as the installed app (`%LOCALAPPDATA%\SessionCTRL`) unless you pass
 `--data-dir`.
 
-**Portable / side-by-side:** `RemoteHub.exe --data-dir D:\RemoteHubData` keeps the database, logs,
+**Portable / side-by-side:** `SessionCTRL.exe --data-dir D:\SessionCTRLData` keeps the database, logs,
 backups and WebView2 cache in that folder. Each data folder runs as its own instance. The vault key still
 lives in Credential Manager, because Windows DPAPI protects it for your account.
 
@@ -75,15 +85,15 @@ Prerequisites: .NET 8 SDK (x64) and Windows. The WiX Toolset 5 comes in automati
 from NuGet.
 
 ```powershell
-dotnet build RemoteHub.sln
+dotnet build SessionCTRL.sln
 ```
 
 ```powershell
-dotnet test tests\RemoteHub.Tests\RemoteHub.Tests.csproj
+dotnet test tests\SessionCTRL.Tests\SessionCTRL.Tests.csproj
 ```
 
 ```powershell
-dotnet run --project src\RemoteHub.App
+dotnet run --project src\SessionCTRL.App
 ```
 
 ```powershell
@@ -91,8 +101,8 @@ dotnet run --project src\RemoteHub.App
 ```
 
 `build.ps1` runs the tests, makes a self-contained ReadyToRun publish in `artifacts\publish`, builds
-the standalone single-file `artifacts\portable\RemoteHub.exe`, and builds
-`artifacts\installer\RemoteHub-<version>-x64.msi`. The MSI's Windows version check reads the real build
+the standalone single-file `artifacts\portable\SessionCTRL.exe`, and builds
+`artifacts\installer\SessionCTRL-<version>-x64.msi`. The MSI's Windows version check reads the real build
 number from the registry, because Windows Installer reports Windows 10 and 11 as build 9600. Options: `-SkipTests` and `-Version 1.2.0`.
 
 **SSH integration tests** start a real, throwaway OpenSSH server on 127.0.0.1 with generated keys.
@@ -105,8 +115,8 @@ installed service are required.
 1. Get an Authenticode code-signing certificate (an OV or EV certificate from a public CA, or an
    Azure Trusted Signing profile) and install it in `CurrentUser\My`, or use a hardware token.
 2. Install the Windows SDK, which provides `signtool.exe`.
-3. Run `$env:REMOTEHUB_SIGN_THUMBPRINT = "<certificate thumbprint>"; .\build.ps1`.
-   The script signs `RemoteHub.exe` before packaging and signs the MSI afterwards (SHA-256, RFC 3161
+3. Run `$env:SESSIONCTRL_SIGN_THUMBPRINT = "<certificate thumbprint>"; .\build.ps1`.
+   The script signs `SessionCTRL.exe` before packaging and signs the MSI afterwards (SHA-256, RFC 3161
    timestamp).
 4. For CI, keep the certificate in a secret store (Azure Key Vault plus AzureSignTool, or Trusted
    Signing) and replace the `Sign` function in `build.ps1` with the matching call. Never commit
@@ -117,11 +127,11 @@ installed service are required.
 ## 3. Architecture
 
 ```
-RemoteHub.Core            (net8.0, no UI, no I/O)
+SessionCTRL.Core            (net8.0, no UI, no I/O)
   Models, SettingsBag + SettingsResolver (inheritance), validation, quick-connect parser,
   .rdp / OpenSSH config / native JSON formats, fuzzy search, redaction, snippet expansion,
   transfer conflict resolution, connection state model
-RemoteHub.Infrastructure  (net8.0-windows)
+SessionCTRL.Infrastructure  (net8.0-windows)
   Storage: SQLite database with migrations, DataStore (in-memory cache + change events), AppPaths
   Security: SecretVault (AES-256-GCM, DPAPI-protected key in Credential Manager)
   Services: settings, credentials, audit history, app log, import/export
@@ -130,7 +140,7 @@ RemoteHub.Infrastructure  (net8.0-windows)
   Tftp: TFTP server (RFC 1350, blksize/windowsize/tsize options)
   Smb: SMB copy engine (UNC/local paths, temporary WNet credentials, conflict policies, progress, cancel)
   Connections: ConnectionRegistry (single lifecycle and state for every open connection)
-RemoteHub.App             (WPF, net8.0-windows10.0.19041)
+SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
   MVVM (CommunityToolkit.Mvvm) + Microsoft.Extensions.DependencyInjection
   Views, themes, terminal host (WebView2 + xterm.js), RDP host (ActiveX), detached/full screen windows,
   tool tabs (TFTP server, SMB copy), dialogs, toasts, palette, lock
@@ -147,7 +157,7 @@ RemoteHub.App             (WPF, net8.0-windows10.0.19041)
 - **Settings inheritance.** A session's effective settings are resolved as global defaults, then each
   folder from the root down, then the session itself. The first explicit value wins. Editors show
   where each inherited value comes from, and a Reset button returns it to inherited.
-- **Persistence.** One SQLite database, `remotehub.db`, in WAL mode. Schema migrations run at startup
+- **Persistence.** One SQLite database, `sessionctrl.db`, in WAL mode. Schema migrations run at startup
   and take a backup first. Workspace state (open tabs, layout, window position) is saved as you go and
   restored at the next start.
 - **Airspace.** WebView2 and the RDP ActiveX control are native windows, so WPF content can't be drawn
@@ -171,7 +181,7 @@ RemoteHub.App             (WPF, net8.0-windows10.0.19041)
   size differs), so the session stays connected throughout.
 - **Two screens (extended).** When two or more displays are connected, RDP tabs show a second
   toolbar button that turns the session into true extended multi-monitor RDP across every display.
-  RemoteHub places one borderless window over the combined bounds of all displays and enables the
+  SessionCTRL places one borderless window over the combined bounds of all displays and enables the
   Remote Desktop control's multi-monitor mode (`IMsRdpClientNonScriptable5.UseMultimon`), so Windows
   on the remote side sees each local display as its own monitor: separate wallpapers and taskbars,
   and windows maximize per screen instead of one giant stretched desktop. The full screen bar stays
@@ -182,7 +192,7 @@ RemoteHub.App             (WPF, net8.0-windows10.0.19041)
   right-click menu, the tab context menu (*Full screen on → All displays (extended)*), the full
   screen bar's Display menu and the command palette (*Full screen across all displays (extended)*).
   Leaving full screen returns the tab to the tab strip and reconnects once to a single-monitor view.
-  On a control that doesn't support multi-monitor, RemoteHub falls back to one wide desktop at the
+  On a control that doesn't support multi-monitor, SessionCTRL falls back to one wide desktop at the
   combined resolution (SmartSizing if the server can't resize live). The external client's *Use all
   monitors* RDP option remains available per session as *Open in Remote Desktop Connection*.
   **Remembered per session:** entering two-screen mode (toolbar, tab menu or the full-screen bar's
@@ -207,11 +217,11 @@ RemoteHub.App             (WPF, net8.0-windows10.0.19041)
   sessions.
 - **Quick Reconnect.** When a session tab's connection is stopped, failed or idle, a Reconnect button
   appears on the tab title (next to Close). One click reconnects that tab without selecting it first.
-- **Maximized window and the taskbar.** RemoteHub's borderless window sizes itself to the work area of
+- **Maximized window and the taskbar.** SessionCTRL's borderless window sizes itself to the work area of
   its display (the part above the taskbar), on every display and DPI, so the status bar is never hidden
   behind the taskbar when maximized.
 - **Terminal color schemes.** Each SSH session inherits a terminal palette from its folder or global
-  defaults: RemoteHub Night, RemoteHub Day, Paper, Breeze, Ember, Glacier, Midnight or Contrast.
+  defaults: SessionCTRL Night, SessionCTRL Day, Paper, Breeze, Ember, Glacier, Midnight or Contrast.
   Schemes are stored in the session settings, so different sessions can use different palettes.
   *Save output* (Ctrl+Shift+S) writes the active pane's scrollback and screen to a plain-text file
   you choose.
@@ -221,8 +231,29 @@ RemoteHub.App             (WPF, net8.0-windows10.0.19041)
   surfaces, borders and text from its window color and picks a matching accent unless one is set
   manually. The title-bar icons use a refined line set (panel, sparkles for the command palette,
   diagonal key for the vault, home for the start page, a rounded gear for settings).
-- **Tool tabs.** TFTP server and SMB copy are ordinary tabs opened from *New*, the start page or the
-  command palette; they stay open in the workspace like other non-connection tabs.
+- **Tool tabs.** TFTP server, SMB copy, PowerShell and Shortcuts are ordinary tabs opened from *New*, the
+  start page, the title-bar icons or the command palette; they stay open in the workspace like other
+  non-connection tabs.
+- **PowerShell section.** Open it from the title-bar PowerShell icon, *New › PowerShell sessions*, the
+  start page card or `open.powershell`. Each tab keeps one or more persistent local PowerShell sessions
+  (`pwsh` when installed, otherwise Windows PowerShell 5.1) with real command history (Up/Down), a
+  working-folder picker, Restart/Stop, an **Elevated** button that opens a separate administrator
+  PowerShell window, and Copy/Save/Clear output. The left sidebar offers a built-in **Quick commands**
+  library (computer summary, uptime, IP configuration, listening ports, active connections, DNS cache,
+  Wi-Fi profiles, top CPU/RAM processes, services, disks, large folders, recent system errors, firewall
+  profiles, local administrators) and a **Saved scripts** library stored in the local database
+  (`powershell_scripts`) that can be created, edited, deleted and run in one click.
+- **Shortcuts manager.** Open it from the title-bar bookmark icon, *New › Shortcuts*, the start page
+  card or `open.shortcuts`. Shortcuts are shown as rounded cards with a live page screenshot, favicon,
+  title, host/path and kind badge; click a card to open it (URL in the default browser, file/folder in
+  Explorer or its app, PowerShell command in a new PowerShell session). Use the filter pills and search
+  box, pin favorites, edit or delete cards, or refresh a URL's screenshot. **Drag a URL from Chrome,
+  Edge, Firefox or Opera's address bar and drop it anywhere on the page** — plain text, URI-list,
+  Firefox `text/x-moz-url` and HTML anchor/`og:title` payloads are understood; a drop overlay highlights
+  the page while dragging. Files and folders can also be dragged in from Explorer, and *Paste link*
+  adds the URL currently on the clipboard. New URL shortcuts are captured off-screen with WebView2
+  (title, favicon via `GetFaviconAsync` and a 640×360 PNG screenshot via `CapturePreviewAsync`) and stored
+  in `shortcuts`; offline pages simply keep the styled initial card until you refresh.
 
 ## 4. Security model
 
@@ -239,7 +270,7 @@ RemoteHub.App             (WPF, net8.0-windows10.0.19041)
 | App lock | Optional lock after idle time and when Windows locks or resumes. Unlocking requires **Windows Hello** (PIN, face or fingerprint). The lock screen disables the main window and every embedded surface. |
 | SMB copy credentials | Optional per-side user names and passwords are used for one copy only. They go straight from the password boxes to Windows (`WNetAddConnection2` with `CONNECT_TEMPORARY`), are never bound, logged or saved, and the boxes are cleared when the copy ends or the tab closes. Connections that Windows already has to a share are reused and left untouched. |
 | Built-in tools | The TFTP server has no authentication or encryption by design (the tab warns about this); uploads and overwriting are off by default and clients can only reach files inside the chosen folder. Saved terminal output and SMB copies are user-initiated local actions recorded in the activity history without file contents. |
-| Staying signed in | Off by default (*Settings → General → Stay signed in while a session is connected*). While enabled and at least one session is connected, RemoteHub holds the display/system execution state and resets Windows' last-input timer every 25 seconds with a two-step ±1 px mouse nudge (skipped while a mouse button is held; never sends keystrokes). This can defeat screensaver, idle-lock and domain machine-inactivity sign-out policies, so enable it only where that is acceptable. The status bar shows *Staying signed in* while it is active. |
+| Staying signed in | Off by default (*Settings → General → Stay signed in while a session is connected*). While enabled and at least one session is connected, SessionCTRL holds the display/system execution state and resets Windows' last-input timer every 25 seconds with a two-step ±1 px mouse nudge (skipped while a mouse button is held; never sends keystrokes). This can defeat screensaver, idle-lock and domain machine-inactivity sign-out policies, so enable it only where that is acceptable. The status bar shows *Staying signed in* while it is active. |
 
 ## 5. Keyboard shortcuts
 
@@ -273,7 +304,7 @@ Command palette prefixes: `>` commands only, `@` sessions and open tabs, `#` sni
 
 When a terminal has focus, **Ctrl+letter and Alt+letter keys always go to the remote shell** (for
 example Ctrl+W, Ctrl+L, Ctrl+K and Ctrl+F). Use the Ctrl+Shift variants, F-keys or Ctrl+Tab for
-RemoteHub actions while typing in a terminal.
+SessionCTRL actions while typing in a terminal.
 
 ---
 
@@ -290,12 +321,12 @@ A self-contained TFTP server (RFC 1350) for switches, phones, routers and boot l
   `%USERPROFILE%\TFTP`.
 - **Listen address and port:** bind to all adapters or one adapter; standard port is 69/UDP.
 - **Uploads:** off by default. Uploads can be allowed and can optionally replace existing files.
-- **Start with RemoteHub:** starts the server automatically at launch (a failure shows a toast that
+- **Start with SessionCTRL:** starts the server automatically at launch (a failure shows a toast that
   opens this tab).
 - **Speed:** negotiates `blksize` up to 65464 bytes, RFC 7440 `windowsize` up to 16 blocks for
   downloads, and `tsize`/timeout options. Up to 32 transfers run at once.
 - The tab lists transfers with progress, speed and block size, plus a server log. Settings changed
-  while the server runs show a *Restart* button. Windows may ask once to allow RemoteHub through the
+  while the server runs show a *Restart* button. Windows may ask once to allow SessionCTRL through the
   firewall.
 
 ### SMB copy
@@ -318,7 +349,7 @@ Fast file copy over Windows file sharing (SMB), for moving files between Windows
   (renames the new copy to `name (1).ext`), or replace only if the source is newer (with two seconds
   of slack for coarse file-system timestamps).
 - **Speed and safety:** files stream in 1 MiB sequential asynchronous blocks, which keeps LAN copies
-  close to line rate. Each file is written under a temporary `.remotehub-part` name in the target
+  close to line rate. Each file is written under a temporary `.sessionctrl-part` name in the target
   folder and renamed into place when complete, so cancelling or a dropped connection never leaves a
   half-written destination file. A failed file does not stop the rest; the list shows why it failed.
   *Keep original timestamps* copies the modification and creation times. Read-only destination files
@@ -332,11 +363,48 @@ Fast file copy over Windows file sharing (SMB), for moving files between Windows
   slowest link. ACLs, alternate data streams and sparse-file attributes are not copied; files are
   copied byte for byte.
 
+### PowerShell sessions
+
+Open the section with the PowerShell icon in the title bar, *New › PowerShell sessions*, the start
+page or the command palette (`open.powershell`). It is a regular tab that stays open like TFTP or SMB.
+
+- **Persistent local sessions:** each session is a real child PowerShell process with redirected
+  standard input/output. Variables, functions and the current folder survive between commands; use
+  *New session* for another independent console and the small close button on a session row to end it.
+- **Command input:** type in the `PS>` box and press Enter. Up/Down walks the history, Restart starts a
+  fresh process in the same folder, Stop kills a running command/session, and Folder changes directory
+  for the selected session.
+- **Quick commands:** a curated, read-only library grouped by System, Network, Processes, Storage and
+  Security. Hover a command to see its description and exact script; click to run it in the selected
+  session. A long-running command can be stopped at any time.
+- **Saved scripts:** click the + in *Saved scripts* (or *Save current* to turn the typed command into a
+  script), give it a name/description and save. Saved scripts are stored in `powershell_scripts`, can be
+  edited or deleted from the inline editor and run in one click from the sidebar.
+- **Output tools:** Copy, Save (UTF-8 text file), Clear, plus *Elevated* for a separate administrator
+  PowerShell window through UAC when a cmdlet needs elevation.
+
+### Shortcuts
+
+Open with the bookmark icon in the title bar, *New › Shortcuts*, the start page or `open.shortcuts`.
+
+- **Drag from the address bar:** drag the padlock/site icon or the URL text from Chrome, Edge, Firefox
+  or Opera onto the page. While dragging, the page shows a *Drop to add shortcut* overlay; releasing
+  adds the link once (duplicates are detected) and captures its preview in the background.
+- **Drag other things:** drop files or folders from Explorer to create file/folder cards, or use
+  *New shortcut* to create a link, file, folder or PowerShell command manually. *Paste link* reads a
+  URL from the clipboard.
+- **Visual cards:** each card shows a 640×360 screenshot when available, otherwise a styled initial with
+  the kind icon; a favicon, title, host/path and pin, edit, refresh and delete actions are overlaid on
+  the card. Search and filter pills (All, Links, Files, Folders, Commands) narrow the deck.
+- **Opening:** a URL opens in the default browser, a file/folder in its associated app or Explorer, and
+  a command opens a new PowerShell session in the PowerShell section and runs it. Open counts and the
+  last-opened time are tracked in the local database.
+
 ---
 
 ## 7. Known limitations and fallbacks
 
-- **SSH agent forwarding is not available.** SSH.NET has no agent-forwarding support. RemoteHub can
+- **SSH agent forwarding is not available.** SSH.NET has no agent-forwarding support. SessionCTRL can
   *use* keys held by the Windows OpenSSH agent (`openssh-ssh-agent` pipe) for authentication, but it
   can't forward the agent. PuTTY's Pageant is not supported as an agent. Import `.ppk` keys into the
   vault instead.
@@ -349,13 +417,13 @@ Fast file copy over Windows file sharing (SMB), for moving files between Windows
   still opens in `mstsc` as described above.
 - **RDP dynamic resolution depends on the server.** When the server (or the control) can't resize the
   remote desktop live, full screen scales the picture to the monitor with SmartSizing and leaving full
-  screen keeps it scaled while the remote size differs from the tab, so nothing is cropped. RemoteHub
+  screen keeps it scaled while the remote size differs from the tab, so nothing is cropped. SessionCTRL
   never reconnects a session just to change its size; the image may be slightly soft in that case.
 - **Two-screen extended mode** uses the bounding rectangle of all connected displays for its window
   and enables the control's multi-monitor mode, so display positions and sizes should match the
   remote layout you want (side-by-side displays work best). Toggling two-screen mode on a connected
   session reconnects it once, because multi-monitor is a connection-time setting. If the installed
-  Remote Desktop control or server does not support multi-monitor, RemoteHub falls back to one wide
+  Remote Desktop control or server does not support multi-monitor, SessionCTRL falls back to one wide
   desktop at the combined resolution. True per-monitor RDP through the Windows client (*use multimon*)
   remains available through *Open in Remote Desktop Connection* or the *Use all monitors* session
   setting.
@@ -385,8 +453,8 @@ Fast file copy over Windows file sharing (SMB), for moving files between Windows
 - The product is MIT-licensed (see `LICENSE`). Change it if your organization needs another license.
 - The installer is per machine (UAC prompt), and user data is always per user.
 - Telemetry, auto-update and cloud sync are out of scope; the app is fully offline.
-- Locking uses Windows Hello. RemoteHub won't lock if Windows Hello isn't set up. From the lock screen
-  you can always choose *Exit RemoteHub*, which closes every connection.
+- Locking uses Windows Hello. SessionCTRL won't lock if Windows Hello isn't set up. From the lock screen
+  you can always choose *Exit SessionCTRL*, which closes every connection.
 
 ---
 
@@ -398,7 +466,7 @@ queue, redaction, host keys, the TFTP server on loopback, the SMB copy engine (p
 policies, cancellation, credentials hand-off) and live SSH/SFTP against a local OpenSSH server.
 
 **Install**
-- [ ] The MSI installs, the Start menu entry launches RemoteHub, and *Settings → Apps → Uninstall*
+- [ ] The MSI installs, the Start menu entry launches SessionCTRL, and *Settings → Apps → Uninstall*
       removes the program files (user data remains).
 - [ ] The first start shows the Start page; nothing in the UI is a placeholder or does nothing.
 
@@ -417,7 +485,7 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       packet is recorded in Activity, the PC boots, and the session opens and connects by itself
       when the host answers. A session without a MAC address explains how to add one; a host that
       never answers times out after two minutes with a hint.
-- [ ] Close RemoteHub with tabs open, reopen it: the tabs, layout and window position come back.
+- [ ] Close SessionCTRL with tabs open, reopen it: the tabs, layout and window position come back.
 - [ ] Disconnect a session tab: a Reconnect button appears on its tab title next to Close; clicking it
       reconnects that tab directly (also for RDP and file browser tabs, failed or idle sessions).
 - [ ] Maximize the window on each display: the status bar stays fully visible above the Windows taskbar.
@@ -475,7 +543,7 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       screen docks the tab back, reconnects once, and shows the normal single-monitor desktop in the
       tab. With a single display connected the two-screen button is hidden.
 - [ ] Remembered extended mode: after entering two-screen mode once on a session, exit full screen
-      and connect that session again (or restart RemoteHub and reconnect): it opens directly in
+      and connect that session again (or restart SessionCTRL and reconnect): it opens directly in
       two-screen extended mode without clicking the button. The session editor shows *Open on all
       displays (extended)* as On for that session. Choosing a single display from the full screen
       bar's Display menu turns the setting back off; the setting also works when turned on from the
@@ -503,7 +571,7 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       `tftp -i <this-pc> GET <file>`; the transfer list shows progress, speed and block size.
 - [ ] With uploads off, a client upload is refused. With uploads on and overwrite off, uploading an
       existing name is refused; with both on it replaces the file.
-- [ ] *Start with RemoteHub* starts the server at the next launch. Changing settings while running
+- [ ] *Start with SessionCTRL* starts the server at the next launch. Changing settings while running
       shows *Restart*; stopping frees the port again.
 - [ ] A large transfer requests `blksize`/`windowsize` and completes faster than 512-byte blocks.
 
@@ -518,7 +586,7 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       for the password again (the fields are cleared when the first copy ends).
 - [ ] Each conflict option works with an existing file: ask (with *apply to all*), replace, skip,
       keep both (`name (1).ext`), replace only if newer.
-- [ ] Cancel mid-copy of a large file: the list marks files cancelled and no `.remotehub-part` file
+- [ ] Cancel mid-copy of a large file: the list marks files cancelled and no `.sessionctrl-part` file
       remains. A file locked by another program fails with a reason while the rest still copy.
 - [ ] Copying a folder into itself, a file onto itself, or a folder onto a file path is refused
       before anything is written. Copying a single file to a new name and into a folder both work.
@@ -529,8 +597,8 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
 - [ ] Every *Color scheme* (including the mixed sidebar/workspace ones) stays readable in both
       window themes. The light presets Arctic, Sandstone, Mint, Pearl, Blossom, Lavender, Ocean and
       Sage each apply their own surface tint and matching accent.
-- [ ] Terminal *Color scheme* offers Paper and Breeze as extra light palettes besides RemoteHub Day.
-- [ ] The new RemoteHub logo (two linked windows with transfer arrows and terminal prompt) appears on
+- [ ] Terminal *Color scheme* offers Paper and Breeze as extra light palettes besides SessionCTRL Day.
+- [ ] The new SessionCTRL logo (two linked windows with transfer arrows and terminal prompt) appears on
       the title bar mark, the start page, the full-screen bar, the window/taskbar icon and the
       installer artwork; the top-bar icons (panel, sparkles, diagonal key, home next to settings,
       rounded gear for settings, window buttons) are crisp and aligned, the home button opens the
@@ -541,7 +609,22 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
 - [ ] *Reduce motion* turns off animations.
 
 **Security**
-- [ ] Search `remotehub.db`, the logs and a secret-free export for a test password: it isn't found.
+- [ ] PowerShell: open the section, run `$x = 41` then `$x + 1` in the same session (output `42`),
+      try Up/Down history, a quick command (for example *Listening ports*), *Folder*, *Save*, *Copy* and
+      *Restart*. Save a script with *Save current* or + in Saved scripts, restart the app and confirm it
+      is still listed and runs. *Elevated* opens a UAC-prompted PowerShell window. Each new session has
+      its own variables/state.
+- [ ] Shortcuts: open the section and drag a URL from Chrome/Edge's address bar onto the page. Confirm
+      the drop overlay appears, a card is added once, and the title/favicon/screenshot fill in; drag a
+      second time and confirm *Already in Shortcuts*. Add a file, a folder and a PowerShell command via
+      *New shortcut* (or Explorer drag); open each card; refresh a URL preview; pin/unpin; edit, search,
+      filter and delete. Restart the app and confirm cards and screenshots persist.
+- [ ] Rename/upgrade: install over an existing RemoteHub 0.90.0 install (same UpgradeCode). On first
+      launch the old `%LOCALAPPDATA%\RemoteHub` data folder is copied to `%LOCALAPPDATA%\SessionCTRL`
+      as `sessionctrl.db` (old folder untouched as backup), sessions appear, and saved vault secrets
+      still work via the migrated Credential Manager key (`SessionCTRL/VaultKey/<id>`). Remove the
+      copied folder and restart: it is recreated fresh from the untouched old folder.
+- [ ] Search `sessionctrl.db`, the logs and a secret-free export for a test password: it isn't found.
 - [ ] *Lock now* hides everything; unlocking needs Windows Hello.
 - [ ] Settings backup and restore and the diagnostics export contain no secrets.
 - [ ] Enable *Settings → General → Stay signed in while a session is connected*, connect a session,
@@ -552,13 +635,12 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
 ## 10. Repository layout
 
 ```
-src/RemoteHub.Core            domain logic (no UI, no I/O)
-src/RemoteHub.Infrastructure  storage, vault, SSH/SFTP/SCP, transfers, TFTP server, SMB copy, services
-src/RemoteHub.App             WPF application, views, themes, terminal and RDP hosts, detached/full screen windows
-tests/RemoteHub.Tests         xUnit tests (unit + live OpenSSH and loopback TFTP tests)
+src/SessionCTRL.Core            domain logic (no UI, no I/O)
+src/SessionCTRL.Infrastructure  storage, vault, SSH/SFTP/SCP, transfers, TFTP server, SMB copy, services
+src/SessionCTRL.App             WPF application, views, themes, terminal and RDP hosts, detached/full screen windows
+tests/SessionCTRL.Tests         xUnit tests (unit + live OpenSSH and loopback TFTP tests)
 installer/                    WiX v5 MSI project (banner, dialog and license artwork)
-branding/                     RemoteHub logo source image
-docs/screenshots/             screenshots used in this README
+branding/                     SessionCTRL logo source image
 build.ps1                     test + publish + package (+ optional signing)
 tools/make-branding.py        regenerates the icon, logo images and installer artwork from branding/
 THIRD-PARTY-NOTICES.md        licenses of bundled components

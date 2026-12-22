@@ -1,0 +1,75 @@
+<UserControl x:Class="SessionCTRL.App.Views.TerminalTabView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:SessionCTRL.App.Controls">
+    <DockPanel>
+        <!-- Tab toolbar -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="8,3"
+                Visibility="{Binding IsSessionFullScreen, Converter={StaticResource BoolToVisInv}}">
+            <DockPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <c:IconButton Icon="{StaticResource Icon.Search}" ToolTip="Find in terminal (Ctrl+Shift+F)" Command="{Binding SearchCommand}" AutomationProperties.Name="Find in terminal"/>
+                    <c:IconButton Icon="{StaticResource Icon.SplitRight}" ToolTip="Split right (Alt+Shift+=)" Command="{Binding SplitRightCommand}" AutomationProperties.Name="Split right"/>
+                    <c:IconButton Icon="{StaticResource Icon.SplitDown}" ToolTip="Split down (Alt+Shift+-)" Command="{Binding SplitDownCommand}" AutomationProperties.Name="Split down"/>
+                    <c:IconButton Icon="{StaticResource Icon.Files}" ToolTip="Open file browser for this session" Command="{Binding OpenFilesCommand}" AutomationProperties.Name="Open file browser"/>
+                    <c:IconButton Icon="{StaticResource Icon.Save}" ToolTip="Save terminal output to a file (Ctrl+Shift+S)" Command="{Binding SaveOutputCommand}" AutomationProperties.Name="Save terminal output"/>
+                    <c:IconButton Icon="{StaticResource Icon.Window}" ToolTip="Detach tab into its own window" Command="{Binding MoveToWindowCommand}" AutomationProperties.Name="Detach tab"
+                                  Visibility="{Binding IsDetached, Converter={StaticResource BoolToVisInv}}"/>
+                    <c:IconButton Icon="{StaticResource Icon.Fullscreen}" ToolTip="Full screen at the monitor's resolution (Shift+F11). Right-click for another display." Command="{Binding FullScreenCommand}"
+                                  AutomationProperties.Name="Full screen" Tag="fullscreen" ContextMenuOpening="OnFullScreenMenu">
+                        <c:IconButton.ContextMenu><ContextMenu/></c:IconButton.ContextMenu>
+                    </c:IconButton>
+                    <c:IconButton Icon="{StaticResource Icon.Notes}" ToolTip="Show session log file" Command="{Binding OpenLogCommand}" AutomationProperties.Name="Show session log"
+                                  Visibility="{Binding LogFile, Converter={StaticResource NullToVis}}"/>
+                    <c:IconButton Icon="{StaticResource Icon.Unplug}" ToolTip="Disconnect" Command="{Binding DisconnectCommand}" AutomationProperties.Name="Disconnect"
+                                  Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse Width="8" Height="8" Fill="{Binding State, Converter={StaticResource StateToBrush}}" Margin="2,0,8,0"/>
+                    <TextBlock Text="{Binding Status.Label}" Style="{StaticResource Text.Muted}"/>
+                    <TextBlock Text="  ·  " Style="{StaticResource Text.Muted}" Visibility="{Binding ActivePane.RemoteTitle, Converter={StaticResource NullToVis}}"/>
+                    <TextBlock Text="{Binding ActivePane.RemoteTitle}" Style="{StaticResource Text.Muted}" TextTrimming="CharacterEllipsis" MaxWidth="420"/>
+                    <Border Style="{StaticResource Badge}" Margin="10,0,0,0" Background="{DynamicResource Brush.WarningSoft}" Visibility="{Binding IsBroadcastTarget, Converter={StaticResource BoolToVis}}"
+                            ToolTip="Input typed here is sent to every broadcast target">
+                        <StackPanel Orientation="Horizontal">
+                            <c:IconView Data="{StaticResource Icon.Broadcast}" Width="11" Height="11" Margin="0,0,4,0"/>
+                            <TextBlock Text="Broadcasting" FontSize="11"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Connection status bar: never overlaps the native terminal surface -->
+        <Border DockPanel.Dock="Top" Padding="14,10" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" x:Name="StatusBar">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Setter Property="Background" Value="{DynamicResource Brush.SurfaceAlt}"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding State}" Value="Connecting"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="Reconnecting"><Setter Property="Visibility" Value="Visible"/><Setter Property="Background" Value="{DynamicResource Brush.WarningSoft}"/></DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="Failed"><Setter Property="Visibility" Value="Visible"/><Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}"/></DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="Disconnected"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="Idle"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <DockPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <Button Content="Review known hosts" Command="{Binding ReviewHostKeysCommand}" Margin="0,0,8,0" Visibility="{Binding IsHostKeyProblem, Converter={StaticResource BoolToVis}}"/>
+                    <Button Content="Edit session" Command="{Binding EditSessionCommand}" Margin="0,0,8,0" Visibility="{Binding CanReconnect, Converter={StaticResource BoolToVis}}"/>
+                    <Button Content="Cancel" Command="{Binding CancelConnectCommand}" Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}}"/>
+                    <Button Content="Reconnect" Command="{Binding ReconnectCommand}" Style="{StaticResource Button.Primary}" Visibility="{Binding CanReconnect, Converter={StaticResource BoolToVis}}"
+                            ToolTip="Reconnect (Ctrl+Shift+R)"/>
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock Text="{Binding Status.Message}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding FailureSuggestion}" TextWrapping="Wrap" Style="{StaticResource Text.Muted}" Visibility="{Binding FailureSuggestion, Converter={StaticResource NullToVis}}"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <ContentControl x:Name="PaneHost" Focusable="False"/>
+    </DockPanel>
+</UserControl>

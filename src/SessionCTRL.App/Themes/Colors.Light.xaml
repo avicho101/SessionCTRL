@@ -1,0 +1,35 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- SessionCTRL "Paper" light palette -->
+    <SolidColorBrush x:Key="Brush.Window" Color="#F2F3F6"/>
+    <SolidColorBrush x:Key="Brush.Chrome" Color="#E9EBF0"/>
+    <SolidColorBrush x:Key="Brush.Surface" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Brush.SurfaceAlt" Color="#F7F8FA"/>
+    <SolidColorBrush x:Key="Brush.SurfaceRaised" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Brush.Hover" Color="#ECEEF3"/>
+    <SolidColorBrush x:Key="Brush.Pressed" Color="#E2E5EC"/>
+    <SolidColorBrush x:Key="Brush.Border" Color="#DCE0E7"/>
+    <SolidColorBrush x:Key="Brush.BorderStrong" Color="#C3C9D4"/>
+    <SolidColorBrush x:Key="Brush.Text" Color="#1A1E26"/>
+    <SolidColorBrush x:Key="Brush.TextMuted" Color="#535C6C"/>
+    <SolidColorBrush x:Key="Brush.TextFaint" Color="#7F8796"/>
+    <SolidColorBrush x:Key="Brush.Input" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Brush.Scrim" Color="#66000000"/>
+    <SolidColorBrush x:Key="Brush.Success" Color="#1E8A52"/>
+    <SolidColorBrush x:Key="Brush.Warning" Color="#A86A00"/>
+    <SolidColorBrush x:Key="Brush.Danger" Color="#C8352B"/>
+    <SolidColorBrush x:Key="Brush.Info" Color="#1F6FD1"/>
+    <SolidColorBrush x:Key="Brush.DangerSoft" Color="#1FC8352B"/>
+    <SolidColorBrush x:Key="Brush.WarningSoft" Color="#1FA86A00"/>
+    <SolidColorBrush x:Key="Brush.SuccessSoft" Color="#1F1E8A52"/>
+    <SolidColorBrush x:Key="Brush.Protocol.Ssh" Color="#13897C"/>
+    <SolidColorBrush x:Key="Brush.Protocol.Rdp" Color="#3B5FD9"/>
+    <SolidColorBrush x:Key="Brush.Protocol.Sftp" Color="#B06E10"/>
+    <Color x:Key="Color.Shadow">#40000000</Color>
+    <SolidColorBrush x:Key="Brush.Accent" Color="#2F6FE4"/>
+    <SolidColorBrush x:Key="Brush.AccentHover" Color="#2560CC"/>
+    <SolidColorBrush x:Key="Brush.AccentPressed" Color="#1D4FAA"/>
+    <SolidColorBrush x:Key="Brush.AccentText" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Brush.AccentSoft" Color="#262F6FE4"/>
+    <SolidColorBrush x:Key="Brush.Focus" Color="#2F6FE4"/>
+</ResourceDictionary>

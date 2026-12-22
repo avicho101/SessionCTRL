@@ -1,14 +1,14 @@
-<!-- RemoteHub MSI. Build with build.ps1 (publishes the app first). -->
+<!-- SessionCTRL MSI. Build with build.ps1 (publishes the app first). -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
-  <Package Name="RemoteHub" Manufacturer="Avraham Chocron" Version="$(var.ProductVersion)"
+  <Package Name="SessionCTRL" Manufacturer="Avraham Chocron" Version="$(var.ProductVersion)"
            UpgradeCode="{D2121644-8514-43D6-A70A-F6B68C6B8B76}" Scope="perMachine" Compressed="yes" Language="1033">
-    <SummaryInformation Description="RemoteHub — RDP, SSH and SFTP session manager" />
-    <MajorUpgrade DowngradeErrorMessage="A newer version of RemoteHub is already installed." />
+    <SummaryInformation Description="SessionCTRL — RDP, SSH and SFTP session manager" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of SessionCTRL is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
-    <Icon Id="RemoteHub.exe" SourceFile="$(var.PublishDir)RemoteHub.exe" />
-    <Property Id="ARPPRODUCTICON" Value="RemoteHub.exe" />
-    <Property Id="ARPCOMMENTS" Value="Session manager for Remote Desktop, SSH and SFTP. User data stays in %LOCALAPPDATA%\RemoteHub and is not removed on uninstall." />
+    <Icon Id="SessionCTRL.exe" SourceFile="$(var.PublishDir)SessionCTRL.exe" />
+    <Property Id="ARPPRODUCTICON" Value="SessionCTRL.exe" />
+    <Property Id="ARPCOMMENTS" Value="Session manager for Remote Desktop, SSH and SFTP. User data stays in %LOCALAPPDATA%\SessionCTRL and is not removed on uninstall." />
 
     <!-- Windows 10 version 2004 (build 19041) or later, 64-bit.
          Windows Installer reports Windows 10/11 as VersionNT 603 / WindowsBuild 9600 (it is not manifested
@@ -17,28 +17,28 @@
       <RegistrySearch Id="OsBuildSearch" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
                       Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
     </Property>
-    <Launch Condition="Installed OR (VersionNT64 AND VersionNT &gt;= 603 AND RH_OSBUILD &gt;= 19041)" Message="RemoteHub requires 64-bit Windows 10 version 2004 or later." />
+    <Launch Condition="Installed OR (VersionNT64 AND VersionNT &gt;= 603 AND RH_OSBUILD &gt;= 19041)" Message="SessionCTRL requires 64-bit Windows 10 version 2004 or later." />
 
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="RemoteHub" />
+      <Directory Id="INSTALLFOLDER" Name="SessionCTRL" />
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
 
     <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
       <Files Include="$(var.PublishDir)**">
         <!-- The main executable is authored below so the shortcut can point at it. -->
-        <Exclude Files="$(var.PublishDir)RemoteHub.exe" />
+        <Exclude Files="$(var.PublishDir)SessionCTRL.exe" />
         <Exclude Files="$(var.PublishDir)**\*.pdb" />
       </Files>
       <Component Id="MainExe" Guid="*">
-        <File Id="RemoteHubExe" Source="$(var.PublishDir)RemoteHub.exe" KeyPath="yes">
-          <Shortcut Id="RemoteHubShortcut" Directory="ProgramMenuFolder" Name="RemoteHub" Description="Remote Desktop, SSH and SFTP sessions"
-                    WorkingDirectory="INSTALLFOLDER" Icon="RemoteHub.exe" Advertise="yes" />
+        <File Id="SessionCTRLExe" Source="$(var.PublishDir)SessionCTRL.exe" KeyPath="yes">
+          <Shortcut Id="SessionCTRLShortcut" Directory="ProgramMenuFolder" Name="SessionCTRL" Description="Remote Desktop, SSH and SFTP sessions"
+                    WorkingDirectory="INSTALLFOLDER" Icon="SessionCTRL.exe" Advertise="yes" />
         </File>
       </Component>
     </ComponentGroup>
 
-    <Feature Id="Main" Title="RemoteHub" Level="1" AllowAbsent="no">
+    <Feature Id="Main" Title="SessionCTRL" Level="1" AllowAbsent="no">
       <ComponentGroupRef Id="AppFiles" />
     </Feature>
 

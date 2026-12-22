@@ -1,4 +1,4 @@
-"""Regenerates the app icon, logo images and installer artwork from branding/RemoteHub-logo.jpg.
+"""Regenerates the app icon, logo images and installer artwork from branding/SessionCTRL-logo.jpg.
 Usage (from the repository root, needs Python 3 + Pillow):  python tools/make-branding.py
 
 The source logo is a square image on a white background: the symbol on top and the wordmark below.
@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 tmp = tempfile.mkdtemp()
-src, out = os.path.join(root, "branding", "RemoteHub-logo.jpg"), tmp
+src, out = os.path.join(root, "branding", "SessionCTRL-logo.jpg"), tmp
 im = Image.open(src).convert("RGB")
 W, H = im.size
 
@@ -97,7 +97,7 @@ full_tile = white_tile(cut.crop(full_bbox), fill=0.82)
 mark_tile.save(out + "/mark.png")
 full_tile.save(out + "/full.png")
 
-app, inst = os.path.join(root, "src", "RemoteHub.App", "Assets"), os.path.join(root, "installer")
+app, inst = os.path.join(root, "src", "SessionCTRL.App", "Assets"), os.path.join(root, "installer")
 
 
 def rs(img, n):
@@ -112,7 +112,7 @@ for n in sizes:
     rs(mark_tile if n <= 64 else full_tile, n).save(b, "PNG")
     blobs.append(b.getvalue())
 off = 6 + 16 * len(sizes)
-with open(app + "/RemoteHub.ico", "wb") as f:
+with open(app + "/SessionCTRL.ico", "wb") as f:
     f.write(struct.pack("<HHH", 0, 1, len(sizes)))
     for n, b in zip(sizes, blobs):
         f.write(struct.pack("<BBBBHHII", n % 256, n % 256, 0, 0, 1, 32, len(b), off))

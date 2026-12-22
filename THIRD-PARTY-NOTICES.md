@@ -1,6 +1,6 @@
 # Third-party notices
 
-RemoteHub ships the components below. Each remains under its own license. Test-only packages
+SessionCTRL ships the components below. Each remains under its own license. Test-only packages
 (xUnit, the .NET test SDK) are not redistributed and are not listed.
 
 | Component | Version | License | Used for |
@@ -18,7 +18,7 @@ RemoteHub ships the components below. Each remains under its own license. Test-o
 | Microsoft.Web.WebView2 SDK | 1.0.4402.50 | BSD-3-Clause style (below) | Hosting the terminal page |
 | xterm.js, @xterm/addon-fit, addon-search, addon-unicode11, addon-web-links | 6.0.0 / 0.x | MIT | Terminal emulator |
 
-Components that RemoteHub uses but does **not** redistribute: the Microsoft Remote Desktop ActiveX
+Components that SessionCTRL uses but does **not** redistribute: the Microsoft Remote Desktop ActiveX
 control (`mstscax.dll`, part of Windows), the Microsoft Edge WebView2 Runtime (installed with Windows
 or by the Evergreen bootstrapper), Windows Credential Manager and DPAPI, and Windows Hello.
 

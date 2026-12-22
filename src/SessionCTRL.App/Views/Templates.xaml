@@ -1,0 +1,605 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:c="clr-namespace:SessionCTRL.App.Controls"
+                    xmlns:svc="clr-namespace:SessionCTRL.App.Services"
+                    xmlns:vm="clr-namespace:SessionCTRL.App.ViewModels"
+                    xmlns:v="clr-namespace:SessionCTRL.App.Views">
+
+    <!-- ===================== Tab content ===================== -->
+    <DataTemplate DataType="{x:Type vm:TerminalTabViewModel}"><v:TerminalTabView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:RdpTabViewModel}"><v:RdpTabView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:FilesTabViewModel}"><v:FilesTabView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:SessionEditorViewModel}"><v:SessionEditorView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:FolderEditorViewModel}"><v:FolderEditorView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><v:SettingsView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:VaultViewModel}"><v:VaultView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:SnippetsViewModel}"><v:SnippetsView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:TftpViewModel}"><v:TftpView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:SmbCopyViewModel}"><v:SmbCopyView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:WelcomeViewModel}"><v:WelcomeView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:PowerShellViewModel}"><v:PowerShellView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:ShortcutsViewModel}"><v:ShortcutsView/></DataTemplate>
+
+    <!-- ===================== Inheritable setting row ===================== -->
+    <DataTemplate x:Key="SettingRowTemplate" DataType="{x:Type vm:SettingRow}">
+        <Border Padding="0,8" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1"
+                Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="200"/>
+                    <ColumnDefinition Width="300"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,16,0">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding Label}" FontWeight="SemiBold"/>
+                        <Border Style="{StaticResource Badge}" Margin="8,0,0,0" Visibility="{Binding IsOverridden, Converter={StaticResource BoolToVis}}"
+                                ToolTip="This value is set here and overrides the inherited value.">
+                            <TextBlock Text="Overridden" FontSize="10.5"/>
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Text="{Binding Description}" Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                        <c:IconView Data="{StaticResource Icon.Link}" Width="11" Height="11" Foreground="{DynamicResource Brush.TextFaint}" Margin="0,0,4,0"/>
+                        <TextBlock Text="{Binding InheritanceText}" Style="{StaticResource Text.Small}"/>
+                        <Button Style="{StaticResource Button.Link}" Content="Reset" Margin="8,0,0,0" Command="{Binding ResetCommand}"
+                                Visibility="{Binding IsOverridden, Converter={StaticResource BoolToVis}}"
+                                AutomationProperties.Name="{Binding Label, StringFormat='Reset {0}'}"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0" Visibility="{Binding ShowWarning, Converter={StaticResource BoolToVis}}">
+                        <c:IconView Data="{StaticResource Icon.Warning}" Width="12" Height="12" Foreground="{DynamicResource Brush.Warning}" Margin="0,0,5,0"/>
+                        <TextBlock Text="{Binding Warning}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" FontSize="12"/>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <ContentControl Content="{Binding}" Focusable="False">
+                        <ContentControl.Style>
+                            <Style TargetType="ContentControl">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Kind}" Value="Toggle">
+                                        <Setter Property="ContentTemplate">
+                                            <Setter.Value>
+                                                <DataTemplate>
+                                                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding BoolValue}" HorizontalAlignment="Right" AutomationProperties.Name="{Binding Label}"/>
+                                                </DataTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Kind}" Value="Number">
+                                        <Setter Property="ContentTemplate">
+                                            <Setter.Value>
+                                                <DataTemplate>
+                                                    <TextBox Text="{Binding TextValue, UpdateSourceTrigger=LostFocus}" Width="120" HorizontalAlignment="Right" AutomationProperties.Name="{Binding Label}"/>
+                                                </DataTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Kind}" Value="Text">
+                                        <Setter Property="ContentTemplate">
+                                            <Setter.Value>
+                                                <DataTemplate>
+                                                    <TextBox Text="{Binding TextValue, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{Binding Label}"/>
+                                                </DataTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Kind}" Value="MultilineText">
+                                        <Setter Property="ContentTemplate">
+                                            <Setter.Value>
+                                                <DataTemplate>
+                                                    <TextBox Style="{StaticResource TextBox.Code}" Text="{Binding TextValue, UpdateSourceTrigger=LostFocus}" MinHeight="56" AutomationProperties.Name="{Binding Label}"/>
+                                                </DataTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Kind}" Value="Choice">
+                                        <Setter Property="ContentTemplate">
+                                            <Setter.Value>
+                                                <DataTemplate>
+                                                    <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding SelectedOption}" DisplayMemberPath="Label" AutomationProperties.Name="{Binding Label}"/>
+                                                </DataTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ContentControl.Style>
+                    </ContentControl>
+                    <TextBlock Style="{StaticResource Text.Error}" Text="{Binding Error}" TextWrapping="Wrap" Visibility="{Binding Error, Converter={StaticResource NullToVis}}" Margin="0,4,0,0"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </DataTemplate>
+
+    <!-- Settings editor: groups of inheritable rows -->
+    <DataTemplate x:Key="SettingsEditorTemplate" DataType="{x:Type vm:SettingsEditorModel}">
+        <ItemsControl ItemsSource="{Binding Groups}" Focusable="False">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type vm:SettingGroup}">
+                    <StackPanel Margin="0,14,0,0" Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Section}"/>
+                        <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource SettingRowTemplate}" Focusable="False"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </DataTemplate>
+
+    <!-- Application setting row (Settings tab) -->
+    <DataTemplate x:Key="AppSettingRowTemplate" DataType="{x:Type vm:AppSettingRow}">
+        <Border Padding="0,10" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="280"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,16,0">
+                    <TextBlock Text="{Binding LabelText}" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding Description}" Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0" Visibility="{Binding IsDefault, Converter={StaticResource BoolToVisInv}}">
+                        <TextBlock Style="{StaticResource Text.Small}" Text="{Binding DefaultText, StringFormat='Default: {0}'}"/>
+                        <Button Style="{StaticResource Button.Link}" Content="Reset" Margin="8,0,0,0" Command="{Binding ResetCommand}" AutomationProperties.Name="{Binding LabelText, StringFormat='Reset {0}'}"/>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <ContentControl Content="{Binding}" Focusable="False">
+                        <ContentControl.Style>
+                            <Style TargetType="ContentControl">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Kind}" Value="Toggle">
+                                        <Setter Property="ContentTemplate">
+                                            <Setter.Value>
+                                                <DataTemplate><CheckBox Style="{StaticResource Switch}" IsChecked="{Binding BoolValue}" HorizontalAlignment="Right" AutomationProperties.Name="{Binding LabelText}"/></DataTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Kind}" Value="Number">
+                                        <Setter Property="ContentTemplate">
+                                            <Setter.Value>
+                                                <DataTemplate><TextBox Text="{Binding TextValue, UpdateSourceTrigger=LostFocus}" Width="120" HorizontalAlignment="Right" AutomationProperties.Name="{Binding LabelText}"/></DataTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Kind}" Value="Text">
+                                        <Setter Property="ContentTemplate">
+                                            <Setter.Value>
+                                                <DataTemplate><TextBox Text="{Binding TextValue, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{Binding LabelText}"/></DataTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Kind}" Value="Choice">
+                                        <Setter Property="ContentTemplate">
+                                            <Setter.Value>
+                                                <DataTemplate><ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding SelectedOption}" DisplayMemberPath="Label" AutomationProperties.Name="{Binding LabelText}"/></DataTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ContentControl.Style>
+                    </ContentControl>
+                    <TextBlock Style="{StaticResource Text.Error}" Text="{Binding Error}" TextWrapping="Wrap" Visibility="{Binding Error, Converter={StaticResource NullToVis}}" Margin="0,4,0,0"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </DataTemplate>
+
+    <!-- ===================== Dialogs ===================== -->
+    <!-- Buttons tagged "Accept" are routed through DialogWindow so PasswordBox values never enter bindings. -->
+
+    <DataTemplate DataType="{x:Type svc:ConfirmDialog}">
+        <StackPanel>
+            <TextBlock Text="{Binding Message}" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Detail}" Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding Detail, Converter={StaticResource NullToVis}}"/>
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="10,8" Visibility="{Binding Items, Converter={StaticResource NullToVis}}">
+                <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding Items}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding}" Style="{StaticResource Text.Mono}" TextTrimming="CharacterEllipsis" Margin="0,1"/></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Border>
+            <CheckBox Content="{Binding CheckboxText}" IsChecked="{Binding Checked}" Margin="0,14,0,0" Visibility="{Binding CheckboxText, Converter={StaticResource NullToVis}}"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="{Binding CancelText}" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="{Binding SecondaryText}" Command="{Binding SecondaryCommand}" Margin="8,0,0,0" Visibility="{Binding SecondaryText, Converter={StaticResource NullToVis}}"/>
+                <Button Content="{Binding PrimaryText}" Command="{Binding PrimaryCommand}" IsDefault="True" Margin="8,0,0,0" MinWidth="88" c:Ui.FocusOnLoad="True">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource Button.Primary}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsDanger}" Value="True"><Setter Property="Background" Value="{DynamicResource Brush.Danger}"/><Setter Property="Foreground" Value="White"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type svc:InputDialog}">
+        <StackPanel>
+            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Style="{StaticResource Text.Muted}" Margin="0,0,0,10" Visibility="{Binding Message, Converter={StaticResource NullToVis}}"/>
+            <TextBlock Text="{Binding Label}" Style="{StaticResource Text.Label}"/>
+            <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" c:Ui.FocusOnLoad="True" AutomationProperties.Name="{Binding Label}"/>
+            <TextBlock Style="{StaticResource Text.Error}" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToVis}}" Margin="0,6,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="{Binding PrimaryText}" Command="{Binding AcceptCommand}" IsDefault="True" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" MinWidth="88"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type svc:SecretDialog}">
+        <StackPanel>
+            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+            <StackPanel Visibility="{Binding AskUsername, Converter={StaticResource BoolToVis}}" Margin="0,0,0,10">
+                <TextBlock Text="User name" Style="{StaticResource Text.Label}"/>
+                <TextBox Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="User name"/>
+            </StackPanel>
+            <TextBlock Text="{Binding SecretLabel}" Style="{StaticResource Text.Label}"/>
+            <PasswordBox x:Name="Secret" c:Ui.FocusOnLoad="True" c:Ui.TrackPassword="True" AutomationProperties.Name="{Binding SecretLabel}"/>
+            <StackPanel Visibility="{Binding RequireConfirmation, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
+                <TextBlock Text="Confirm" Style="{StaticResource Text.Label}"/>
+                <PasswordBox x:Name="Confirm" c:Ui.TrackPassword="True" AutomationProperties.Name="Confirm"/>
+            </StackPanel>
+            <CheckBox Content="Save in the vault (encrypted)" IsChecked="{Binding Save}" Margin="0,12,0,0" Visibility="{Binding OfferSave, Converter={StaticResource BoolToVis}}"/>
+            <TextBlock Style="{StaticResource Text.Error}" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToVis}}" Margin="0,8,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="OK" Tag="Accept" IsDefault="True" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" MinWidth="88"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type svc:KeyboardInteractiveDialog}">
+        <StackPanel>
+            <TextBlock Text="{Binding Instruction}" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="{Binding Instruction, Converter={StaticResource NullToVis}}"/>
+            <TextBlock Text="{Binding Prompt}" Style="{StaticResource Text.Label}"/>
+            <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding Echo, Converter={StaticResource BoolToVis}}" c:Ui.FocusOnLoad="True" AutomationProperties.Name="{Binding Prompt}"/>
+            <PasswordBox x:Name="Secret" Visibility="{Binding Echo, Converter={StaticResource BoolToVisInv}}" c:Ui.FocusOnLoad="True" c:Ui.TrackPassword="True" AutomationProperties.Name="{Binding Prompt}"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="Submit" Tag="Accept" IsDefault="True" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" MinWidth="88"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type svc:MultiPromptDialog}">
+        <StackPanel>
+            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Style="{StaticResource Text.Muted}" Margin="0,0,0,10"/>
+            <ItemsControl ItemsSource="{Binding Fields}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type svc:PromptField}">
+                        <StackPanel Margin="0,0,0,10">
+                            <TextBlock Text="{Binding Label}" Style="{StaticResource Text.Label}"/>
+                            <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding IsSecret, Converter={StaticResource BoolToVisInv}}" AutomationProperties.Name="{Binding Label}"/>
+                            <PasswordBox Tag="{Binding}" Visibility="{Binding IsSecret, Converter={StaticResource BoolToVis}}" c:Ui.TrackPassword="True" AutomationProperties.Name="{Binding Label}"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="Send" Tag="Accept" IsDefault="True" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" MinWidth="88"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type svc:HostKeyDialog}">
+        <StackPanel>
+            <Border CornerRadius="8" Padding="12" Margin="0,0,0,14">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource Brush.WarningSoft}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsChanged}" Value="True"><Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <c:IconView Data="{StaticResource Icon.Shield}" Width="20" Height="20" VerticalAlignment="Top" Margin="0,0,10,0"/>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock TextWrapping="Wrap" FontWeight="SemiBold">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="This is the first connection to this server. Check that the fingerprint matches the one your administrator gave you."/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsChanged}" Value="True">
+                                            <Setter Property="Text" Value="The server presented a different key than the one saved for it. Someone could be intercepting the connection, or the server was reinstalled. The connection is blocked until you verify the new key."/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                <TextBlock Text="Session" Style="{StaticResource Text.Muted}" Margin="0,3"/>
+                <TextBlock Grid.Column="1" Text="{Binding SessionName}" Margin="0,3"/>
+                <TextBlock Grid.Row="1" Text="Server" Style="{StaticResource Text.Muted}" Margin="0,3"/>
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Endpoint}" Margin="0,3"/>
+                <TextBlock Grid.Row="2" Text="Key type" Style="{StaticResource Text.Muted}" Margin="0,3"/>
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding KeyDescription}" Margin="0,3"/>
+                <TextBlock Grid.Row="3" Text="Fingerprint" Style="{StaticResource Text.Muted}" Margin="0,3"/>
+                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Check.Presented.FingerprintSha256, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontSize="12" FontFamily="{StaticResource Font.Mono}" AutomationProperties.Name="Presented fingerprint"/>
+            </Grid>
+            <StackPanel Visibility="{Binding IsChanged, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
+                <TextBlock Text="Previously saved keys" Style="{StaticResource Text.Label}"/>
+                <TextBlock Style="{StaticResource Text.Mono}" TextWrapping="Wrap">
+                    <Run Text="{Binding Check.PreviousAlgorithm, Mode=OneWay}"/> <Run Text="{Binding Check.PreviousFingerprint, Mode=OneWay}"/>
+                </TextBlock>
+                <CheckBox Margin="0,12,0,0" IsChecked="{Binding Verified}" Content="I verified the new fingerprint with the server's administrator"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="Don't connect" Command="{Binding RejectCommand}" IsCancel="True" c:Ui.FocusOnLoad="True"/>
+                <Button Content="Connect once" Command="{Binding AcceptOnceCommand}" Margin="8,0,0,0" ToolTip="Trust the key for this connection only"/>
+                <Button Command="{Binding TrustCommand}" Margin="8,0,0,0">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource Button.Primary}">
+                            <Setter Property="Content" Value="Trust and connect"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsChanged}" Value="True"><Setter Property="Content" Value="Replace saved key"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type svc:ConflictDialog}">
+        <StackPanel>
+            <TextBlock TextWrapping="Wrap"><Run Text="“"/><Run Text="{Binding Request.FileName, Mode=OneWay}" FontWeight="SemiBold"/><Run Text="” already exists in the destination."/></TextBlock>
+            <TextBlock Text="{Binding Request.TargetPath}" Style="{StaticResource Text.Mono}" TextTrimming="CharacterEllipsis" Margin="0,4,0,12"/>
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                <TextBlock Text="New file" Style="{StaticResource Text.Muted}" Margin="0,2"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,2"><TextBlock Text="{Binding SourceInfo}"/><TextBlock Text="  (newer)" Foreground="{DynamicResource Brush.Success}" Visibility="{Binding SourceIsNewer, Converter={StaticResource BoolToVis}}"/></StackPanel>
+                <TextBlock Grid.Row="1" Text="Existing file" Style="{StaticResource Text.Muted}" Margin="0,2"/>
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ExistingInfo}" Margin="0,2"/>
+            </Grid>
+            <CheckBox Content="Do the same for the remaining conflicts in this transfer" IsChecked="{Binding ApplyToAll}" Margin="0,14,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="Skip" Command="{Binding SkipCommand}" IsCancel="True" MinWidth="80"/>
+                <Button Content="Keep both" Command="{Binding RenameCommand}" Margin="8,0,0,0" MinWidth="80" c:Ui.FocusOnLoad="True"/>
+                <Button Content="Overwrite" Command="{Binding OverwriteCommand}" Style="{StaticResource Button.Danger}" Margin="8,0,0,0" MinWidth="80"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type svc:ExportDialog}">
+        <StackPanel>
+            <TextBlock TextWrapping="Wrap">
+                <Run Text="{Binding SessionCount, Mode=OneWay}"/><Run Text=" session(s) with their folders, credential profiles and keys referenced by them."/>
+            </TextBlock>
+            <TextBlock Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="0,4,0,0" Text="Without secrets the export contains no passwords, passphrases or private keys and is safe to share."/>
+            <CheckBox Content="Encrypt the file with a passphrase" IsChecked="{Binding Encrypt}" Margin="0,14,0,0"/>
+            <CheckBox Content="Include passwords, passphrases and private keys" IsChecked="{Binding IncludeSecrets}" Margin="0,8,0,0" ToolTip="Requires encryption. Use this to move your setup to another PC."/>
+            <StackPanel Visibility="{Binding Encrypt, Converter={StaticResource BoolToVis}}" Margin="0,12,0,0">
+                <TextBlock Text="Passphrase (at least 10 characters)" Style="{StaticResource Text.Label}"/>
+                <PasswordBox x:Name="Secret" c:Ui.TrackPassword="True" AutomationProperties.Name="Passphrase"/>
+                <TextBlock Text="Confirm passphrase" Style="{StaticResource Text.Label}" Margin="0,8,0,0"/>
+                <PasswordBox x:Name="Confirm" c:Ui.TrackPassword="True" AutomationProperties.Name="Confirm passphrase"/>
+                <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,6,0,0" Text="AES-256-GCM with a key derived from the passphrase (PBKDF2-SHA256, 600,000 iterations). The passphrase cannot be recovered."/>
+            </StackPanel>
+            <TextBlock Style="{StaticResource Text.Error}" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToVis}}" Margin="0,8,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="Export…" Tag="Accept" IsDefault="True" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" MinWidth="88"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type svc:BroadcastDialog}">
+        <StackPanel>
+            <TextBlock Text="The text below is sent to every session listed. Check the targets carefully." TextWrapping="Wrap"/>
+            <Border Style="{StaticResource Card}" Margin="0,10,0,0" Padding="10,8">
+                <ItemsControl ItemsSource="{Binding Targets}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate><StackPanel Orientation="Horizontal" Margin="0,1"><c:IconView Data="{StaticResource Icon.Terminal}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="{Binding}"/></StackPanel></DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+            <TextBox Text="{Binding Preview, Mode=OneWay}" IsReadOnly="True" Style="{StaticResource TextBox.Code}" MaxHeight="180" Margin="0,10,0,0" AutomationProperties.Name="Text to send"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88" c:Ui.FocusOnLoad="True"/>
+                <Button Content="Send to all" Command="{Binding SendCommand}" Style="{StaticResource Button.Danger}" Margin="8,0,0,0" MinWidth="88"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:BroadcastSetupDialog}">
+        <StackPanel>
+            <TextBlock TextWrapping="Wrap" Text="Keystrokes typed in any selected tab are sent to all of them until you stop broadcasting. Pastes are confirmed separately."/>
+            <ItemsControl ItemsSource="{Binding Choices}" Margin="0,12,0,0">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:BroadcastChoice}">
+                        <CheckBox IsChecked="{Binding IsChecked}" Margin="0,3">
+                            <TextBlock><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding Host, Mode=OneWay}" Foreground="{DynamicResource Brush.TextMuted}"/></TextBlock>
+                        </CheckBox>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Style="{StaticResource Text.Error}" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToVis}}" Margin="0,8,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="Start broadcast" Command="{Binding StartCommand}" IsDefault="True" Style="{StaticResource Button.Primary}" Margin="8,0,0,0"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:PortForwardDialog}">
+        <StackPanel>
+            <TextBlock Text="Type" Style="{StaticResource Text.Label}"/>
+            <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" AutomationProperties.Name="Forward type" c:Ui.FocusOnLoad="True"/>
+            <Grid Margin="0,10,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition Width="110"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Listen address" Style="{StaticResource Text.Label}"/>
+                    <TextBox Text="{Binding BindHost, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Listen address"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Port" Style="{StaticResource Text.Label}"/>
+                    <TextBox Text="{Binding BindPort, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Listen port"/>
+                </StackPanel>
+            </Grid>
+            <Grid Margin="0,10,0,0" Visibility="{Binding NeedsTarget, Converter={StaticResource BoolToVis}}">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition Width="110"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Destination host" Style="{StaticResource Text.Label}"/>
+                    <TextBox Text="{Binding TargetHost, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Destination host"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Port" Style="{StaticResource Text.Label}"/>
+                    <TextBox Text="{Binding TargetPort, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Destination port"/>
+                </StackPanel>
+            </Grid>
+            <TextBlock Text="Description (optional)" Style="{StaticResource Text.Label}" Margin="0,10,0,0"/>
+            <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Description"/>
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="10,8">
+                <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" Style="{StaticResource Text.Muted}"/>
+            </Border>
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding ExposesLan, Converter={StaticResource BoolToVis}}">
+                <c:IconView Data="{StaticResource Icon.Warning}" Width="12" Height="12" Foreground="{DynamicResource Brush.Warning}" Margin="0,0,6,0"/>
+                <TextBlock Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Text="Other computers on your network can use this listener."/>
+            </StackPanel>
+            <CheckBox Content="Start automatically when connected" IsChecked="{Binding AutoStart}" Margin="0,12,0,0"/>
+            <CheckBox Content="Also save to the session" IsChecked="{Binding SaveToSession}" Margin="0,8,0,0" Visibility="{Binding ShowSaveOption, Converter={StaticResource BoolToVis}}"/>
+            <TextBlock Style="{StaticResource Text.Error}" Text="{Binding Error}" TextWrapping="Wrap" Visibility="{Binding Error, Converter={StaticResource NullToVis}}" Margin="0,8,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="Save" Command="{Binding SaveCommand}" IsDefault="True" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" MinWidth="88"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:CredentialDialog}">
+        <StackPanel>
+            <TextBlock Text="Name" Style="{StaticResource Text.Label}"/>
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" c:Ui.FocusOnLoad="True" c:Ui.Placeholder="e.g. Production admin" AutomationProperties.Name="Credential name"/>
+            <TextBlock Text="Type" Style="{StaticResource Text.Label}" Margin="0,10,0,0"/>
+            <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" AutomationProperties.Name="Credential type">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate><TextBlock Text="{Binding Converter={StaticResource CredentialKindText}}"/></DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Text="{Binding KindHelp}" Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+            <Grid Margin="0,10,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition Width="140"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="User name" Style="{StaticResource Text.Label}"/>
+                    <TextBox Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="User name"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Domain (RDP)" Style="{StaticResource Text.Label}"/>
+                    <TextBox Text="{Binding Domain, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Domain"/>
+                </StackPanel>
+            </Grid>
+            <StackPanel Visibility="{Binding IsPassword, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
+                <TextBlock Text="Password" Style="{StaticResource Text.Label}"/>
+                <PasswordBox x:Name="Secret" c:Ui.TrackPassword="True" AutomationProperties.Name="Password"/>
+                <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0" Visibility="{Binding HasStoredPassword, Converter={StaticResource BoolToVis}}" Text="A password is saved. Leave empty to keep it."/>
+                <CheckBox Content="Remove the saved password" IsChecked="{Binding ClearPassword}" Margin="0,6,0,0" Visibility="{Binding HasStoredPassword, Converter={StaticResource BoolToVis}}"/>
+            </StackPanel>
+            <StackPanel Visibility="{Binding IsKey, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
+                <TextBlock Text="SSH key" Style="{StaticResource Text.Label}"/>
+                <ComboBox ItemsSource="{Binding Keys}" SelectedItem="{Binding Key}" DisplayMemberPath="Label" IsEnabled="{Binding HasKeys}" AutomationProperties.Name="SSH key"/>
+                <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0" Visibility="{Binding HasKeys, Converter={StaticResource BoolToVisInv}}" Text="No keys yet. Import or generate one under Vault › SSH keys."/>
+            </StackPanel>
+            <TextBlock Text="Notes" Style="{StaticResource Text.Label}" Margin="0,10,0,0"/>
+            <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource TextBox.Multiline}" MinHeight="48" AutomationProperties.Name="Notes"/>
+            <TextBlock Style="{StaticResource Text.Small}" Margin="0,8,0,0" Visibility="{Binding UsageCount, Converter={StaticResource BoolToVis}}">
+                <Run Text="Used by "/><Run Text="{Binding UsageCount, Mode=OneWay}"/><Run Text=" session(s) or folder(s). Changes apply to all of them."/>
+            </TextBlock>
+            <TextBlock Style="{StaticResource Text.Error}" Text="{Binding Error}" TextWrapping="Wrap" Visibility="{Binding Error, Converter={StaticResource NullToVis}}" Margin="0,8,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="Save" Tag="Accept" IsDefault="True" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" MinWidth="88"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:BulkEditDialog}">
+        <StackPanel>
+            <TextBlock Text="Only the ticked fields are changed. Everything else stays as it is." Style="{StaticResource Text.Muted}" TextWrapping="Wrap"/>
+            <Border Style="{StaticResource Card}" Margin="0,10,0,0" Padding="10,6">
+                <ScrollViewer MaxHeight="90" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding Names}"/>
+                </ScrollViewer>
+            </Border>
+            <Grid Margin="0,12,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="170"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                <CheckBox Content="Move to folder" IsChecked="{Binding ChangeFolder}" VerticalAlignment="Center"/>
+                <ComboBox Grid.Column="1" ItemsSource="{Binding Folders}" SelectedItem="{Binding Folder}" DisplayMemberPath="Path" IsEnabled="{Binding ChangeFolder}" Margin="0,3" AutomationProperties.Name="Folder"/>
+                <CheckBox Grid.Row="1" Content="Credential" IsChecked="{Binding ChangeCredential}" VerticalAlignment="Center"/>
+                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Credentials}" SelectedItem="{Binding Credential}" DisplayMemberPath="Label" IsEnabled="{Binding ChangeCredential}" Margin="0,3" AutomationProperties.Name="Credential"/>
+                <CheckBox Grid.Row="2" Content="User name" IsChecked="{Binding ChangeUsername}" VerticalAlignment="Center"/>
+                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ChangeUsername}" Margin="0,3" c:Ui.Placeholder="Empty = inherit" AutomationProperties.Name="User name"/>
+                <CheckBox Grid.Row="3" Content="Add tags" IsChecked="{Binding AddTags}" VerticalAlignment="Center"/>
+                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding TagsToAdd, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding AddTags}" Margin="0,3" c:Ui.Placeholder="prod, web" AutomationProperties.Name="Tags to add"/>
+                <CheckBox Grid.Row="4" Content="Remove tags" IsChecked="{Binding RemoveTags}" VerticalAlignment="Center"/>
+                <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding TagsToRemove, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding RemoveTags}" Margin="0,3" AutomationProperties.Name="Tags to remove"/>
+                <CheckBox Grid.Row="5" Content="Favorite" IsChecked="{Binding ChangeFavorite}" VerticalAlignment="Center"/>
+                <CheckBox Grid.Row="5" Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding Favorite}" IsEnabled="{Binding ChangeFavorite}" Margin="0,6" HorizontalAlignment="Left" AutomationProperties.Name="Favorite"/>
+            </Grid>
+            <TextBlock Style="{StaticResource Text.Error}" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToVis}}" Margin="0,8,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="Apply" Command="{Binding ApplyCommand}" IsDefault="True" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" MinWidth="88"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:PermissionsDialog}">
+        <StackPanel>
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="90"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                <TextBlock Grid.Column="1" Text="Read" Style="{StaticResource Text.Muted}"/>
+                <TextBlock Grid.Column="2" Text="Write" Style="{StaticResource Text.Muted}"/>
+                <TextBlock Grid.Column="3" Text="Execute" Style="{StaticResource Text.Muted}"/>
+                <TextBlock Grid.Row="1" Text="Owner" Margin="0,4"/>
+                <CheckBox Grid.Row="1" Grid.Column="1" IsChecked="{Binding OwnerRead}" AutomationProperties.Name="Owner read"/>
+                <CheckBox Grid.Row="1" Grid.Column="2" IsChecked="{Binding OwnerWrite}" AutomationProperties.Name="Owner write"/>
+                <CheckBox Grid.Row="1" Grid.Column="3" IsChecked="{Binding OwnerExec}" AutomationProperties.Name="Owner execute"/>
+                <TextBlock Grid.Row="2" Text="Group" Margin="0,4"/>
+                <CheckBox Grid.Row="2" Grid.Column="1" IsChecked="{Binding GroupRead}" AutomationProperties.Name="Group read"/>
+                <CheckBox Grid.Row="2" Grid.Column="2" IsChecked="{Binding GroupWrite}" AutomationProperties.Name="Group write"/>
+                <CheckBox Grid.Row="2" Grid.Column="3" IsChecked="{Binding GroupExec}" AutomationProperties.Name="Group execute"/>
+                <TextBlock Grid.Row="3" Text="Others" Margin="0,4"/>
+                <CheckBox Grid.Row="3" Grid.Column="1" IsChecked="{Binding OtherRead}" AutomationProperties.Name="Others read"/>
+                <CheckBox Grid.Row="3" Grid.Column="2" IsChecked="{Binding OtherWrite}" AutomationProperties.Name="Others write"/>
+                <CheckBox Grid.Row="3" Grid.Column="3" IsChecked="{Binding OtherExec}" AutomationProperties.Name="Others execute"/>
+            </Grid>
+            <TextBlock Text="Octal" Style="{StaticResource Text.Label}" Margin="0,12,0,0"/>
+            <TextBox Text="{Binding Octal, UpdateSourceTrigger=PropertyChanged}" Width="90" HorizontalAlignment="Left" FontFamily="{StaticResource Font.Mono}" AutomationProperties.Name="Octal mode"/>
+            <TextBlock Style="{StaticResource Text.Error}" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToVis}}" Margin="0,6,0,0"/>
+            <CheckBox Content="Apply to everything inside this folder" IsChecked="{Binding Recursive}" Margin="0,12,0,0" Visibility="{Binding IsDirectory, Converter={StaticResource BoolToVis}}"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="Apply" Command="{Binding ApplyCommand}" IsDefault="True" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" MinWidth="88"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:GenerateKeyDialog}">
+        <StackPanel>
+            <TextBlock Text="Name (also used as the key comment)" Style="{StaticResource Text.Label}"/>
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" c:Ui.FocusOnLoad="True" AutomationProperties.Name="Key name"/>
+            <TextBlock Text="Algorithm" Style="{StaticResource Text.Label}" Margin="0,10,0,0"/>
+            <ComboBox ItemsSource="{Binding Algorithms}" SelectedItem="{Binding Algorithm}" DisplayMemberPath="Label" SelectedIndex="0" AutomationProperties.Name="Algorithm"/>
+            <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,8,0,0" Text="The private key is generated on this PC and stored only in the encrypted vault. The public key is copied to the clipboard."/>
+            <TextBlock Style="{StaticResource Text.Error}" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToVis}}" Margin="0,8,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="Generate" Command="{Binding GenerateCommand}" IsDefault="True" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" MinWidth="88"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+</ResourceDictionary>
