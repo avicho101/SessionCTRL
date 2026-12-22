@@ -325,9 +325,9 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("open.vault", "Vault: credentials, keys and known hosts", "Open", null, () => OpenVault("credentials", null));
         c.Add("open.keys", "SSH keys", "Open", null, () => OpenVault("keys", null));
         c.Add("open.hosts", "Known hosts", "Open", null, () => OpenVault("hosts", null));
-        c.Add("open.tftp", "TFTP server", "Open", null, OpenTftp);
+        c.Add("open.tftp", "TFTP server & client (serve a folder, GET/PUT files)", "Open", null, OpenTftp);
         c.Add("tftp.toggle", "TFTP server: start or stop", "Tools", null, () => Hub.Fire(ToggleTftpAsync));
-        c.Add("open.smbcopy", "SMB file copy between Windows PCs", "Open", null, OpenSmbCopy);
+        c.Add("open.smbcopy", "SMB copy & sync (SHA-256 verify, retry, mirror)", "Open", null, OpenSmbCopy);
         c.Add("open.snippets", "Snippets", "Open", null, () => OpenSingleton(() => new SnippetsViewModel(this, Hub)));
         c.Add("open.powershell", "PowerShell sessions", "Open", null, () => OpenPowerShell());
         c.Add("powershell.new", "New PowerShell session", "Tools", null, () => OpenPowerShell(null, newSession: true));

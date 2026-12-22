@@ -134,7 +134,7 @@
                     <StackPanel>
                         <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.PowerShell}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
                         <TextBlock Text="PowerShell sessions" Style="{StaticResource ActionTitle}"/>
-                        <TextBlock Text="Local consoles, remote consoles, quick commands and scripts" Style="{StaticResource Text.Small}"/>
+                        <TextBlock Text="Local &amp; remote consoles, quick commands, scripts and elevated sessions" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding OpenServicesCommand}" AutomationProperties.Name="Services">
@@ -155,28 +155,35 @@
                     <StackPanel>
                         <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Globe}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
                         <TextBlock Text="Network tools" Style="{StaticResource ActionTitle}"/>
-                        <TextBlock Text="Ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN" Style="{StaticResource Text.Small}"/>
+                        <TextBlock Text="Ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding OpenFolderSyncCommand}" AutomationProperties.Name="Folder sync / mirror">
                     <StackPanel>
                         <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Transfer}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
                         <TextBlock Text="Folder sync / mirror" Style="{StaticResource ActionTitle}"/>
-                        <TextBlock Text="Copy new and changed files one way; preview first, optional mirror deletes" Style="{StaticResource Text.Small}"/>
+                        <TextBlock Text="Copy new and changed files one way; preview first, optional mirror deletes" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Button>
-                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenSmbCopyCommand}" AutomationProperties.Name="SMB file copy">
+                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenSmbCopyCommand}" AutomationProperties.Name="SMB file copy and sync">
                     <StackPanel>
                         <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Transfer}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
-                        <TextBlock Text="SMB file copy" Style="{StaticResource ActionTitle}"/>
-                        <TextBlock Text="Fast copy to or from another Windows PC over SMB" Style="{StaticResource Text.Small}"/>
+                        <TextBlock Text="SMB copy &amp; sync" Style="{StaticResource ActionTitle}"/>
+                        <TextBlock Text="Fast copy over SMB with SHA-256 verify, retry failed files, Sync/mirror and recent paths" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Button>
-                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenTftpCommand}" AutomationProperties.Name="TFTP server">
+                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenTftpCommand}" AutomationProperties.Name="TFTP server and client">
                     <StackPanel>
                         <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Server}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
-                        <TextBlock Text="TFTP server" Style="{StaticResource ActionTitle}"/>
-                        <TextBlock Text="Serve a folder to switches, phones and boot loaders" Style="{StaticResource Text.Small}"/>
+                        <TextBlock Text="TFTP server &amp; client" Style="{StaticResource ActionTitle}"/>
+                        <TextBlock Text="Serve a folder to devices and GET/PUT files with the built-in TFTP client" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenVaultCommand}" AutomationProperties.Name="Vault and KeePass">
+                    <StackPanel>
+                        <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Shield}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
+                        <TextBlock Text="Vault &amp; KeePass" Style="{StaticResource ActionTitle}"/>
+                        <TextBlock Text="Credentials, KeePass import, password generator; copied secrets clear after 30 s" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding OpenShortcutsCommand}" AutomationProperties.Name="Shortcuts">

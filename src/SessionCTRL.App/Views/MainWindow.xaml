@@ -197,8 +197,8 @@
                                     <MenuItem Header="Shortcuts" Click="OnOpenShortcuts" c:Ui.Icon="{StaticResource Icon.Bookmark}"/>
                                     <Separator/>
                                     <MenuItem Header="Snippets" Click="OnOpenSnippets" c:Ui.Icon="{StaticResource Icon.Snippet}"/>
-                                    <MenuItem Header="TFTP server" Click="OnOpenTftp" c:Ui.Icon="{StaticResource Icon.Server}"/>
-                                    <MenuItem Header="SMB file copy" Click="OnOpenSmbCopy" c:Ui.Icon="{StaticResource Icon.Transfer}"/>
+                                    <MenuItem Header="TFTP server &amp; client" Click="OnOpenTftp" c:Ui.Icon="{StaticResource Icon.Server}"/>
+                                    <MenuItem Header="SMB copy &amp; sync" Click="OnOpenSmbCopy" c:Ui.Icon="{StaticResource Icon.Transfer}"/>
                                     <MenuItem Header="Start page" Click="OnOpenStart" c:Ui.Icon="{StaticResource Icon.Home}"/>
                                     <Separator/>
                                     <MenuItem Header="Import sessions…" Click="OnImport" c:Ui.Icon="{StaticResource Icon.Import}" ToolTip="Import SessionCTRL JSON, .rdp files, OpenSSH config, mRemoteNG XML exports and MobaXterm sessions"/>
