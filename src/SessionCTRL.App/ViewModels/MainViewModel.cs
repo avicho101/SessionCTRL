@@ -244,7 +244,7 @@ public sealed partial class MainViewModel : ObservableObject
             AddTab(tab);
         }
         else SelectedTab = tab;
-        if (newSession || !string.IsNullOrWhiteSpace(command)) tab.NewSession(command);
+        if (newSession || !string.IsNullOrWhiteSpace(command)) tab.NewSession(initialCommand: command);
         return tab;
     }
 

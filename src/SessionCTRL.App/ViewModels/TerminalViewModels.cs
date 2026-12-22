@@ -26,6 +26,25 @@ public interface ITerminalSurface
     Task<string?> GetBufferTextAsync();
 }
 
+/// <summary>What the WebView2/xterm.js terminal control needs from whatever owns a terminal surface (SSH pane or local PowerShell).</summary>
+public interface ITerminalPane
+{
+    ITerminalSurface? Surface { get; set; }
+    string? RemoteTitle { get; set; }
+    bool IsFocused { get; set; }
+    Session? TerminalSession { get; }
+    string? TerminalSchemeName { get; }
+    bool ShouldFocus { get; }
+    byte[] Subscribe(Action<byte[]> handler);
+    void Unsubscribe(Action<byte[]> handler);
+    void Resize(uint cols, uint rows);
+    void Input(string text);
+    void InputBinary(byte[] data);
+    void RequestPaste();
+    void Focused();
+    void Bell();
+}
+
 /// <summary>Bounded buffer of recent output so a re-created terminal view can restore the screen.</summary>
 public sealed class ReplayBuffer
 {
@@ -58,7 +77,7 @@ public sealed class ReplayBuffer
 }
 
 /// <summary>One terminal surface. The primary pane is the session's main shell; extra panes open more shells on the same connection.</summary>
-public sealed partial class TerminalPaneViewModel : ObservableObject, IDisposable
+public sealed partial class TerminalPaneViewModel : ObservableObject, IDisposable, ITerminalPane
 {
     private readonly object _gate = new();
     private readonly ReplayBuffer _replay = new();
@@ -73,9 +92,14 @@ public sealed partial class TerminalPaneViewModel : ObservableObject, IDisposabl
     }
 
     public TerminalTabViewModel Tab { get; }
+    public Session? TerminalSession => Tab.SessionModel;
+    public string? TerminalSchemeName => null;
     public bool IsPrimary { get; }
     public Guid Id { get; } = Guid.NewGuid();
     public ITerminalSurface? Surface { get; set; }
+    public bool ShouldFocus => Tab.ActivePane == this && Tab.IsSelected;
+    public void Focused() { Tab.ActivePane = this; IsFocused = true; }
+    public void Bell() { if (!Tab.IsSelected) Tab.HasActivity = true; }
     [ObservableProperty] private string? _remoteTitle;
     [ObservableProperty] private bool _isFocused;
     [ObservableProperty] private bool _isClosed;

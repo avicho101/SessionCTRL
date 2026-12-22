@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -12,190 +13,269 @@ using SessionCTRL.Infrastructure.Storage;
 
 namespace SessionCTRL.App.ViewModels;
 
-/// <summary>One persistent local PowerShell process shown in the PowerShell section.</summary>
-public sealed partial class PowerShellSessionViewModel : ObservableObject, IDisposable
+public sealed record QuickCommandGroup(string Name, IReadOnlyList<QuickCommand> Commands);
+
+/// <summary>
+/// One persistent local PowerShell session rendered by the xterm.js terminal (ConPTY). It behaves like a
+/// regular interactive PowerShell console: PSReadLine colours, history, Tab completion menu, Ctrl+C, etc.
+/// Elevated sessions are bridged into the tab through SessionCTRL's elevated helper; no external PowerShell
+/// window is opened.
+/// </summary>
+public sealed partial class PowerShellSessionViewModel : ObservableObject, ITerminalPane, IDisposable
 {
-    private const int MaxOutput = 260_000;
     private readonly Hub _hub;
-    private readonly List<string> _history = new();
-    private int _historyIndex;
-    private LocalPowerShellProcess? _process;
+    private readonly ReplayBuffer _replay = new();
+    private readonly List<Action<byte[]>> _subscribers = new();
+    private readonly object _gate = new();
+    private IPowerShellPty? _pty;
+    private CancellationTokenSource? _startCts;
+    private uint _cols = 120, _rows = 32;
     private bool _disposed;
 
-    public PowerShellSessionViewModel(Hub hub, string title, string? workingDirectory = null)
+    public PowerShellSessionViewModel(Hub hub, string title, string? workingDirectory, bool elevated)
     {
         _hub = hub;
         Title = title;
+        IsElevated = elevated;
         WorkingDirectory = Directory.Exists(workingDirectory) ? workingDirectory! : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        Start();
+        if (elevated)
+        {
+            StatusText = "Waiting for elevation…";
+            ShellName = "PowerShell";
+            _ = StartElevatedAsync();
+        }
+        else StartLocal();
     }
 
+    public Guid Id { get; } = Guid.NewGuid();
     public string Title { get; }
-    [ObservableProperty] private string _output = "";
-    [ObservableProperty] private string _input = "";
+    public bool IsElevated { get; }
+    public ITerminalSurface? Surface { get; set; }
+    public Session? TerminalSession => null;
+    public string? TerminalSchemeName => "SessionCTRL Mist";
+    public bool ShouldFocus => IsFocused;
+
+    [ObservableProperty] private string? _remoteTitle;
+    [ObservableProperty] private bool _isFocused;
     [ObservableProperty] private string _workingDirectory;
+    [ObservableProperty] private string _shellName = "PowerShell";
     [ObservableProperty] private string _statusText = "Starting…";
     [ObservableProperty] private bool _isRunning;
-    [ObservableProperty] private bool _isBusy;
-    [ObservableProperty] private string? _shellName;
 
-    public string Prompt => $">";
-    public bool HasOutput => Output.Length > 0;
-    partial void OnOutputChanged(string value) => OnPropertyChanged(nameof(HasOutput));
+    partial void OnIsRunningChanged(bool value) => OnPropertyChanged(nameof(IsStopped));
 
-    private void Start()
+    public bool IsStopped => !IsRunning;
+    public bool ShowElevatedBadge => IsElevated;
+
+    private void StartLocal()
     {
         try
         {
-            _process = new LocalPowerShellProcess(WorkingDirectory);
-            _process.OutputReceived += line => Services.Hub.OnUi(() => AppendLine(line));
-            _process.Exited += () => Services.Hub.OnUi(OnExited);
-            ShellName = _process.ShellName;
+            var pty = new ConPtySession(WorkingDirectory, _cols, _rows);
+            AttachPty(pty);
+            ShellName = pty.ShellName;
             IsRunning = true;
             StatusText = "Ready";
-            AppendNotice($"{_process.ShellName} · PID {_process.ProcessId} · {WorkingDirectory}");
-            AppendNotice("Type a command and press Enter, or run a quick command or saved script from the left.");
+            _hub.Log.Info("powershell", $"{Title}: started {pty.ShellName} PID {pty.ProcessId} in {WorkingDirectory}");
+            _ = InitializeShellAsync(pty);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException or DllNotFoundException or EntryPointNotFoundException)
         {
             IsRunning = false;
             StatusText = "Could not start";
-            AppendNotice("Could not start PowerShell: " + ex.Message);
-            _hub.Log.Error("powershell", "Could not start local PowerShell", ex);
+            _hub.Log.Error("powershell", $"{Title}: could not start interactive PowerShell", ex);
+            _hub.Notify.Error("Could not start PowerShell", ex.Message);
         }
     }
 
-    private void OnExited()
+    private async Task StartElevatedAsync()
     {
-        IsRunning = false;
-        IsBusy = false;
-        StatusText = "Stopped";
-        AppendNotice("PowerShell session ended. Press Restart to start a new process.");
-        OnPropertyChanged(nameof(IsRunning));
-    }
-
-    public void AppendNotice(string text) => AppendLine("\x0001" + text);
-
-    private void AppendLine(string line)
-    {
-        var notice = line.StartsWith('\x0001');
-        if (notice) line = line[1..];
-        var text = Output.Length > 0 && !Output.EndsWith('\n') ? Output + "\n" : Output;
-        text += line + "\n";
-        if (text.Length > MaxOutput) text = text[^MaxOutput..];
-        // Set through the property so binding updates; trim excess only when needed.
-        Output = text;
-    }
-
-    private void AppendPrompt(string script)
-    {
-        var first = script.Replace("\r", "").Split('\n')[0];
-        if (first.Length > 160) first = first[..160] + "…";
-        AppendLine($"PS {WorkingDirectory}> {first}");
-    }
-
-    public async Task SendAsync(string script)
-    {
-        script = script.TrimEnd();
-        if (script.Length == 0) return;
-        if (!IsRunning || _process is not { IsRunning: true })
-        {
-            AppendNotice("The session is stopped. Press Restart, then run the command again.");
-            return;
-        }
-        if (IsBusy)
-        {
-            AppendNotice("A command is still running. Wait for it to finish or press Stop.");
-            return;
-        }
-        _history.Add(script);
-        _historyIndex = _history.Count;
-        AppendPrompt(script);
-        IsBusy = true;
-        StatusText = "Running…";
+        _startCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _startCts = cts;
         try
         {
-            var ok = await _process.RunAsync(script);
-            if (!ok && !_process.IsRunning) OnExited();
+            var pty = await ElevatedPowerShellPty.StartAsync(WorkingDirectory, _cols, _rows, cts.Token);
+            if (_disposed) { pty.Dispose(); return; }
+            AttachPty(pty);
+            ShellName = "PowerShell";
+            IsRunning = true;
+            StatusText = "Elevated · Ready";
+            _hub.Log.Info("powershell", $"{Title}: elevated embedded PowerShell helper PID {pty.ProcessId} in {WorkingDirectory}");
+            _ = InitializeShellAsync(pty);
         }
-        catch (Exception ex)
+        catch (OperationCanceledException)
         {
-            AppendNotice("Command failed: " + ex.Message);
+            if (_disposed) return;
+            StatusText = "Elevation cancelled";
+            _hub.Notify.Info("Elevation cancelled", $"“{Title}” was not started. Press Restart to try again.");
         }
-        finally
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            if (!_disposed)
-            {
-                IsBusy = false;
-                if (IsRunning) StatusText = "Ready";
-            }
+            if (_disposed) return;
+            StatusText = "Elevation failed";
+            _hub.Log.Warn("powershell", $"{Title}: elevation failed: {ex.Message}");
+            _hub.Notify.Error("Could not start elevated PowerShell", ex.Message);
         }
     }
 
-    public void PreviousCommand()
+    private void AttachPty(IPowerShellPty pty)
     {
-        if (_history.Count == 0) return;
-        _historyIndex = Math.Max(0, _historyIndex - 1);
-        Input = _history[_historyIndex];
+        _pty = pty;
+        pty.OutputReceived += data => { if (ReferenceEquals(_pty, pty) && !_disposed) OnPtyOutput(data); };
+        pty.Exited += code =>
+        {
+            if (!ReferenceEquals(_pty, pty) || _disposed) return;
+            Services.Hub.OnUi(() => OnPtyExited(code));
+        };
     }
 
-    public void NextCommand()
+    /// <summary>Configures PSReadLine for the interactive console (Tab completion menu, inline predictions, history).</summary>
+    private async Task InitializeShellAsync(IPowerShellPty pty)
     {
-        if (_history.Count == 0) return;
-        if (_historyIndex < _history.Count - 1) Input = _history[++_historyIndex];
-        else { _historyIndex = _history.Count; Input = ""; }
+        try { await Task.Delay(1100).ConfigureAwait(false); } catch (Exception) { }
+        if (_disposed || !ReferenceEquals(_pty, pty) || !pty.IsRunning) return;
+        const string setup =
+            "$ProgressPreference='SilentlyContinue'; $OutputEncoding=[Console]::OutputEncoding; " +
+            "if (Get-Command Set-PSReadLineOption -ErrorAction SilentlyContinue) { " +
+            "try { Set-PSReadLineOption -PredictionSource HistoryAndPlugin -PredictionViewStyle InlineView } catch {}; " +
+            "try { Set-PSReadLineOption -MaximumHistoryCount 2000 } catch {}; " +
+            "try { Set-PSReadLineKeyHandler -Key Tab -Function MenuComplete } catch {} }; Clear-Host";
+        try { pty.Write(Encoding.UTF8.GetBytes(setup + "\r")); } catch (Exception) { }
     }
 
-    public void Stop()
+    private void OnPtyOutput(byte[] data)
     {
-        if (_process == null) return;
-        AppendNotice("Stopping PowerShell…");
-        _process.Stop();
+        Action<byte[]>[] subs;
+        lock (_gate)
+        {
+            _replay.Add(data);
+            subs = _subscribers.ToArray();
+        }
+        foreach (var s in subs)
+        {
+            try { s(data); } catch (Exception) { }
+        }
     }
+
+    private void OnPtyExited(int code)
+    {
+        if (_disposed) return;
+        IsRunning = false;
+        StatusText = "Stopped";
+        var notice = Encoding.UTF8.GetBytes($"\r\n\x1b[38;5;244m[SessionCTRL] PowerShell session ended (exit code {code}). Press Restart to start a new process.\x1b[0m\r\n");
+        OnPtyOutput(notice);
+    }
+
+    private void EmitLocalNotice(string text)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text);
+        Action<byte[]>[] subs;
+        lock (_gate)
+        {
+            _replay.Add(bytes);
+            subs = _subscribers.ToArray();
+        }
+        foreach (var s in subs) { try { s(bytes); } catch (Exception) { } }
+    }
+
+    // ---------------------------------------------------------------- ITerminalPane
+
+    public byte[] Subscribe(Action<byte[]> handler)
+    {
+        lock (_gate)
+        {
+            _subscribers.Add(handler);
+            return _replay.Snapshot();
+        }
+    }
+
+    public void Unsubscribe(Action<byte[]> handler) { lock (_gate) _subscribers.Remove(handler); }
+
+    public void Resize(uint cols, uint rows)
+    {
+        _cols = Math.Clamp(cols, 2, 1000);
+        _rows = Math.Clamp(rows, 2, 500);
+        _pty?.Resize(_cols, _rows);
+    }
+
+    public void Input(string text) => WriteRaw(Encoding.UTF8.GetBytes(text));
+    public void InputBinary(byte[] data) => WriteRaw(data);
+
+    public void RequestPaste()
+    {
+        string text;
+        try { text = Clipboard.ContainsText() ? Clipboard.GetText() : ""; }
+        catch (System.Runtime.InteropServices.COMException) { return; }
+        if (text.Length > 0) Input(text);
+    }
+
+    public void Focused() => IsFocused = true;
+    public void Bell() { }
+
+    // ---------------------------------------------------------------- commands from the view model
+
+    public void WriteRaw(byte[] data)
+    {
+        if (_disposed || !IsRunning) return;
+        try { _pty?.Write(data); } catch (Exception) { }
+    }
+
+    public void WriteText(string text) => WriteRaw(Encoding.UTF8.GetBytes(text));
+
+    /// <summary>Types a command in the console and presses Enter.</summary>
+    public void SendLine(string command) => WriteText(command + "\r");
+
+    /// <summary>Sends Ctrl+C to the console (does not close the session).</summary>
+    public void Stop() => WriteRaw(new byte[] { 3 });
 
     public void Restart()
     {
-        DisposeProcess();
-        AppendNotice("Restarting…");
-        Start();
+        if (_disposed) return;
+        DisposePty();
+        IsRunning = false;
+        StatusText = IsElevated ? "Waiting for elevation…" : "Starting…";
+        EmitLocalNotice("\r\n\x1b[2J\x1b[3J\x1b[H\x1b[38;5;244m[SessionCTRL] Restarting PowerShell…\x1b[0m\r\n");
+        lock (_gate) _replay.Clear();
+        if (IsElevated) _ = StartElevatedAsync();
+        else StartLocal();
     }
 
-    public async Task ChangeDirectoryAsync(string path)
+    public void ChangeDirectory(string path)
     {
         if (!Directory.Exists(path)) return;
         WorkingDirectory = path;
-        if (IsRunning) await SendAsync($"Set-Location -LiteralPath '{path.Replace("'", "''")}'");
+        if (IsRunning) SendLine($"Set-Location -LiteralPath '{path.Replace("'", "''")}'");
     }
 
-    public void ClearOutput() => Output = "";
-
-    private void DisposeProcess()
+    private void DisposePty()
     {
-        var p = _process;
-        _process = null;
-        if (p == null) return;
-        try { p.Dispose(); } catch (Exception) { }
+        var pty = _pty;
+        _pty = null;
+        if (pty == null) return;
+        try { pty.Dispose(); } catch (Exception) { }
     }
 
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        DisposeProcess();
+        try { _startCts?.Cancel(); } catch (Exception) { }
+        DisposePty();
+        lock (_gate) { _subscribers.Clear(); _replay.Clear(); }
     }
 }
 
-public sealed record QuickCommandGroup(string Name, IReadOnlyList<QuickCommand> Commands);
-
 /// <summary>
-/// The PowerShell section: several persistent local PowerShell sessions, one-click quick commands,
-/// a saved script library and console output tools.
+/// The PowerShell section: persistent interactive PowerShell consoles (xterm.js + ConPTY / PSReadLine), an
+/// ISE-style script editor with word completion, quick commands, saved scripts and embedded elevated sessions.
 /// </summary>
 public sealed partial class PowerShellViewModel : TabViewModel
 {
     private readonly MainViewModel _main;
     private readonly Hub _hub;
     private int _sessionCounter;
+    private int _runCounter;
 
     public PowerShellViewModel(MainViewModel main, Hub hub)
     {
@@ -208,6 +288,7 @@ public sealed partial class PowerShellViewModel : TabViewModel
         hub.Store.Changed += (_, e) => { if (e.Kind == DataKind.PowerShellScripts) Hub.OnUi(ReloadScripts); };
         ReloadScripts();
         NewSession();
+        _ = PowerShellCompletionCatalog.LoadAsync();
     }
 
     public override string IconKey => "Icon.PowerShell";
@@ -215,17 +296,21 @@ public sealed partial class PowerShellViewModel : TabViewModel
     public ObservableCollection<PowerShellScript> Scripts { get; } = new();
     public IReadOnlyList<QuickCommandGroup> QuickGroups { get; }
     [ObservableProperty] private PowerShellSessionViewModel? _selectedSession;
+    [ObservableProperty] private string _scriptText = "";
     [ObservableProperty] private bool _isEditingScript;
     [ObservableProperty] private Guid? _editScriptId;
     [ObservableProperty] private string _editScriptName = "";
     [ObservableProperty] private string _editScriptDescription = "";
-    [ObservableProperty] private string _editScriptBody = "";
     [ObservableProperty] private string? _scriptError;
 
     public bool HasSessions => Sessions.Count > 0;
     public bool HasScripts => Scripts.Count > 0;
     public string SessionCountLabel => $"{Sessions.Count} session{(Sessions.Count == 1 ? "" : "s")}";
-    public string ScriptEditorTitle => EditScriptId == null ? "New PowerShell script" : "Edit PowerShell script";
+    public string ScriptEditorTitle => EditScriptId == null ? "New saved script" : "Editing saved script";
+    public string EditorScriptLabel => IsEditingScript ? (string.IsNullOrWhiteSpace(EditScriptName) ? "Unsaved script" : EditScriptName) : "Untitled script";
+
+    partial void OnEditScriptNameChanged(string value) => OnPropertyChanged(nameof(EditorScriptLabel));
+    partial void OnIsEditingScriptChanged(bool value) => OnPropertyChanged(nameof(EditorScriptLabel));
 
     public void NotifySessionsChanged()
     {
@@ -235,28 +320,37 @@ public sealed partial class PowerShellViewModel : TabViewModel
 
     private void ReloadScripts()
     {
-        var keep = EditScriptId;
         Scripts.Clear();
         foreach (var s in _hub.Store.PowerShellScripts) Scripts.Add(s);
         OnPropertyChanged(nameof(HasScripts));
     }
 
-    public PowerShellSessionViewModel NewSession(string? initialCommand = null, string? workingDirectory = null)
+    public PowerShellSessionViewModel NewSession(bool elevated = false, string? initialCommand = null)
     {
-        // Pick the first unused number so closing tabs does not make names jump.
         var used = Sessions.Select(s => s.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string title;
-        do { title = "PowerShell " + (++_sessionCounter); } while (used.Contains(title));
-        var session = new PowerShellSessionViewModel(_hub, title, workingDirectory ?? SelectedSession?.WorkingDirectory);
+        do { title = (elevated ? "Admin PowerShell " : "PowerShell ") + (++_sessionCounter); } while (used.Contains(title));
+        var session = new PowerShellSessionViewModel(_hub, title, SelectedSession?.WorkingDirectory, elevated);
         Sessions.Add(session);
         SelectedSession = session;
         NotifySessionsChanged();
-        if (!string.IsNullOrWhiteSpace(initialCommand)) _hub.Fire(() => session.SendAsync(initialCommand), "PowerShell command failed");
+        if (!string.IsNullOrWhiteSpace(initialCommand))
+        {
+            _hub.Fire(async () =>
+            {
+                var tries = 0;
+                while (!session.IsRunning && tries++ < 120) await Task.Delay(100);
+                if (session.IsRunning) session.SendLine(initialCommand);
+            }, "PowerShell command failed");
+        }
         return session;
     }
 
     [RelayCommand]
     private void New() => NewSession();
+
+    [RelayCommand]
+    private void NewElevated() => NewSession(elevated: true);
 
     [RelayCommand]
     private void CloseSession(PowerShellSessionViewModel? session)
@@ -278,101 +372,120 @@ public sealed partial class PowerShellViewModel : TabViewModel
     private void StopSession() => SelectedSession?.Stop();
 
     [RelayCommand]
-    private void ClearOutput() => SelectedSession?.ClearOutput();
-
-    [RelayCommand]
-    private void CopyOutput()
-    {
-        if (SelectedSession is not { Output.Length: > 0 } s) return;
-        try { Clipboard.SetText(s.Output); _hub.Notify.Info("Output copied", $"{s.Output.Length:N0} characters copied to the clipboard."); }
-        catch (System.Runtime.InteropServices.COMException) { _hub.Notify.Warning("The clipboard is busy", "Try copying again."); }
-    }
-
-    [RelayCommand]
-    private void SaveOutput() => _hub.Fire(async () =>
-    {
-        if (SelectedSession is not { Output.Length: > 0 } s) { _hub.Notify.Info("Nothing to save yet", "Run a command first."); return; }
-        var file = FilePicker.Save("Save PowerShell output", "Text files (*.txt)|*.txt|Log files (*.log)|*.log|All files (*.*)|*.*",
-            $"powershell-{DateTime.Now:yyyy-MM-dd-HHmm}.txt");
-        if (file == null) return;
-        await File.WriteAllTextAsync(file, s.Output, new UTF8Encoding(false));
-        _hub.Notify.Success("PowerShell output saved", Path.GetFileName(file));
-    }, "Could not save PowerShell output");
-
-    [RelayCommand]
     private void ChangeFolder()
     {
         if (SelectedSession is not { } s) return;
         var folder = FilePicker.Folder("Choose PowerShell working folder", s.WorkingDirectory);
-        if (folder != null) _hub.Fire(() => s.ChangeDirectoryAsync(folder), "Could not change folder");
+        if (folder != null) s.ChangeDirectory(folder);
     }
 
     [RelayCommand]
-    private void OpenExternal()
+    private void CopyOutput() => _hub.Fire(async () =>
     {
-        var cwd = SelectedSession?.WorkingDirectory;
-        try
-        {
-            var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe")
-            {
-                UseShellExecute = true,
-                WorkingDirectory = Directory.Exists(cwd) ? cwd! : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            };
-            System.Diagnostics.Process.Start(psi);
-        }
-        catch (Exception ex) { _hub.Notify.Error("Could not open PowerShell", ex.Message); }
-    }
+        var surface = SelectedSession?.Surface;
+        var text = surface == null ? null : await surface.GetBufferTextAsync();
+        if (string.IsNullOrEmpty(text)) { _hub.Notify.Info("Nothing to copy yet", "Run a command first."); return; }
+        try { Clipboard.SetText(text); _hub.Notify.Info("Console text copied", $"{text.Length:N0} characters copied to the clipboard."); }
+        catch (System.Runtime.InteropServices.COMException) { _hub.Notify.Warning("The clipboard is busy", "Try copying again."); }
+    }, "Could not copy console text");
 
     [RelayCommand]
-    private void OpenElevated()
+    private void SaveOutput() => _hub.Fire(async () =>
     {
-        try { LocalPowerShellProcess.OpenElevated(SelectedSession?.WorkingDirectory); }
-        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { /* UAC cancelled */ }
-        catch (Exception ex) { _hub.Notify.Error("Could not open elevated PowerShell", ex.Message); }
+        var surface = SelectedSession?.Surface;
+        var text = surface == null ? null : await surface.GetBufferTextAsync();
+        if (string.IsNullOrEmpty(text)) { _hub.Notify.Info("Nothing to save yet", "Run a command first."); return; }
+        var file = FilePicker.Save("Save PowerShell output", "Text files (*.txt)|*.txt|Log files (*.log)|*.log|All files (*.*)|*.*",
+            $"powershell-{DateTime.Now:yyyy-MM-dd-HHmm}.txt");
+        if (file == null) return;
+        await File.WriteAllTextAsync(file, text, new UTF8Encoding(false));
+        _hub.Notify.Success("PowerShell output saved", Path.GetFileName(file));
+    }, "Could not save PowerShell output");
+
+    [RelayCommand]
+    private void ClearOutput()
+    {
+        SelectedSession?.Surface?.ClearScreen();
+        SelectedSession?.Surface?.FocusTerminal();
     }
+
+    // ---------------------------------------------------------------- quick commands & scripts
 
     [RelayCommand]
     private void RunQuickCommand(QuickCommand? command)
     {
         if (command == null) return;
         var session = SelectedSession ?? NewSession();
-        session.Input = command.Command;
-        _hub.Fire(() => session.SendAsync(command.Command), "PowerShell command failed");
+        if (!session.IsRunning) { _hub.Notify.Warning($"{session.Title} is not running", "Press Restart first."); return; }
+        session.SendLine(command.Command);
+        session.Surface?.FocusTerminal();
     }
 
     [RelayCommand]
     private void InsertQuickCommand(QuickCommand? command)
     {
-        if (command == null || SelectedSession is not { } s) return;
-        s.Input = string.IsNullOrEmpty(s.Input) ? command.Command : s.Input + " | " + command.Command;
+        if (command == null) return;
+        var sep = string.IsNullOrWhiteSpace(ScriptText) || ScriptText.EndsWith('\n') ? "" : "\n";
+        ScriptText = ScriptText + sep + command.Command + "\n";
     }
-
-    public void SubmitInput(PowerShellSessionViewModel? session = null)
-    {
-        var s = session ?? SelectedSession;
-        if (s == null) return;
-        var text = s.Input;
-        if (string.IsNullOrWhiteSpace(text)) return;
-        s.Input = "";
-        _hub.Fire(() => s.SendAsync(text), "PowerShell command failed");
-    }
-
-    [RelayCommand]
-    private void Submit() => SubmitInput();
 
     [RelayCommand]
     private void RunScript(PowerShellScript? script)
     {
-        if (script == null) return;
-        var session = SelectedSession ?? NewSession();
-        _hub.Fire(() => session.SendAsync(script.Body), "PowerShell script failed");
+        if (script != null) RunEditorText(script.Body, script.Name);
     }
 
     [RelayCommand]
     private void InsertScript(PowerShellScript? script)
     {
-        if (script == null || SelectedSession is not { } s) return;
-        s.Input = string.IsNullOrEmpty(s.Input) ? script.Body : s.Input + "\n" + script.Body;
+        if (script == null) return;
+        var sep = string.IsNullOrWhiteSpace(ScriptText) || ScriptText.EndsWith('\n') ? "" : "\n";
+        ScriptText = ScriptText + sep + script.Body.TrimEnd() + "\n";
+    }
+
+    /// <summary>
+    /// Runs a script in the active console session in the current scope (dot-sourced from a temporary .ps1
+    /// file, so variables/functions/location persist and multi-line scripts work).
+    /// </summary>
+    public void RunEditorText(string text, string? label = null)
+    {
+        text = text?.Trim() ?? "";
+        if (text.Length == 0) { _hub.Notify.Info("Nothing to run", "Type a command in the script editor first."); return; }
+        var session = SelectedSession ?? NewSession();
+        if (!session.IsRunning) { _hub.Notify.Warning($"{session.Title} is not running", "Press Restart, then run the script again."); return; }
+        try
+        {
+            var temp = Path.Combine(_hub.Paths.DataRoot, "temp");
+            Directory.CreateDirectory(temp);
+            CleanupOldRunFiles(temp);
+            var file = Path.Combine(temp, $"run-{session.Id:N}-{++_runCounter}.ps1");
+            File.WriteAllText(file, text + "\r\n", new UTF8Encoding(true));
+            session.SendLine($". '{file.Replace("'", "''")}'");
+            session.Surface?.FocusTerminal();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _hub.Notify.Error("Could not run the script", ex.Message);
+        }
+    }
+
+    private void CleanupOldRunFiles(string temp)
+    {
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(temp, "run-*.ps1"))
+            {
+                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(f) > TimeSpan.FromHours(1)) File.Delete(f);
+            }
+        }
+        catch (Exception) { }
+    }
+
+    [RelayCommand]
+    private void RunWholeScript()
+    {
+        if (SelectedSession is { IsRunning: true } session) session.Surface?.FocusTerminal();
+        RunEditorText(ScriptText);
     }
 
     [RelayCommand]
@@ -381,7 +494,7 @@ public sealed partial class PowerShellViewModel : TabViewModel
         EditScriptId = null;
         EditScriptName = "";
         EditScriptDescription = "";
-        EditScriptBody = "";
+        ScriptText = "";
         ScriptError = null;
         IsEditingScript = true;
         OnPropertyChanged(nameof(ScriptEditorTitle));
@@ -390,10 +503,12 @@ public sealed partial class PowerShellViewModel : TabViewModel
     [RelayCommand]
     private void SaveCurrentAsScript()
     {
-        if (SelectedSession is not { } s) return;
-        var body = !string.IsNullOrWhiteSpace(s.Input) ? s.Input : "";
-        NewScript();
-        EditScriptBody = body;
+        EditScriptId = null;
+        EditScriptName = "";
+        EditScriptDescription = "";
+        ScriptError = null;
+        IsEditingScript = true;
+        OnPropertyChanged(nameof(ScriptEditorTitle));
     }
 
     [RelayCommand]
@@ -403,7 +518,7 @@ public sealed partial class PowerShellViewModel : TabViewModel
         EditScriptId = script.Id;
         EditScriptName = script.Name;
         EditScriptDescription = script.Description ?? "";
-        EditScriptBody = script.Body;
+        ScriptText = script.Body;
         ScriptError = null;
         IsEditingScript = true;
         OnPropertyChanged(nameof(ScriptEditorTitle));
@@ -414,18 +529,19 @@ public sealed partial class PowerShellViewModel : TabViewModel
     {
         IsEditingScript = false;
         ScriptError = null;
+        EditScriptId = null;
     }
 
     [RelayCommand]
     private void SaveScript()
     {
         if (string.IsNullOrWhiteSpace(EditScriptName)) { ScriptError = "Give the script a name."; return; }
-        if (string.IsNullOrWhiteSpace(EditScriptBody)) { ScriptError = "The script is empty."; return; }
-        if (EditScriptBody.Length > 64 * 1024) { ScriptError = "Scripts are limited to 64 KB."; return; }
+        if (string.IsNullOrWhiteSpace(ScriptText)) { ScriptError = "The script is empty."; return; }
+        if (ScriptText.Length > 64 * 1024) { ScriptError = "Scripts are limited to 64 KB."; return; }
         var script = EditScriptId is { } id ? _hub.Store.GetPowerShellScript(id) ?? new PowerShellScript() : new PowerShellScript();
         script.Name = EditScriptName.Trim();
         script.Description = string.IsNullOrWhiteSpace(EditScriptDescription) ? null : EditScriptDescription.Trim();
-        script.Body = EditScriptBody;
+        script.Body = ScriptText;
         _hub.Store.SavePowerShellScript(script);
         EditScriptId = script.Id;
         IsEditingScript = false;
@@ -443,8 +559,13 @@ public sealed partial class PowerShellViewModel : TabViewModel
         _hub.Store.DeletePowerShellScript(id);
         IsEditingScript = false;
         EditScriptId = null;
+        ScriptError = null;
         ReloadScripts();
     }
+
+    public Task<IReadOnlyList<PowerShellCompletion>> GetCompletionsAsync() => PowerShellCompletionCatalog.LoadAsync();
+
+    public override void Focus() => SelectedSession?.Surface?.FocusTerminal();
 
     public override Task<bool> CloseAsync()
     {

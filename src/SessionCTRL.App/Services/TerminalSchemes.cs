@@ -44,6 +44,14 @@ public static class TerminalSchemes
                     "#9A9A9A", "#FF8888", "#88FF88", "#FFFF99", "#A8C4FF", "#FF9FFF", "#99FFFF", "#FFFFFF" }),
     };
 
+    /// <summary>Soft blue background used by the embedded PowerShell console and script editor (neither dark nor white).</summary>
+    public static TerminalScheme Mist { get; } = new("SessionCTRL Mist", "#DDE9F4", "#16202B", "#1F5FBF", "#9FC2E6",
+        new[] { "#16202B", "#B42318", "#166534", "#855700", "#1D4ED8", "#7E22CE", "#0E7490", "#64748B",
+                "#475569", "#DC2626", "#15803D", "#A16207", "#2563EB", "#9333EA", "#0891B2", "#0F172A" });
+
     public static TerminalScheme Get(string? name, bool darkUi)
-        => All.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)) ?? (darkUi ? All[0] : All[1]);
+    {
+        if (string.Equals(name, Mist.Name, StringComparison.OrdinalIgnoreCase)) return Mist;
+        return All.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)) ?? (darkUi ? All[0] : All[1]);
+    }
 }

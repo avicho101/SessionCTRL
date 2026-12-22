@@ -28,6 +28,13 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Elevated embedded PowerShell: this process was started with "runas" only to host a ConPTY behind a
+        // named pipe for the main SessionCTRL window. It creates no window and exits when the tab closes.
+        if (TryRunElevatedPtyHost(e.Args, out var helperExit))
+        {
+            Shutdown(helperExit);
+            return;
+        }
         // --data-dir <folder>: run against a separate data folder (portable use, testing). Each folder is its own instance.
         _dataDirArg = ParseDataDir(e.Args);
         var instanceKey = _dataDirArg == null ? "" : "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(_dataDirArg.ToUpperInvariant())))[..16];
@@ -154,6 +161,18 @@ public partial class App : Application
             hub.Notify.Warning("Saved secrets are unavailable", "The vault key for this Windows account is missing. Open Settings › Advanced to reset the vault.", "Open settings", () => main.OpenSettings("Advanced"));
         if (TerminalEnvironment.RuntimeVersion == null)
             hub.Notify.Warning("WebView2 Runtime is missing", "SSH terminals need the Microsoft Edge WebView2 Runtime. Install it from Microsoft, then restart SessionCTRL.");
+    }
+
+    private static bool TryRunElevatedPtyHost(string[] args, out int exitCode)
+    {
+        exitCode = 0;
+        var i = Array.FindIndex(args, a => string.Equals(a, "--elevated-pty", StringComparison.OrdinalIgnoreCase));
+        if (i < 0) return false;
+        if (i + 1 >= args.Length) return true;
+        var cwd = i + 2 < args.Length ? args[i + 2] : null;
+        try { exitCode = Infrastructure.PowerShell.ElevatedPtyHost.Run(args[i + 1], cwd); }
+        catch (Exception) { exitCode = 1; }
+        return true;
     }
 
     /// <summary>Swaps in a database restored from Settings › Advanced before anything opens it.</summary>

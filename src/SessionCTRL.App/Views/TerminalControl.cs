@@ -21,7 +21,7 @@ public sealed class TerminalControl : Border, ITerminalSurface
     private static readonly Regex ShellOwnedGesture = new(@"^(Ctrl|Alt)\+[A-Z]$", RegexOptions.Compiled);
 
     private WebView2? _web;
-    private TerminalPaneViewModel? _pane;
+    private ITerminalPane? _pane;
     private bool _pageReady;
     private bool _subscribed;
     private readonly object _outGate = new();
@@ -38,13 +38,13 @@ public sealed class TerminalControl : Border, ITerminalSurface
         _flushTimer.Tick += (_, _) => Flush();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
-        DataContextChanged += (_, _) => Attach(DataContext as TerminalPaneViewModel);
+        DataContextChanged += (_, _) => Attach(DataContext as ITerminalPane);
         Background = System.Windows.Media.Brushes.Transparent;
     }
 
     private static Hub Hub => App.Services.GetService(typeof(Hub)) as Hub ?? throw new InvalidOperationException();
 
-    private void Attach(TerminalPaneViewModel? pane)
+    private void Attach(ITerminalPane? pane)
     {
         if (_pane == pane) return;
         Detach();
@@ -192,7 +192,7 @@ public sealed class TerminalControl : Border, ITerminalSurface
                         if (snapshot.Length > 0) Post(new { t = "out", d = Convert.ToBase64String(snapshot) });
                     }
                     if (m.TryGetProperty("cols", out var c) && m.TryGetProperty("rows", out var r)) pane.Resize((uint)c.GetInt32(), (uint)r.GetInt32());
-                    if (pane.Tab.ActivePane == pane && pane.Tab.IsSelected) FocusTerminal();
+                    if (pane.ShouldFocus) FocusTerminal();
                 }
                 break;
             case "in":
@@ -224,7 +224,7 @@ public sealed class TerminalControl : Border, ITerminalSurface
                 if (m.TryGetProperty("g", out var g) && g.GetString() is { } gesture) Hub.Commands.TryExecute(gesture);
                 break;
             case "focus":
-                if (pane != null) { pane.Tab.ActivePane = pane; pane.IsFocused = true; }
+                pane?.Focused();
                 break;
             case "link":
                 if (m.TryGetProperty("url", out var url) && url.GetString() is { } u) OpenLink(u);
@@ -234,7 +234,7 @@ public sealed class TerminalControl : Border, ITerminalSurface
                     tcs.TrySetResult(m.TryGetProperty("d", out var dump) ? dump.GetString() ?? "" : "");
                 break;
             case "bell":
-                if (pane != null && !pane.Tab.IsSelected) pane.Tab.HasActivity = true;
+                pane?.Bell();
                 break;
         }
     }
@@ -291,9 +291,9 @@ public sealed class TerminalControl : Border, ITerminalSurface
     private object BuildOptions()
     {
         var hub = Hub;
-        var session = _pane?.Tab.SessionModel;
+        var session = _pane?.TerminalSession;
         var r = session != null ? hub.Settings.Resolve(session) : hub.Settings.Current.ConnectionDefaults;
-        var scheme = TerminalSchemes.Get(r.TerminalScheme, hub.Theme.IsDark);
+        var scheme = TerminalSchemes.Get(_pane?.TerminalSchemeName ?? r.TerminalScheme, hub.Theme.IsDark);
         var shortcuts = hub.Commands.AllGestures.Where(g => GestureText.IsGlobal(g) && !ShellOwnedGesture.IsMatch(g)).ToArray();
         return new
         {

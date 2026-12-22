@@ -20,7 +20,7 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
 - **Wake-on-LAN**: optional MAC address per session; **Wake PC and connect** sends the magic packet and connects as soon as the host answers
 - **Quick Reconnect** button on the title of any tab whose session is disconnected or failed
 - Built-in tools: a **TFTP server** (with large-block options) and **fast SMB file copy** to, from or between Windows PCs, with a *This PC* picker for local drives and folders
-- **PowerShell sessions section**: persistent local PowerShell consoles with command history, quick-command library, saved scripts, working-folder picker, elevated shell launch, and copy/save output
+- **PowerShell sessions section**: interactive ConPTY PowerShell consoles rendered with xterm.js and PSReadLine (colours, history, Tab completion menu, inline suggestions, Ctrl+C) plus an ISE-style script editor with PowerShell syntax highlighting, word completion (Ctrl+Space / Tab) and F5/F8 run; saved scripts, quick commands, working-folder picker, embedded elevated sessions through UAC with no external PowerShell window, and copy/save output
 - **Shortcuts manager**: visual card deck for URL, file, folder and PowerShell-command shortcuts with captured page screenshots and favicons; drag a URL straight from a browser's address bar onto the page to add it
 - Optional **Stay signed in while a session is connected** (Settings → General): keeps Windows from locking or signing out for inactivity mid-session, even under a domain inactivity policy
 - Import and export: SessionCTRL JSON (optionally encrypted, with secrets), `.rdp` files, OpenSSH `config`
@@ -235,14 +235,23 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
   start page, the title-bar icons or the command palette; they stay open in the workspace like other
   non-connection tabs.
 - **PowerShell section.** Open it from the title-bar PowerShell icon, *New › PowerShell sessions*, the
-  start page card or `open.powershell`. Each tab keeps one or more persistent local PowerShell sessions
-  (`pwsh` when installed, otherwise Windows PowerShell 5.1) with real command history (Up/Down), a
-  working-folder picker, Restart/Stop, an **Elevated** button that opens a separate administrator
-  PowerShell window, and Copy/Save/Clear output. The left sidebar offers a built-in **Quick commands**
-  library (computer summary, uptime, IP configuration, listening ports, active connections, DNS cache,
-  Wi-Fi profiles, top CPU/RAM processes, services, disks, large folders, recent system errors, firewall
-  profiles, local administrators) and a **Saved scripts** library stored in the local database
-  (`powershell_scripts`) that can be created, edited, deleted and run in one click.
+  start page card or `open.powershell`. It has two panes in every tab: an **ISE-style script editor**
+  (PowerShell syntax highlighting, line numbers, word completion popup for cmdlets, functions, aliases,
+  keywords, variables and common parameters; F5 runs the whole script, F8 runs the selection or current
+  line) above an **interactive PowerShell console** running in a real Windows pseudo console (ConPTY) and
+  rendered with the bundled xterm.js terminal. The console is the real PSReadLine experience: coloured
+  syntax as you type, history, Tab completion menu, inline predictions (PowerShell 7), Ctrl+C,
+  Read-Host prompts and native console programs. Each tab keeps one or more persistent local sessions
+  (`pwsh` when installed, otherwise Windows PowerShell 5.1) with a working-folder picker, Restart, Ctrl+C,
+  Copy/Save/Clear output and a light-blue "mist" background (not black and not white). The shield button
+  in the Sessions header starts a new **elevated** session: SessionCTRL relaunches its own executable with
+  `runas` in a hidden `--elevated-pty` helper mode that hosts the ConPTY PowerShell behind a named pipe,
+  so after the UAC prompt the administrator console appears inside the same tab, without opening an
+  external PowerShell window. The left sidebar offers a built-in **Quick commands** library (computer
+  summary, uptime, IP configuration, listening ports, active connections, DNS cache, Wi-Fi profiles, top
+  CPU/RAM processes, services, disks, large folders, recent system errors, firewall profiles, local
+  administrators) and a **Saved scripts** library stored in the local database (`powershell_scripts`)
+  that can be created, edited, deleted and run in one click.
 - **Shortcuts manager.** Open it from the title-bar bookmark icon, *New › Shortcuts*, the start page
   card or `open.shortcuts`. Shortcuts are shown as rounded cards with a live page screenshot, favicon,
   title, host/path and kind badge; click a card to open it (URL in the default browser, file/folder in
@@ -368,20 +377,34 @@ Fast file copy over Windows file sharing (SMB), for moving files between Windows
 Open the section with the PowerShell icon in the title bar, *New › PowerShell sessions*, the start
 page or the command palette (`open.powershell`). It is a regular tab that stays open like TFTP or SMB.
 
-- **Persistent local sessions:** each session is a real child PowerShell process with redirected
-  standard input/output. Variables, functions and the current folder survive between commands; use
-  *New session* for another independent console and the small close button on a session row to end it.
-- **Command input:** type in the `PS>` box and press Enter. Up/Down walks the history, Restart starts a
-  fresh process in the same folder, Stop kills a running command/session, and Folder changes directory
-  for the selected session.
+- **Persistent local sessions (ConPTY + xterm.js):** each session is a real interactive PowerShell process
+  attached to a Windows pseudo console and displayed by the same xterm.js terminal used for SSH. Variables,
+  functions and the current folder persist between commands; the console has PSReadLine colours, history,
+  Tab completion menu, inline predictions in PowerShell 7, Ctrl+C, Read-Host prompts and works with native
+  console apps. Use the shield button for another independent console, or the close button on a session row.
+- **ISE-style script editor:** the top pane is an AvalonEdit-based editor with line numbers, PowerShell
+  syntax highlighting, auto-indent/tab-to-spaces and a light-blue background matching the console. While
+  you type a word (2+ characters) a completion popup opens with cmdlets, aliases, functions, keywords,
+  automatic variables and common parameters discovered from the installed PowerShell; Up/Down selects,
+  Tab or Enter inserts, Esc closes. Ctrl+Space opens suggestions anywhere and Tab asks for completion of the
+  current word. F5 runs the whole script, F8 runs the selection (or the current line) in the active console
+  in the current scope via a temporary .ps1 file, so variables/functions/location persist. *Save as script*
+  saves the editor contents into Saved scripts; *New* clears it for a new script.
+- **Embedded elevated sessions (no external window):** the shield button in the Sessions header calls
+  SessionCTRL with `runas` in a hidden `--elevated-pty` helper mode. After the Windows UAC prompt, that
+  elevated helper owns the ConPTY PowerShell and relays input/output/resize frames through a random
+  per-launch named pipe to the tab, where the xterm.js console shows the administrator shell. Closing the
+  session or tab closes the pipe and the helper exits; no separate PowerShell window is created.
 - **Quick commands:** a curated, read-only library grouped by System, Network, Processes, Storage and
   Security. Hover a command to see its description and exact script; click to run it in the selected
-  session. A long-running command can be stopped at any time.
-- **Saved scripts:** click the + in *Saved scripts* (or *Save current* to turn the typed command into a
-  script), give it a name/description and save. Saved scripts are stored in `powershell_scripts`, can be
-  edited or deleted from the inline editor and run in one click from the sidebar.
-- **Output tools:** Copy, Save (UTF-8 text file), Clear, plus *Elevated* for a separate administrator
-  PowerShell window through UAC when a cmdlet needs elevation.
+  console, or the + button to insert it into the script editor.
+- **Saved scripts:** *Save as script* in the editor (or + in *Saved scripts*) stores the script name,
+  description and body in `powershell_scripts`; use the edit button to load a saved script into the editor
+  or the main button to run it in the active console. The editor's *Delete* button removes a saved script
+  after confirmation.
+- **Session controls:** Restart starts a fresh process in the same folder, Ctrl+C sends an interrupt to the
+  current console command without closing the session, Folder changes directory, and Copy/Save/Clear act
+  on the console buffer (Copy and Save read the xterm.js buffer as plain text).
 
 ### Shortcuts
 
@@ -609,11 +632,23 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
 - [ ] *Reduce motion* turns off animations.
 
 **Security**
-- [ ] PowerShell: open the section, run `$x = 41` then `$x + 1` in the same session (output `42`),
-      try Up/Down history, a quick command (for example *Listening ports*), *Folder*, *Save*, *Copy* and
-      *Restart*. Save a script with *Save current* or + in Saved scripts, restart the app and confirm it
-      is still listed and runs. *Elevated* opens a UAC-prompted PowerShell window. Each new session has
-      its own variables/state.
+- [ ] PowerShell console: open the section and confirm the console background is the soft light-blue
+      "mist" colour (not black and not white). Type `Get-Ch` and press Tab: PSReadLine shows its completion
+      menu (or completes directly when one match), with coloured input; run `$x = 41` then `$x + 1`
+      (output `42`) across commands, try Up/Down history, Ctrl+C to cancel a line, a quick command (for
+      example *Listening ports*), Folder, Restart, Copy and Save. Each new session has its own state.
+- [ ] PowerShell ISE editor: type `Get-Chi` in the script editor and confirm the completion popup appears;
+      Up/Down selects, Tab/Enter inserts `Get-ChildItem`; Ctrl+Space lists suggestions; Tab triggers
+      completion for the current word. Write a two-line script (`$n = 7` / `$n * 6`), press F5 and confirm
+      `42` appears in the console and `$n` is still `7`; select a line and press F8. Confirm the syntax is
+      coloured (keywords, cmdlets, strings, variables, comments). Save it as a script, restart the app and
+      run/edit/delete it from Saved scripts.
+- [ ] Embedded elevated PowerShell: click the shield button in the Sessions header, approve the UAC prompt
+      and confirm an "Admin PowerShell" session appears in the session list with the Elevated badge and its
+      console runs inside the same tab — no external PowerShell window opens. Run `whoami /groups | findstr
+      /i "S-1-16-12288"` (High Mandatory Level) or `([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)`
+      and confirm `True`. Cancel UAC once and confirm the session shows "Elevation cancelled" with no
+      external window. Close the elevated session and check Task Manager: its helper process exits.
 - [ ] Shortcuts: open the section and drag a URL from Chrome/Edge's address bar onto the page. Confirm
       the drop overlay appears, a card is added once, and the title/favicon/screenshot fill in; drag a
       second time and confirm *Already in Shortcuts*. Add a file, a folder and a PowerShell command via
