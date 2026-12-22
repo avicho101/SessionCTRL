@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using SessionCTRL.App.Controls;
 using SessionCTRL.App.Services;
 using SessionCTRL.App.ViewModels;
 using SessionCTRL.Core.Models;
@@ -358,12 +359,16 @@ public partial class MainWindow : Window
         foreach (var t in _vm.Templates)
         {
             var item = new MenuItem { Header = t.Name };
+            Ui.SetIcon(item, MenuIcon("Icon.Template"));
             var template = t;
             var use = new MenuItem { Header = "New session from this template" };
+            Ui.SetIcon(use, MenuIcon("Icon.Plus"));
             use.Click += (_, _) => _vm.NewSession(null, template);
             var edit = new MenuItem { Header = "Edit template…" };
+            Ui.SetIcon(edit, MenuIcon("Icon.Edit"));
             edit.Click += (_, _) => _vm.EditSession(template.Id);
             var del = new MenuItem { Header = "Delete template…" };
+            Ui.SetIcon(del, MenuIcon("Icon.Trash"));
             del.Click += (_, _) => _vm.DeleteTemplate(template);
             item.Items.Add(use);
             item.Items.Add(edit);
@@ -371,6 +376,8 @@ public partial class MainWindow : Window
             TemplatesMenu.Items.Add(item);
         }
     }
+
+    private static Geometry? MenuIcon(string key) => Application.Current?.TryFindResource(key) as Geometry;
 
     private void OnNewSsh(object sender, RoutedEventArgs e) => _vm.NewSession(null);
     private void OnNewRdp(object sender, RoutedEventArgs e) => _vm.NewSession(ConnectionProtocol.Rdp);
@@ -749,6 +756,7 @@ public partial class MainWindow : Window
         {
             var tab = t;
             var item = new MenuItem { Header = t.Title, IsChecked = t == _vm.SelectedTab };
+            Ui.SetIcon(item, MenuIcon(t.IconKey));
             item.Click += (_, _) => _vm.SelectedTab = tab;
             menu.Items.Add(item);
         }

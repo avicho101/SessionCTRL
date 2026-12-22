@@ -111,41 +111,42 @@
         </DataTemplate>
 
         <ContextMenu x:Key="SessionMenu">
-            <MenuItem Header="Connect" Click="OnMenuConnect" InputGestureText="Enter" FontWeight="SemiBold"/>
-            <MenuItem Header="Wake PC and connect" Click="OnMenuWakePc" ToolTip="Sends a Wake-on-LAN magic packet to the PC's MAC address, then connects as soon as the host answers"/>
-            <MenuItem Header="Open terminal" Click="OnMenuOpenTerminal"/>
-            <MenuItem Header="Open file browser" Click="OnMenuOpenFiles"/>
-            <MenuItem Header="Open remote PowerShell">
-                <MenuItem Header="Non-elevated — current Windows user" Tag="user" Click="OnMenuRemotePowerShell"
+            <MenuItem Header="Connect" Click="OnMenuConnect" InputGestureText="Enter" FontWeight="SemiBold" c:Ui.Icon="{StaticResource Icon.Plug}"/>
+            <MenuItem Header="Wake PC and connect" Click="OnMenuWakePc" c:Ui.Icon="{StaticResource Icon.Lightning}"
+                      ToolTip="Sends a Wake-on-LAN magic packet to the PC's MAC address, then connects as soon as the host answers"/>
+            <MenuItem Header="Open terminal" Click="OnMenuOpenTerminal" c:Ui.Icon="{StaticResource Icon.Terminal}"/>
+            <MenuItem Header="Open file browser" Click="OnMenuOpenFiles" c:Ui.Icon="{StaticResource Icon.Files}"/>
+            <MenuItem Header="Open remote PowerShell" c:Ui.Icon="{StaticResource Icon.PowerShell}">
+                <MenuItem Header="Non-elevated — current Windows user" Tag="user" Click="OnMenuRemotePowerShell" c:Ui.Icon="{StaticResource Icon.User}"
                           ToolTip="Connects to this computer's PowerShell over WinRM (Enter-PSSession) with your current Windows user. Requires PowerShell Remoting on the target."/>
-                <MenuItem Header="Elevated — saved credential" Tag="elevated" Click="OnMenuRemotePowerShell"
+                <MenuItem Header="Elevated — saved credential" Tag="elevated" Click="OnMenuRemotePowerShell" c:Ui.Icon="{StaticResource Icon.Shield}"
                           ToolTip="Connects to this computer's PowerShell over WinRM with the session's saved username and password (use an administrator credential). Warns if the remote token is not elevated."/>
             </MenuItem>
-            <MenuItem Header="Open Services" Click="OnMenuServices" ToolTip="Show Windows services on this computer (local or remote) and start, stop or restart them"/>
+            <MenuItem Header="Open Services" Click="OnMenuServices" c:Ui.Icon="{StaticResource Icon.Services}" ToolTip="Show Windows services on this computer (local or remote) and start, stop or restart them"/>
             <Separator/>
-            <MenuItem Header="Edit…" Click="OnMenuEdit"/>
-            <MenuItem Header="Rename" Click="OnMenuRename" InputGestureText="F2"/>
-            <MenuItem Header="Duplicate" Click="OnMenuDuplicate"/>
-            <MenuItem Header="Add to / remove from favorites" Click="OnMenuFavorite"/>
-            <MenuItem Header="Bulk edit selected…" Click="OnMenuBulkEdit"/>
-            <MenuItem Header="Save as template" Click="OnMenuSaveTemplate"/>
-            <MenuItem Header="Export">
-                <MenuItem Header="As .rdp file…" Click="OnMenuExportRdp"/>
-                <MenuItem Header="As OpenSSH config…" Click="OnMenuExportSsh"/>
+            <MenuItem Header="Edit…" Click="OnMenuEdit" c:Ui.Icon="{StaticResource Icon.Edit}"/>
+            <MenuItem Header="Rename" Click="OnMenuRename" InputGestureText="F2" c:Ui.Icon="{StaticResource Icon.Edit}"/>
+            <MenuItem Header="Duplicate" Click="OnMenuDuplicate" c:Ui.Icon="{StaticResource Icon.Copy}"/>
+            <MenuItem Header="Add to / remove from favorites" Click="OnMenuFavorite" c:Ui.Icon="{StaticResource Icon.Star}"/>
+            <MenuItem Header="Bulk edit selected…" Click="OnMenuBulkEdit" c:Ui.Icon="{StaticResource Icon.Palette}"/>
+            <MenuItem Header="Save as template" Click="OnMenuSaveTemplate" c:Ui.Icon="{StaticResource Icon.Template}"/>
+            <MenuItem Header="Export" c:Ui.Icon="{StaticResource Icon.Export}">
+                <MenuItem Header="As .rdp file…" Click="OnMenuExportRdp" c:Ui.Icon="{StaticResource Icon.Desktop}"/>
+                <MenuItem Header="As OpenSSH config…" Click="OnMenuExportSsh" c:Ui.Icon="{StaticResource Icon.Terminal}"/>
             </MenuItem>
-            <MenuItem Header="Copy address" Click="OnMenuCopyAddress"/>
+            <MenuItem Header="Copy address" Click="OnMenuCopyAddress" c:Ui.Icon="{StaticResource Icon.Copy}"/>
             <Separator/>
-            <MenuItem Header="Delete…" Click="OnMenuDelete" InputGestureText="Del"/>
+            <MenuItem Header="Delete…" Click="OnMenuDelete" InputGestureText="Del" c:Ui.Icon="{StaticResource Icon.Trash}"/>
         </ContextMenu>
         <ContextMenu x:Key="FolderMenu">
-            <MenuItem Header="New session here" Click="OnMenuNewSessionHere"/>
-            <MenuItem Header="New subfolder…" Click="OnMenuNewSubfolder"/>
+            <MenuItem Header="New session here" Click="OnMenuNewSessionHere" c:Ui.Icon="{StaticResource Icon.Plus}"/>
+            <MenuItem Header="New subfolder…" Click="OnMenuNewSubfolder" c:Ui.Icon="{StaticResource Icon.Folder}"/>
             <Separator/>
-            <MenuItem Header="Folder defaults…" Click="OnMenuEdit"/>
-            <MenuItem Header="Rename" Click="OnMenuRename" InputGestureText="F2"/>
-            <MenuItem Header="Connect to all sessions" Click="OnMenuConnectAll"/>
+            <MenuItem Header="Folder defaults…" Click="OnMenuEdit" c:Ui.Icon="{StaticResource Icon.Settings}"/>
+            <MenuItem Header="Rename" Click="OnMenuRename" InputGestureText="F2" c:Ui.Icon="{StaticResource Icon.Edit}"/>
+            <MenuItem Header="Connect to all sessions" Click="OnMenuConnectAll" c:Ui.Icon="{StaticResource Icon.Plug}"/>
             <Separator/>
-            <MenuItem Header="Delete…" Click="OnMenuDelete" InputGestureText="Del"/>
+            <MenuItem Header="Delete…" Click="OnMenuDelete" InputGestureText="Del" c:Ui.Icon="{StaticResource Icon.Trash}"/>
         </ContextMenu>
     </Window.Resources>
 
@@ -181,27 +182,25 @@
                             </StackPanel>
                             <Button.ContextMenu>
                                 <ContextMenu x:Name="NewMenu">
-                                    <MenuItem Header="SSH session" Click="OnNewSsh" InputGestureText="Ctrl+N"><MenuItem.Icon><c:IconView Data="{StaticResource Icon.Terminal}" Width="13" Height="13"/></MenuItem.Icon></MenuItem>
-                                    <MenuItem Header="Remote Desktop session" Click="OnNewRdp"><MenuItem.Icon><c:IconView Data="{StaticResource Icon.Desktop}" Width="13" Height="13"/></MenuItem.Icon></MenuItem>
-                                    <MenuItem Header="File transfer session" Click="OnNewSftp"><MenuItem.Icon><c:IconView Data="{StaticResource Icon.Files}" Width="13" Height="13"/></MenuItem.Icon></MenuItem>
-                                    <MenuItem Header="Folder…" Click="OnNewFolder" InputGestureText="Ctrl+Shift+N"><MenuItem.Icon><c:IconView Data="{StaticResource Icon.Folder}" Width="13" Height="13"/></MenuItem.Icon></MenuItem>
-                                    <MenuItem x:Name="TemplatesMenu" Header="From template">
-                                        <MenuItem.Icon><c:IconView Data="{StaticResource Icon.Template}" Width="13" Height="13"/></MenuItem.Icon>
-                                    </MenuItem>
+                                    <MenuItem Header="SSH session" Click="OnNewSsh" InputGestureText="Ctrl+N" c:Ui.Icon="{StaticResource Icon.Terminal}"/>
+                                    <MenuItem Header="Remote Desktop session" Click="OnNewRdp" c:Ui.Icon="{StaticResource Icon.Desktop}"/>
+                                    <MenuItem Header="File transfer session" Click="OnNewSftp" c:Ui.Icon="{StaticResource Icon.Files}"/>
+                                    <MenuItem Header="Folder…" Click="OnNewFolder" InputGestureText="Ctrl+Shift+N" c:Ui.Icon="{StaticResource Icon.Folder}"/>
+                                    <MenuItem x:Name="TemplatesMenu" Header="From template" c:Ui.Icon="{StaticResource Icon.Template}"/>
                                     <Separator/>
-                                    <MenuItem Header="PowerShell sessions" Click="OnOpenPowerShell"><MenuItem.Icon><c:IconView Data="{StaticResource Icon.PowerShell}" Width="13" Height="13"/></MenuItem.Icon></MenuItem>
-                                    <MenuItem Header="Services" Click="OnOpenServices"><MenuItem.Icon><c:IconView Data="{StaticResource Icon.Services}" Width="13" Height="13"/></MenuItem.Icon></MenuItem>
-                                    <MenuItem Header="Shortcuts" Click="OnOpenShortcuts"><MenuItem.Icon><c:IconView Data="{StaticResource Icon.Bookmark}" Width="13" Height="13"/></MenuItem.Icon></MenuItem>
+                                    <MenuItem Header="PowerShell sessions" Click="OnOpenPowerShell" c:Ui.Icon="{StaticResource Icon.PowerShell}"/>
+                                    <MenuItem Header="Services" Click="OnOpenServices" c:Ui.Icon="{StaticResource Icon.Services}"/>
+                                    <MenuItem Header="Shortcuts" Click="OnOpenShortcuts" c:Ui.Icon="{StaticResource Icon.Bookmark}"/>
                                     <Separator/>
-                                    <MenuItem Header="Snippets" Click="OnOpenSnippets"><MenuItem.Icon><c:IconView Data="{StaticResource Icon.Snippet}" Width="13" Height="13"/></MenuItem.Icon></MenuItem>
-                                    <MenuItem Header="TFTP server" Click="OnOpenTftp"><MenuItem.Icon><c:IconView Data="{StaticResource Icon.Server}" Width="13" Height="13"/></MenuItem.Icon></MenuItem>
-                                    <MenuItem Header="SMB file copy" Click="OnOpenSmbCopy"><MenuItem.Icon><c:IconView Data="{StaticResource Icon.Transfer}" Width="13" Height="13"/></MenuItem.Icon></MenuItem>
-                                    <MenuItem Header="Start page" Click="OnOpenStart"><MenuItem.Icon><c:IconView Data="{StaticResource Icon.Home}" Width="13" Height="13"/></MenuItem.Icon></MenuItem>
+                                    <MenuItem Header="Snippets" Click="OnOpenSnippets" c:Ui.Icon="{StaticResource Icon.Snippet}"/>
+                                    <MenuItem Header="TFTP server" Click="OnOpenTftp" c:Ui.Icon="{StaticResource Icon.Server}"/>
+                                    <MenuItem Header="SMB file copy" Click="OnOpenSmbCopy" c:Ui.Icon="{StaticResource Icon.Transfer}"/>
+                                    <MenuItem Header="Start page" Click="OnOpenStart" c:Ui.Icon="{StaticResource Icon.Home}"/>
                                     <Separator/>
-                                    <MenuItem Header="Import sessions…" Click="OnImport"><MenuItem.Icon><c:IconView Data="{StaticResource Icon.Import}" Width="13" Height="13"/></MenuItem.Icon></MenuItem>
-                                    <MenuItem Header="Export sessions…" Click="OnExport"><MenuItem.Icon><c:IconView Data="{StaticResource Icon.Export}" Width="13" Height="13"/></MenuItem.Icon></MenuItem>
+                                    <MenuItem Header="Import sessions…" Click="OnImport" c:Ui.Icon="{StaticResource Icon.Import}"/>
+                                    <MenuItem Header="Export sessions…" Click="OnExport" c:Ui.Icon="{StaticResource Icon.Export}"/>
                                     <Separator/>
-                                    <MenuItem Header="Exit" Click="OnExit"/>
+                                    <MenuItem Header="Exit" Click="OnExit" c:Ui.Icon="{StaticResource Icon.Close}"/>
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>
@@ -413,14 +412,14 @@
                                             <DockPanel Background="Transparent" MouseUp="OnTabMouseUp">
                                                 <DockPanel.ContextMenu>
                                                     <ContextMenu Opened="OnTabMenuOpened">
-                                                        <MenuItem Header="Close" Click="OnTabMenuClose" InputGestureText="Ctrl+W"/>
-                                                        <MenuItem Header="Close other tabs" Click="OnTabMenuCloseOthers"/>
+                                                        <MenuItem Header="Close" Click="OnTabMenuClose" InputGestureText="Ctrl+W" c:Ui.Icon="{StaticResource Icon.Close}"/>
+                                                        <MenuItem Header="Close other tabs" Click="OnTabMenuCloseOthers" c:Ui.Icon="{StaticResource Icon.Close}"/>
                                                         <Separator/>
-                                                        <MenuItem Header="Duplicate" Click="OnTabMenuDuplicate" InputGestureText="Ctrl+Shift+D"/>
-                                                        <MenuItem Header="Detach tab" Tag="detach" Click="OnTabMenuDetach" ToolTip="Move this session into its own window; the connection stays open"/>
-                                                        <MenuItem Header="Full screen" Tag="fullscreen" Click="OnTabMenuFullScreen" InputGestureText="Shift+F11"/>
-                                                        <MenuItem Header="Full screen on" Tag="displays"/>
-                                                        <MenuItem Header="Edit session…" Click="OnTabMenuEdit"/>
+                                                        <MenuItem Header="Duplicate" Click="OnTabMenuDuplicate" InputGestureText="Ctrl+Shift+D" c:Ui.Icon="{StaticResource Icon.Copy}"/>
+                                                        <MenuItem Header="Detach tab" Tag="detach" Click="OnTabMenuDetach" c:Ui.Icon="{StaticResource Icon.Window}" ToolTip="Move this session into its own window; the connection stays open"/>
+                                                        <MenuItem Header="Full screen" Tag="fullscreen" Click="OnTabMenuFullScreen" InputGestureText="Shift+F11" c:Ui.Icon="{StaticResource Icon.Fullscreen}"/>
+                                                        <MenuItem Header="Full screen on" Tag="displays" c:Ui.Icon="{StaticResource Icon.DualScreen}"/>
+                                                        <MenuItem Header="Edit session…" Click="OnTabMenuEdit" c:Ui.Icon="{StaticResource Icon.Edit}"/>
                                                     </ContextMenu>
                                                 </DockPanel.ContextMenu>
                                                 <c:IconButton DockPanel.Dock="Right" Icon="{StaticResource Icon.Close}" IconSize="10" Width="18" Height="18" MinHeight="18" Padding="0" Margin="5,0,0,0"

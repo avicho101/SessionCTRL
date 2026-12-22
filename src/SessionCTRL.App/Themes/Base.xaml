@@ -825,8 +825,11 @@
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <c:IconView x:Name="Ic" Data="{Binding (c:Ui.Icon), RelativeSource={RelativeSource TemplatedParent}}" Width="14" Height="14" Foreground="{DynamicResource Brush.TextMuted}" HorizontalAlignment="Left"/>
-                                <c:IconView x:Name="Chk" Data="{StaticResource Icon.Check}" Width="13" Height="13" Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Left" Visibility="Collapsed"/>
+                                <Grid Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                    <c:IconView x:Name="Ic" Data="{Binding (c:Ui.Icon), RelativeSource={RelativeSource TemplatedParent}}" Width="15" Height="15" Foreground="{DynamicResource Brush.TextMuted}" HorizontalAlignment="Left"/>
+                                    <ContentPresenter x:Name="IconHost" Content="{TemplateBinding Icon}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                </Grid>
+                                <c:IconView x:Name="Chk" Grid.Column="0" Data="{StaticResource Icon.Check}" Width="13" Height="13" Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Left" Visibility="Collapsed"/>
                                 <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource Brush.TextFaint}" Margin="24,0,0,0" VerticalAlignment="Center" FontSize="11.5"/>
                                 <c:IconView x:Name="Sub" Grid.Column="3" Data="{StaticResource Icon.ChevronRight}" Width="11" Height="11" Margin="8,0,0,0" Visibility="Collapsed" Foreground="{DynamicResource Brush.TextMuted}"/>
