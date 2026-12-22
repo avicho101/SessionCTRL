@@ -72,7 +72,7 @@
                         </Button>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <c:IconView Data="{StaticResource Icon.PowerShell}" Width="20" Height="20" Margin="0,0,8,0" Foreground="#2F8FD8"/>
+                        <c:IconView Data="{StaticResource Icon.PowerShell}" Width="20" Height="20" Margin="0,0,8,0" Foreground="{DynamicResource Brush.Accent}"/>
                         <TextBlock Text="PowerShell" Style="{StaticResource Text.Subtitle}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </DockPanel>

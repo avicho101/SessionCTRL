@@ -9,35 +9,64 @@
             <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}"/>
             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="16,14"/>
-            <Setter Property="Margin" Value="0,0,12,12"/>
+            <Setter Property="Padding" Value="15,14"/>
+            <Setter Property="Margin" Value="0,0,10,10"/>
             <Setter Property="Width" Value="220"/>
-            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="14" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.Hover}"/><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Brush.BorderStrong}"/></Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Brush.Focus}"/><Setter TargetName="B" Property="BorderThickness" Value="2"/></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.SurfaceAlt}"/>
+                                <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Brush.Focus}"/></Trigger>
                             <Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.Pressed}"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="ActionTile" TargetType="Border">
+            <Setter Property="Width" Value="38"/>
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="CornerRadius" Value="11"/>
+            <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+        </Style>
+        <Style x:Key="ActionTitle" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="13.2"/>
+            <Setter Property="Margin" Value="0,10,0,2"/>
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
+        </Style>
+        <Style x:Key="ShortcutPill" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Brush.Surface}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="Margin" Value="0,0,8,8"/>
+        </Style>
         <DataTemplate x:Key="SessionLink">
-            <Button Style="{StaticResource Button.Ghost}" HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch" Padding="8,6"
+            <Button Style="{StaticResource Button.Ghost}" HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch" Padding="9,7"
                     Command="{Binding DataContext.ConnectCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
                     AutomationProperties.Name="{Binding Name, StringFormat='Connect to {0}'}" ToolTip="{Binding HostLabel}">
                 <DockPanel>
-                    <c:IconView Data="{Binding Session.Protocol, Converter={StaticResource ProtocolToIcon}}" Foreground="{Binding Session.Protocol, Converter={StaticResource ProtocolToBrush}}" Width="14" Height="14" Margin="0,0,10,0"/>
+                    <Border DockPanel.Dock="Left" Width="27" Height="27" CornerRadius="8" Background="{DynamicResource Brush.SurfaceAlt}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Margin="0,0,10,0">
+                        <Grid Width="14" Height="14">
+                            <c:IconView Data="{Binding Session.Protocol, Converter={StaticResource ProtocolToIcon}}" Foreground="{Binding Session.Protocol, Converter={StaticResource ProtocolToBrush}}"/>
+                        </Grid>
+                    </Border>
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Session.LastConnectedUtc, Converter={StaticResource RelTime}}" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                    <StackPanel>
-                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="Medium"/>
                         <TextBlock Text="{Binding HostLabel}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                 </DockPanel>
@@ -45,115 +74,142 @@
         </DataTemplate>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource Brush.Window}" Focusable="False">
-        <StackPanel MaxWidth="980" Margin="40,36,40,36">
-            <StackPanel Orientation="Horizontal">
-                <Image Source="/Assets/Logo.png" Width="112" Height="112" Margin="0,0,20,0" AutomationProperties.Name="SessionCTRL logo" RenderOptions.BitmapScalingMode="HighQuality"/>
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="SessionCTRL" Style="{StaticResource Text.Title}" FontSize="26"/>
-                    <TextBlock Style="{StaticResource Text.Muted}">
-                        <Run Text="{Binding SessionCount, Mode=OneWay}"/><Run Text=" saved sessions in "/><Run Text="{Binding FolderCount, Mode=OneWay}"/><Run Text=" folders"/>
-                    </TextBlock>
-                </StackPanel>
-            </StackPanel>
+        <StackPanel MaxWidth="1020" Margin="38,30,38,34">
 
-            <TextBlock Text="Start" Style="{StaticResource Text.Section}" Margin="0,30,0,10"/>
+            <!-- Brand hero card -->
+            <Border CornerRadius="18" ClipToBounds="True" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Background="{DynamicResource Brush.Surface}">
+                <Grid Height="236">
+                    <Image Source="{DynamicResource Image.Hero}" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="SessionCTRL brand banner"/>
+                    <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,14,0" Background="#99071118" CornerRadius="10" Padding="10,4" BorderBrush="#33FFFFFF" BorderThickness="1">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="7" Height="7" Fill="#7FD4FF" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                            <TextBlock Foreground="#EAF4FC" FontSize="11.5" FontWeight="SemiBold"><Run Text="SessionCTRL v"/><Run Text="{x:Static s:AppInfo.Version}"/></TextBlock>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Primary actions -->
+            <DockPanel Margin="2,24,2,10">
+                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Text.Small}" VerticalAlignment="Bottom" Margin="0,0,2,0">
+                    <Run Text="Your workspace  ·  "/><Run Text="{Binding SessionCount, Mode=OneWay}"/><Run Text=" saved sessions  ·  "/><Run Text="{Binding FolderCount, Mode=OneWay}"/><Run Text=" folders"/>
+                </TextBlock>
+                <TextBlock Text="GET STARTED" Style="{StaticResource Text.Section}" Margin="0,0,0,0" VerticalAlignment="Bottom"/>
+            </DockPanel>
             <WrapPanel>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding QuickConnectCommand}" AutomationProperties.Name="Quick connect">
                     <StackPanel>
-                        <c:IconView Data="{StaticResource Icon.Plug}" Width="20" Height="20" HorizontalAlignment="Left" Foreground="{DynamicResource Brush.Accent}"/>
-                        <TextBlock Text="Quick connect" FontWeight="SemiBold" Margin="0,10,0,2"/>
+                        <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Plug}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
+                        <TextBlock Text="Quick connect" Style="{StaticResource ActionTitle}"/>
                         <TextBlock Text="Type user@host:port · Ctrl+L" Style="{StaticResource Text.Small}"/>
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding NewSshCommand}" AutomationProperties.Name="New SSH session">
                     <StackPanel>
-                        <c:IconView Data="{StaticResource Icon.Terminal}" Width="20" Height="20" HorizontalAlignment="Left" Foreground="{DynamicResource Brush.Protocol.Ssh}"/>
-                        <TextBlock Text="New SSH session" FontWeight="SemiBold" Margin="0,10,0,2"/>
+                        <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Terminal}" Width="20" Height="20" Foreground="{DynamicResource Brush.Protocol.Ssh}"/></Border>
+                        <TextBlock Text="New SSH session" Style="{StaticResource ActionTitle}"/>
                         <TextBlock Text="Terminal with keys, agent and tunnels" Style="{StaticResource Text.Small}"/>
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding NewRdpCommand}" AutomationProperties.Name="New Remote Desktop session">
                     <StackPanel>
-                        <c:IconView Data="{StaticResource Icon.Desktop}" Width="20" Height="20" HorizontalAlignment="Left" Foreground="{DynamicResource Brush.Protocol.Rdp}"/>
-                        <TextBlock Text="New Remote Desktop" FontWeight="SemiBold" Margin="0,10,0,2"/>
+                        <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Desktop}" Width="20" Height="20" Foreground="{DynamicResource Brush.Protocol.Rdp}"/></Border>
+                        <TextBlock Text="New Remote Desktop" Style="{StaticResource ActionTitle}"/>
                         <TextBlock Text="Windows desktops in a tab" Style="{StaticResource Text.Small}"/>
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding NewSftpCommand}" AutomationProperties.Name="New file transfer session">
                     <StackPanel>
-                        <c:IconView Data="{StaticResource Icon.Files}" Width="20" Height="20" HorizontalAlignment="Left" Foreground="{DynamicResource Brush.Protocol.Sftp}"/>
-                        <TextBlock Text="New file transfer" FontWeight="SemiBold" Margin="0,10,0,2"/>
+                        <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Files}" Width="20" Height="20" Foreground="{DynamicResource Brush.Protocol.Sftp}"/></Border>
+                        <TextBlock Text="New file transfer" Style="{StaticResource ActionTitle}"/>
                         <TextBlock Text="SFTP with SCP fallback" Style="{StaticResource Text.Small}"/>
                     </StackPanel>
                 </Button>
-                <Button Style="{StaticResource ActionCard}" Command="{Binding ImportCommand}" AutomationProperties.Name="Import sessions">
-                    <StackPanel>
-                        <c:IconView Data="{StaticResource Icon.Import}" Width="20" Height="20" HorizontalAlignment="Left"/>
-                        <TextBlock Text="Import" FontWeight="SemiBold" Margin="0,10,0,2"/>
-                        <TextBlock Text=".rdp files, OpenSSH config, SessionCTRL JSON" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
-                    </StackPanel>
-                </Button>
-                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenTftpCommand}" AutomationProperties.Name="TFTP server">
-                    <StackPanel>
-                        <c:IconView Data="{StaticResource Icon.Server}" Width="20" Height="20" HorizontalAlignment="Left" Foreground="{DynamicResource Brush.Accent}"/>
-                        <TextBlock Text="TFTP server" FontWeight="SemiBold" Margin="0,10,0,2"/>
-                        <TextBlock Text="Serve a folder to switches, phones and boot loaders" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
-                    </StackPanel>
-                </Button>
-                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenSmbCopyCommand}" AutomationProperties.Name="SMB file copy">
-                    <StackPanel>
-                        <c:IconView Data="{StaticResource Icon.Transfer}" Width="20" Height="20" HorizontalAlignment="Left" Foreground="{DynamicResource Brush.Accent}"/>
-                        <TextBlock Text="SMB file copy" FontWeight="SemiBold" Margin="0,10,0,2"/>
-                        <TextBlock Text="Fast copy to or from another Windows PC over SMB" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
-                    </StackPanel>
-                </Button>
+            </WrapPanel>
+
+            <!-- Tools -->
+            <TextBlock Text="TOOLS &amp; WORKSPACE" Style="{StaticResource Text.Section}" Margin="2,18,0,10"/>
+            <WrapPanel>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding OpenPowerShellCommand}" AutomationProperties.Name="PowerShell sessions">
                     <StackPanel>
-                        <c:IconView Data="{StaticResource Icon.PowerShell}" Width="20" Height="20" HorizontalAlignment="Left" Foreground="#2F8FD8"/>
-                        <TextBlock Text="PowerShell sessions" FontWeight="SemiBold" Margin="0,10,0,2"/>
-                        <TextBlock Text="Local consoles, quick commands, saved scripts and elevation" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
+                        <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.PowerShell}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
+                        <TextBlock Text="PowerShell sessions" Style="{StaticResource ActionTitle}"/>
+                        <TextBlock Text="Local consoles, remote consoles, quick commands and scripts" Style="{StaticResource Text.Small}"/>
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding OpenServicesCommand}" AutomationProperties.Name="Services">
                     <StackPanel>
-                        <c:IconView Data="{StaticResource Icon.Services}" Width="20" Height="20" HorizontalAlignment="Left" Foreground="{DynamicResource Brush.Accent}"/>
-                        <TextBlock Text="Services" FontWeight="SemiBold" Margin="0,10,0,2"/>
-                        <TextBlock Text="Windows services on this PC or a saved remote PC — start, stop, restart" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
+                        <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Services}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
+                        <TextBlock Text="Services" Style="{StaticResource ActionTitle}"/>
+                        <TextBlock Text="Start, stop or restart Windows services on any PC" Style="{StaticResource Text.Small}"/>
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenSmbCopyCommand}" AutomationProperties.Name="SMB file copy">
+                    <StackPanel>
+                        <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Transfer}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
+                        <TextBlock Text="SMB file copy" Style="{StaticResource ActionTitle}"/>
+                        <TextBlock Text="Fast copy to or from another Windows PC over SMB" Style="{StaticResource Text.Small}"/>
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenTftpCommand}" AutomationProperties.Name="TFTP server">
+                    <StackPanel>
+                        <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Server}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
+                        <TextBlock Text="TFTP server" Style="{StaticResource ActionTitle}"/>
+                        <TextBlock Text="Serve a folder to switches, phones and boot loaders" Style="{StaticResource Text.Small}"/>
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding OpenShortcutsCommand}" AutomationProperties.Name="Shortcuts">
                     <StackPanel>
-                        <c:IconView Data="{StaticResource Icon.Bookmark}" Width="20" Height="20" HorizontalAlignment="Left" Foreground="{DynamicResource Brush.Accent}"/>
-                        <TextBlock Text="Shortcuts" FontWeight="SemiBold" Margin="0,10,0,2"/>
-                        <TextBlock Text="Visual cards for links, files, folders and commands" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
+                        <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Bookmark}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
+                        <TextBlock Text="Shortcuts" Style="{StaticResource ActionTitle}"/>
+                        <TextBlock Text="Visual cards for links, files, folders and commands" Style="{StaticResource Text.Small}"/>
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource ActionCard}" Command="{Binding ImportCommand}" AutomationProperties.Name="Import sessions">
+                    <StackPanel>
+                        <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Import}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
+                        <TextBlock Text="Import" Style="{StaticResource ActionTitle}"/>
+                        <TextBlock Text=".rdp files, OpenSSH config, SessionCTRL JSON" Style="{StaticResource Text.Small}"/>
                     </StackPanel>
                 </Button>
             </WrapPanel>
 
-            <Grid Margin="0,18,0,0">
-                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="28"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                <StackPanel>
-                    <TextBlock Text="Recent" Style="{StaticResource Text.Section}" Margin="0,0,0,8"/>
-                    <TextBlock Text="Sessions you connect to will appear here." Style="{StaticResource Text.Muted}" Visibility="{Binding HasRecent, Converter={StaticResource BoolToVisInv}}"/>
-                    <ItemsControl ItemsSource="{Binding Recent}" ItemTemplate="{StaticResource SessionLink}" Focusable="False"/>
-                </StackPanel>
-                <StackPanel Grid.Column="2">
-                    <TextBlock Text="Favorites" Style="{StaticResource Text.Section}" Margin="0,0,0,8"/>
-                    <TextBlock Text="Star a session in the explorer to pin it here." Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Visibility="{Binding HasFavorites, Converter={StaticResource BoolToVisInv}}"/>
-                    <ItemsControl ItemsSource="{Binding Favorites}" ItemTemplate="{StaticResource SessionLink}" Focusable="False"/>
-                </StackPanel>
+            <!-- Recent / Favorites -->
+            <Grid Margin="0,16,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Border Style="{StaticResource Card}" Padding="14,12">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="2,0,0,8">
+                            <c:IconView Data="{StaticResource Icon.Activity}" Width="14" Height="14" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="Recent sessions" Style="{StaticResource Text.Subtitle}"/>
+                        </StackPanel>
+                        <TextBlock Text="Sessions you connect to will appear here." Style="{StaticResource Text.Muted}" Visibility="{Binding HasRecent, Converter={StaticResource BoolToVisInv}}"/>
+                        <ItemsControl ItemsSource="{Binding Recent}" ItemTemplate="{StaticResource SessionLink}" Focusable="False"/>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource Card}" Padding="14,12">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="2,0,0,8">
+                            <c:IconView Data="{StaticResource Icon.Star}" FillIcon="True" Width="14" Height="14" Foreground="{DynamicResource Brush.Warning}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="Favorites" Style="{StaticResource Text.Subtitle}"/>
+                        </StackPanel>
+                        <TextBlock Text="Star a session in the explorer to pin it here." Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Visibility="{Binding HasFavorites, Converter={StaticResource BoolToVisInv}}"/>
+                        <ItemsControl ItemsSource="{Binding Favorites}" ItemTemplate="{StaticResource SessionLink}" Focusable="False"/>
+                    </StackPanel>
+                </Border>
             </Grid>
 
-            <TextBlock Text="Handy shortcuts" Style="{StaticResource Text.Section}" Margin="0,28,0,8"/>
+            <!-- Handy shortcuts -->
+            <TextBlock Text="HANDY SHORTCUTS" Style="{StaticResource Text.Section}" Margin="2,24,0,8"/>
             <WrapPanel>
-                <TextBlock Style="{StaticResource Text.Muted}" Margin="0,0,24,6"><Run Text="Ctrl+K" FontFamily="{StaticResource Font.Mono}"/><Run Text="  Command palette"/></TextBlock>
-                <TextBlock Style="{StaticResource Text.Muted}" Margin="0,0,24,6"><Run Text="Ctrl+L" FontFamily="{StaticResource Font.Mono}"/><Run Text="  Quick connect"/></TextBlock>
-                <TextBlock Style="{StaticResource Text.Muted}" Margin="0,0,24,6"><Run Text="Ctrl+F" FontFamily="{StaticResource Font.Mono}"/><Run Text="  Search sessions"/></TextBlock>
-                <TextBlock Style="{StaticResource Text.Muted}" Margin="0,0,24,6"><Run Text="Ctrl+N" FontFamily="{StaticResource Font.Mono}"/><Run Text="  New session"/></TextBlock>
-                <TextBlock Style="{StaticResource Text.Muted}" Margin="0,0,24,6"><Run Text="Ctrl+," FontFamily="{StaticResource Font.Mono}"/><Run Text="  Settings"/></TextBlock>
+                <Border Style="{StaticResource ShortcutPill}"><TextBlock><Run Text="Ctrl+K" FontFamily="{StaticResource Font.Mono}" Foreground="{DynamicResource Brush.Text}"/><Run Text="  Command palette" Foreground="{DynamicResource Brush.TextMuted}"/></TextBlock></Border>
+                <Border Style="{StaticResource ShortcutPill}"><TextBlock><Run Text="Ctrl+L" FontFamily="{StaticResource Font.Mono}" Foreground="{DynamicResource Brush.Text}"/><Run Text="  Quick connect" Foreground="{DynamicResource Brush.TextMuted}"/></TextBlock></Border>
+                <Border Style="{StaticResource ShortcutPill}"><TextBlock><Run Text="Ctrl+F" FontFamily="{StaticResource Font.Mono}" Foreground="{DynamicResource Brush.Text}"/><Run Text="  Search sessions" Foreground="{DynamicResource Brush.TextMuted}"/></TextBlock></Border>
+                <Border Style="{StaticResource ShortcutPill}"><TextBlock><Run Text="Ctrl+N" FontFamily="{StaticResource Font.Mono}" Foreground="{DynamicResource Brush.Text}"/><Run Text="  New session" Foreground="{DynamicResource Brush.TextMuted}"/></TextBlock></Border>
+                <Border Style="{StaticResource ShortcutPill}"><TextBlock><Run Text="Ctrl+," FontFamily="{StaticResource Font.Mono}" Foreground="{DynamicResource Brush.Text}"/><Run Text="  Settings" Foreground="{DynamicResource Brush.TextMuted}"/></TextBlock></Border>
             </WrapPanel>
 
-            <TextBlock Text="{x:Static s:AppInfo.Credit}" Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.TextFaint}" Margin="0,34,0,0"/>
+            <TextBlock Text="{x:Static s:AppInfo.Credit}" Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.TextFaint}" Margin="2,28,0,0"/>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

@@ -7,6 +7,7 @@ using SessionCTRL.App.Services;
 using SessionCTRL.App.ViewModels;
 using SessionCTRL.App.Views;
 using SessionCTRL.Core.Abstractions;
+using SessionCTRL.Core.Settings;
 using SessionCTRL.Infrastructure.Connections;
 using SessionCTRL.Infrastructure.Networking;
 using SessionCTRL.Infrastructure.Security;
@@ -26,7 +27,7 @@ public partial class App : Application
 
     public static ServiceProvider Services => ((App)Current)._services!;
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         // Elevated embedded PowerShell: this process was started with "runas" only to host a ConPTY behind a
@@ -51,6 +52,14 @@ public partial class App : Application
         FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement),
             new FrameworkPropertyMetadata(System.Windows.Markup.XmlLanguage.GetLanguage(System.Globalization.CultureInfo.CurrentCulture.IetfLanguageTag)));
 
+        // Branded loading screen: the animated SessionCTRL GIF plays while the workspace loads.
+        var splash = new SplashWindow();
+        var splashClock = Stopwatch.StartNew();
+        splash.Show();
+        // Let the splash window paint and start its animation before the synchronous startup work begins.
+        // (Task.Delay yields to the dispatcher without waiting for idle priority, which a looping animation can starve.)
+        await Task.Delay(80);
+
         DispatcherUnhandledException += OnDispatcherUnhandled;
         AppDomain.CurrentDomain.UnhandledException += (_, a) => TryLog("Unhandled exception", a.ExceptionObject as Exception);
         TaskScheduler.UnobservedTaskException += (_, a) => { TryLog("Unobserved task exception", a.Exception); a.SetObserved(); };
@@ -66,6 +75,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
+            splash.Close();
             MessageBox.Show("SessionCTRL could not open its data folder.\n\n" + Core.Security.Redactor.Redact(ex.Message) +
                 "\n\nYour data has not been changed. If you recently installed an older version, install the latest version again.",
                 "SessionCTRL", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -116,6 +126,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
+            splash.Close();
             MessageBox.Show("SessionCTRL could not load its data.\n\n" + Core.Security.Redactor.Redact(ex.Message), "SessionCTRL", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
             return;
@@ -123,6 +134,24 @@ public partial class App : Application
 
         hub.Log.Level = hub.Settings.Current.LogLevel;
         hub.Log.Info("app", $"SessionCTRL {typeof(App).Assembly.GetName().Version} starting; data folder {paths.DataRoot}");
+        var designVersion = hub.Settings.Current.DesignVersion ?? 0;
+        if (designVersion < 3)
+        {
+            // One-time brand redesign migration: legacy fixed colour schemes are replaced by the SessionCTRL
+            // Standard palette (Mist light / Midnight dark), and the app opens on the Start (home) page by default.
+            // The other schemes and "Restore previous tabs" stay selectable in Settings.
+            try
+            {
+                hub.Settings.Update(s =>
+                {
+                    if (designVersion < 2) s.ColorScheme = AppColorScheme.Standard;
+                    s.Startup = StartupBehavior.ShowWelcome;
+                    s.DesignVersion = 3;
+                });
+                hub.Log.Info("app", "Applied brand redesign defaults (Standard palette, open on the Start page)");
+            }
+            catch (Exception ex) { hub.Log.Warn("app", "Could not migrate appearance settings: " + ex.Message); }
+        }
         hub.Settings.Changed += (_, _) => Dispatcher.BeginInvoke(() =>
         {
             hub.Log.Level = hub.Settings.Current.LogLevel;
@@ -150,6 +179,21 @@ public partial class App : Application
         hub.Dialogs.Owner = window;
         main.RestoreWorkspace();
         window.Show();
+
+        // Keep the loading animation visible for about one full GIF loop (the GIF is 30 frames x 100 ms), then fade
+        // it into the main window so the branded loading screen is clearly seen on every launch.
+        var remaining = TimeSpan.FromMilliseconds(3800) - splashClock.Elapsed;
+        if (remaining > TimeSpan.Zero) await Task.Delay(remaining);
+        try
+        {
+            var fade = new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(240));
+            fade.Completed += (_, _) => { try { splash.Close(); } catch (Exception) { } };
+            splash.BeginAnimation(UIElement.OpacityProperty, fade);
+            await Task.Delay(270);
+            if (splash.IsVisible) splash.Close();
+        }
+        catch (Exception) { try { splash.Close(); } catch (Exception) { } }
+
         hub.Lock.Start();
         if (hub.Settings.Current.TftpAutoStart)
             hub.Fire(async () =>

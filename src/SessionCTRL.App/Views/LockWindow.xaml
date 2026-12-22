@@ -3,17 +3,20 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="clr-namespace:SessionCTRL.App.Controls"
         WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" Title="SessionCTRL is locked"
-        Background="{DynamicResource Brush.Window}" Foreground="{DynamicResource Brush.Text}"
+        Background="{DynamicResource Brush.TitleBar}" Foreground="{DynamicResource Brush.Text}"
+        Icon="/Assets/SessionCTRL.ico"
         FontFamily="{DynamicResource Font.Ui}" FontSize="{DynamicResource Size.Body}">
     <Grid>
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420">
-            <Image Source="/Assets/Logo.png" Width="96" Height="96" HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="SessionCTRL logo"/>
-            <TextBlock Text="SessionCTRL is locked" Style="{StaticResource Text.Title}" HorizontalAlignment="Center" Margin="0,16,0,6"/>
-            <TextBlock Text="Your sessions are still running. Verify with Windows Hello to continue." Style="{StaticResource Text.Muted}" TextWrapping="Wrap" TextAlignment="Center"/>
-            <Button x:Name="UnlockButton" Content="Unlock" Style="{StaticResource Button.Primary}" HorizontalAlignment="Center" MinWidth="140" Margin="0,20,0,0" Click="OnUnlock" IsDefault="True"/>
-            <TextBlock x:Name="ErrorText" Style="{StaticResource Text.Error}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,12,0,0" Visibility="Collapsed"/>
-            <Button x:Name="ExitButton" Content="Exit SessionCTRL" Style="{StaticResource Button.Link}" HorizontalAlignment="Center" Margin="0,18,0,0" Click="OnExit"
-                    ToolTip="Closes every connection and exits without unlocking"/>
-        </StackPanel>
+        <Border Style="{StaticResource Card}" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="430" Padding="36,30" Margin="24">
+            <StackPanel>
+                <Image Source="/Assets/Logo.png" Width="92" Height="92" HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="SessionCTRL logo"/>
+                <TextBlock Text="SessionCTRL is locked" Style="{StaticResource Text.Brand}" FontSize="20" HorizontalAlignment="Center" Margin="0,16,0,6"/>
+                <TextBlock Text="Your sessions are still running. Verify with Windows Hello to continue." Style="{StaticResource Text.Muted}" TextWrapping="Wrap" TextAlignment="Center"/>
+                <Button x:Name="UnlockButton" Content="Unlock" Style="{StaticResource Button.Primary}" HorizontalAlignment="Center" MinWidth="148" Margin="0,22,0,0" Click="OnUnlock" IsDefault="True"/>
+                <TextBlock x:Name="ErrorText" Style="{StaticResource Text.Error}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,12,0,0" Visibility="Collapsed"/>
+                <Button x:Name="ExitButton" Content="Exit SessionCTRL" Style="{StaticResource Button.Link}" HorizontalAlignment="Center" Margin="0,18,0,0" Click="OnExit"
+                        ToolTip="Closes every connection and exits without unlocking"/>
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

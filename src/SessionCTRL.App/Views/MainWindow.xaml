@@ -12,7 +12,7 @@
         Icon="/Assets/SessionCTRL.ico" UseLayoutRounding="True" SnapsToDevicePixels="True"
         AutomationProperties.Name="SessionCTRL">
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+        <WindowChrome CaptionHeight="52" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
 
     <Window.Resources>
@@ -22,7 +22,7 @@
         <Style x:Key="ChromeButton" TargetType="Button">
             <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
             <Setter Property="Width" Value="46"/>
-            <Setter Property="Height" Value="44"/>
+            <Setter Property="Height" Value="52"/>
             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="IsTabStop" Value="False"/>
@@ -75,7 +75,7 @@
         </HierarchicalDataTemplate>
 
         <DataTemplate DataType="{x:Type vm:SessionNode}">
-            <Border x:Name="Row" Background="Transparent" CornerRadius="4" ContextMenu="{DynamicResource SessionMenu}">
+            <Border x:Name="Row" Background="Transparent" CornerRadius="9" ContextMenu="{DynamicResource SessionMenu}">
                 <Border.ToolTip>
                     <StackPanel>
                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
@@ -85,17 +85,19 @@
                         <TextBlock Text="{Binding StateText}"/>
                     </StackPanel>
                 </Border.ToolTip>
-                <DockPanel>
+                <DockPanel Margin="6,3">
                     <Ellipse DockPanel.Dock="Right" Width="7" Height="7" Margin="6,0,4,0" Fill="{Binding State, Converter={StaticResource StateToBrush}}" VerticalAlignment="Center"/>
                     <c:IconView DockPanel.Dock="Right" Data="{StaticResource Icon.Star}" FillIcon="True" Width="11" Height="11" Margin="6,0,0,0" Foreground="{DynamicResource Brush.Warning}"
                                 Visibility="{Binding Session.IsFavorite, Converter={StaticResource BoolToVis}}"/>
-                    <Grid Width="15" Height="15" Margin="0,0,8,0">
-                        <c:IconView Data="{Binding Session.Protocol, Converter={StaticResource ProtocolToIcon}}" Foreground="{Binding Session.Protocol, Converter={StaticResource ProtocolToBrush}}"/>
-                    </Grid>
-                    <Border Width="3" Height="14" CornerRadius="1.5" Margin="0,0,6,0" Background="{Binding Session.ColorTag, TargetNullValue=Transparent}"
+                    <Border Width="27" Height="27" CornerRadius="8" Background="{DynamicResource Brush.SurfaceAlt}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Margin="0,0,9,0">
+                        <Grid Width="14" Height="14">
+                            <c:IconView Data="{Binding Session.Protocol, Converter={StaticResource ProtocolToIcon}}" Foreground="{Binding Session.Protocol, Converter={StaticResource ProtocolToBrush}}"/>
+                        </Grid>
+                    </Border>
+                    <Border Width="3" Height="16" CornerRadius="1.5" Margin="0,0,7,0" Background="{Binding Session.ColorTag, TargetNullValue=Transparent}"
                             Visibility="{Binding Session.ColorTag, Converter={StaticResource NullToVis}}"/>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="Medium"/>
                         <TextBlock Text="{Binding FolderPath}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis"
                                    Visibility="{Binding FolderPath, Converter={StaticResource NullToVis}}"/>
                     </StackPanel>
@@ -156,7 +158,7 @@
             </Grid.RowDefinitions>
 
             <!-- ================= Title bar ================= -->
-            <Border x:Name="TitleBar" TextElement.Foreground="{DynamicResource Brush.Text}" Background="{DynamicResource Brush.Chrome}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Height="44">
+            <Border x:Name="TitleBar" TextElement.Foreground="{DynamicResource Brush.Text}" Background="{DynamicResource Brush.TitleBar}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Height="52">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -165,16 +167,17 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                        <Image Source="/Assets/LogoMark.png" Width="20" Height="20" Margin="2,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
-                        <TextBlock Text="SessionCTRL" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <Image Source="/Assets/LogoMark.png" Width="27" Height="27" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="SessionCTRL"/>
+                        <TextBlock Text="SessionCTRL" Style="{StaticResource Text.Brand}" FontSize="15.5" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                        <Border Width="1" Height="20" Background="{DynamicResource Brush.Border}" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <c:IconButton Icon="{StaticResource Icon.Sidebar}" IconSize="18" Command="{Binding ToggleExplorerCommand}" WindowChrome.IsHitTestVisibleInChrome="True"
                                       ToolTip="Show or hide the session explorer (Ctrl+Shift+E)" AutomationProperties.Name="Toggle session explorer"/>
-                        <Button x:Name="NewButton" WindowChrome.IsHitTestVisibleInChrome="True" Margin="6,0,0,0" Click="OnNewMenu" ToolTip="Create a session or folder, or import" AutomationProperties.Name="New">
+                        <Button x:Name="NewButton" Style="{StaticResource Button.Primary}" WindowChrome.IsHitTestVisibleInChrome="True" Margin="8,0,0,0" Padding="12,4" MinHeight="32" Height="32" Click="OnNewMenu" ToolTip="Create a session or folder, or import" AutomationProperties.Name="New">
                             <StackPanel Orientation="Horizontal">
                                 <c:IconView Data="{StaticResource Icon.Plus}" Width="12" Height="12" Margin="0,0,6,0"/>
-                                <TextBlock Text="New"/>
-                                <c:IconView Data="{StaticResource Icon.ChevronDown}" Width="10" Height="10" Margin="6,0,0,0"/>
+                                <TextBlock Text="New" VerticalAlignment="Center"/>
+                                <c:IconView Data="{StaticResource Icon.ChevronDown}" Width="10" Height="10" Margin="7,1,0,0"/>
                             </StackPanel>
                             <Button.ContextMenu>
                                 <ContextMenu x:Name="NewMenu">
@@ -205,12 +208,16 @@
                     </StackPanel>
 
                     <!-- Quick connect -->
-                    <Grid Grid.Column="2" Width="480" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
-                        <TextBox x:Name="QuickConnectBox" Style="{StaticResource TextBox.Search}" c:Ui.Icon="{StaticResource Icon.Plug}"
+                    <Grid Grid.Column="2" Width="540" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
+                        <TextBox x:Name="QuickConnectBox" Style="{StaticResource TextBox.Search}" Height="36" Padding="32,5,62,5" Background="{DynamicResource Brush.Surface}"
+                                 c:Ui.Icon="{StaticResource Icon.Plug}"
                                  Text="{Binding QuickConnectText, UpdateSourceTrigger=PropertyChanged}" PreviewKeyDown="OnQuickConnectKey"
                                  c:Ui.Placeholder="Quick connect: user@host:port, rdp://host or a session name"
                                  AutomationProperties.Name="Quick connect" AutomationProperties.HelpText="Type a host and press Enter to connect, or Shift+Enter to connect and save"
                                  LostKeyboardFocus="OnQuickConnectLostFocus" GotKeyboardFocus="OnQuickConnectGotFocus"/>
+                        <Border HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,9,0" Background="{DynamicResource Brush.SurfaceAlt}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="6" Padding="6,1" IsHitTestVisible="False">
+                            <TextBlock Text="Ctrl+L" FontFamily="{StaticResource Font.Mono}" FontSize="10.5" Foreground="{DynamicResource Brush.TextFaint}"/>
+                        </Border>
                         <Popup x:Name="QuickHintPopup" PlacementTarget="{Binding ElementName=QuickConnectBox}" Placement="Bottom" AllowsTransparency="True" StaysOpen="True" IsOpen="False">
                             <Border Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,4,0,0" MaxWidth="480">
                                 <StackPanel>
@@ -231,7 +238,7 @@
                             </StackPanel>
                         </Border>
                         <c:IconButton Icon="{StaticResource Icon.Command}" IconSize="18" Command="{Binding ShowPaletteCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Command palette (Ctrl+K)" AutomationProperties.Name="Command palette"/>
-                        <c:IconButton Icon="{StaticResource Icon.PowerShell}" IconSize="18" Command="{Binding OpenPowerShellTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="PowerShell sessions" AutomationProperties.Name="PowerShell" Foreground="#2F8FD8"/>
+                        <c:IconButton Icon="{StaticResource Icon.PowerShell}" IconSize="18" Command="{Binding OpenPowerShellTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="PowerShell sessions" AutomationProperties.Name="PowerShell" Foreground="{DynamicResource Brush.Accent}"/>
                         <c:IconButton Icon="{StaticResource Icon.Services}" IconSize="18" Command="{Binding OpenServicesTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Services on this PC or a remote PC" AutomationProperties.Name="Services"/>
                         <c:IconButton Icon="{StaticResource Icon.Bookmark}" IconSize="18" Command="{Binding OpenShortcutsTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Shortcuts" AutomationProperties.Name="Shortcuts"/>
                         <c:IconButton Icon="{StaticResource Icon.Key}" IconSize="18" Command="{Binding OpenVaultTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Credentials, keys and known hosts" AutomationProperties.Name="Vault"/>
@@ -260,21 +267,27 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- Explorer -->
-                <Border x:Name="ExplorerPanel" TextElement.Foreground="{DynamicResource Brush.Text}" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,1,0" DataContext="{Binding Explorer}">
+                <Border x:Name="ExplorerPanel" TextElement.Foreground="{DynamicResource Brush.Text}" Background="{DynamicResource Brush.Sidebar}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,1,0" DataContext="{Binding Explorer}">
                     <DockPanel>
-                        <StackPanel DockPanel.Dock="Top" Margin="10,10,10,6">
+                        <StackPanel DockPanel.Dock="Top" Margin="12,12,12,6">
                             <DockPanel>
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                    <c:IconButton Icon="{StaticResource Icon.Plus}" IconSize="14" Click="OnNewSsh" ToolTip="New session (Ctrl+N)" AutomationProperties.Name="New session"/>
-                                    <c:IconButton Icon="{StaticResource Icon.Folder}" IconSize="14" Click="OnNewFolder" ToolTip="New folder (Ctrl+Shift+N)" AutomationProperties.Name="New folder"/>
-                                    <c:IconButton Icon="{StaticResource Icon.Import}" IconSize="14" Click="OnImport" ToolTip="Import sessions" AutomationProperties.Name="Import sessions"/>
+                                <Border DockPanel.Dock="Right" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="9" Padding="1">
+                                    <StackPanel Orientation="Horizontal">
+                                        <c:IconButton Icon="{StaticResource Icon.Plus}" IconSize="14" MinWidth="26" MinHeight="26" Padding="5" Click="OnNewSsh" ToolTip="New session (Ctrl+N)" AutomationProperties.Name="New session"/>
+                                        <c:IconButton Icon="{StaticResource Icon.Folder}" IconSize="14" MinWidth="26" MinHeight="26" Padding="5" Click="OnNewFolder" ToolTip="New folder (Ctrl+Shift+N)" AutomationProperties.Name="New folder"/>
+                                        <c:IconButton Icon="{StaticResource Icon.Import}" IconSize="14" MinWidth="26" MinHeight="26" Padding="5" Click="OnImport" ToolTip="Import sessions" AutomationProperties.Name="Import sessions"/>
+                                    </StackPanel>
+                                </Border>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Sessions" Style="{StaticResource Text.Brand}" FontSize="16"/>
+                                    <Border Background="{DynamicResource Brush.AccentSoft}" CornerRadius="8" Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding TotalSessions}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}"/>
+                                    </Border>
                                 </StackPanel>
-                                <TextBlock Text="Sessions" Style="{StaticResource Text.Section}" VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding TotalSessions}" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                             </DockPanel>
-                            <TextBox x:Name="ExplorerSearch" Style="{StaticResource TextBox.Search}" Margin="0,8,0,0" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=80}"
+                            <TextBox x:Name="ExplorerSearch" Style="{StaticResource TextBox.Search}" Margin="0,10,0,0" Background="{DynamicResource Brush.Surface}" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=80}"
                                      c:Ui.Placeholder="Search name, host, tag  (Ctrl+F)" AutomationProperties.Name="Search sessions" PreviewKeyDown="OnExplorerSearchKey"/>
-                            <WrapPanel Margin="0,8,0,0">
+                            <WrapPanel Margin="0,9,0,0">
                                 <ToggleButton Style="{StaticResource Chip}" Content="All" IsChecked="{Binding FilterAll}" Margin="0,0,4,4"/>
                                 <ToggleButton Style="{StaticResource Chip}" Content="SSH" IsChecked="{Binding FilterSsh}" Margin="0,0,4,4"/>
                                 <ToggleButton Style="{StaticResource Chip}" Content="RDP" IsChecked="{Binding FilterRdp}" Margin="0,0,4,4"/>
@@ -358,12 +371,12 @@
                     </Grid.RowDefinitions>
 
                     <!-- Tab strip -->
-                    <Border x:Name="TabStrip" Background="{DynamicResource Brush.Chrome}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1"
+                    <Border x:Name="TabStrip" Background="{DynamicResource Brush.Window}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1"
                             Visibility="{Binding HasTabs, Converter={StaticResource BoolToVis}}">
                         <DockPanel>
-                            <c:IconButton DockPanel.Dock="Right" Icon="{StaticResource Icon.More}" IconSize="14" Click="OnTabListMenu" ToolTip="All open tabs" AutomationProperties.Name="All open tabs" Margin="2,0,4,0" Width="24" Height="24" MinHeight="24" Padding="0"/>
+                            <c:IconButton DockPanel.Dock="Right" Icon="{StaticResource Icon.More}" IconSize="14" Click="OnTabListMenu" ToolTip="All open tabs" AutomationProperties.Name="All open tabs" Margin="2,0,8,0" Width="24" Height="24" MinHeight="24" Padding="0" VerticalAlignment="Center"/>
                             <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" x:Name="TabScroller" PreviewMouseWheel="OnTabStripWheel" Focusable="False">
-                                <ListBox x:Name="TabList" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" BorderThickness="0" Background="Transparent" Padding="4,2,4,0"
+                                <ListBox x:Name="TabList" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" BorderThickness="0" Background="Transparent" Padding="6,6,6,0"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Open tabs" AllowDrop="True"
                                          PreviewMouseLeftButtonDown="OnTabMouseDown" PreviewMouseMove="OnTabMouseMove" Drop="OnTabDrop">
                                     <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
@@ -374,15 +387,19 @@
                                             <Setter Property="Template">
                                                 <Setter.Value>
                                                     <ControlTemplate TargetType="ListBoxItem">
-                                                        <Border x:Name="B" Background="Transparent" CornerRadius="7,7,0,0" Padding="10,3,4,4" Margin="0,0,2,0" MinWidth="110" MaxWidth="230"
-                                                                BorderThickness="1,1,1,0" BorderBrush="Transparent" ToolTip="{Binding Subtitle}">
-                                                            <ContentPresenter/>
+                                                        <Border x:Name="B" Background="Transparent" CornerRadius="10" Padding="11,5,5,5" Margin="0,0,4,0" MinWidth="110" MaxWidth="230"
+                                                                BorderThickness="1" BorderBrush="Transparent" ToolTip="{Binding Subtitle}">
+                                                            <Grid>
+                                                                <ContentPresenter/>
+                                                                <Border x:Name="Glow" Height="2" CornerRadius="1" Background="{DynamicResource Brush.Accent}" VerticalAlignment="Bottom" Margin="2,0,2,-4" Visibility="Collapsed"/>
+                                                            </Grid>
                                                         </Border>
                                                         <ControlTemplate.Triggers>
                                                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.Hover}"/></Trigger>
                                                             <Trigger Property="IsSelected" Value="True">
-                                                                <Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.Window}"/>
+                                                                <Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.Surface}"/>
                                                                 <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Brush.Border}"/>
+                                                                <Setter TargetName="Glow" Property="Visibility" Value="Visible"/>
                                                             </Trigger>
                                                             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Brush.Focus}"/></Trigger>
                                                         </ControlTemplate.Triggers>
@@ -443,14 +460,14 @@
                     </c:TabsHost>
 
                     <!-- No tabs -->
-                    <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440" Visibility="{Binding HasTabs, Converter={StaticResource BoolToVisInv}}">
-                        <c:IconView Data="{StaticResource Icon.Window}" Width="38" Height="38" HorizontalAlignment="Center" Foreground="{DynamicResource Brush.TextFaint}"/>
-                        <TextBlock Text="Nothing open" Style="{StaticResource Text.Subtitle}" HorizontalAlignment="Center" Margin="0,12,0,4"/>
+                    <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="480" Visibility="{Binding HasTabs, Converter={StaticResource BoolToVisInv}}">
+                        <Image Source="/Assets/LogoMark.png" Width="88" Height="88" HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="SessionCTRL"/>
+                        <TextBlock Text="Welcome to SessionCTRL" Style="{StaticResource Text.Brand}" FontSize="24" HorizontalAlignment="Center" Margin="0,16,0,6"/>
                         <TextBlock Style="{StaticResource Text.Muted}" TextWrapping="Wrap" TextAlignment="Center"
-                                   Text="Double-click a session in the explorer, press Ctrl+L for quick connect, or Ctrl+K for every command."/>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
+                                   Text="Remote desktops, SSH terminals, file transfer, PowerShell, Windows services and handy tools in one workspace. Double-click a session, press Ctrl+L for quick connect, or Ctrl+K for every command."/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,0">
                             <Button Content="Quick connect" Style="{StaticResource Button.Primary}" Click="OnFocusQuickConnect"/>
-                            <Button Content="Start page" Margin="8,0,0,0" Click="OnOpenStart"/>
+                            <Button Content="Open start page" Margin="8,0,0,0" Click="OnOpenStart"/>
                         </StackPanel>
                     </StackPanel>
 
@@ -725,7 +742,7 @@
             </Grid>
 
             <!-- ================= Status bar ================= -->
-            <Border Grid.Row="2" x:Name="StatusBar" TextElement.Foreground="{DynamicResource Brush.Text}" Background="{DynamicResource Brush.Chrome}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0" Height="26">
+            <Border Grid.Row="2" x:Name="StatusBar" TextElement.Foreground="{DynamicResource Brush.Text}" Background="{DynamicResource Brush.Chrome}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0" Height="30">
                 <DockPanel Margin="8,0">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button Style="{StaticResource Button.Ghost}" Padding="8,0" Command="{Binding ShowPanelCommand}" CommandParameter="{StaticResource Int0}" ToolTip="Transfers">

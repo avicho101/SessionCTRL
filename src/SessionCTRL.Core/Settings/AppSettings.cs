@@ -60,7 +60,7 @@ public sealed class AppSettings
 
     // General
     [AppSetting("General", "On startup", "Restore the tabs that were open last time, or start with the welcome page.")]
-    public StartupBehavior Startup { get; set; } = StartupBehavior.RestoreWorkspace;
+    public StartupBehavior Startup { get; set; } = StartupBehavior.ShowWelcome;
 
     [AppSetting("General", "Reconnect restored tabs", "Connect restored tabs automatically. When off, they open in a disconnected state.")]
     public bool ReconnectRestoredTabs { get; set; }
@@ -87,8 +87,12 @@ public sealed class AppSettings
     [AppSetting("Appearance", "Color scheme", "Palette for the whole app. Standard uses the Theme setting; the others are fixed light, dark or mixed (sidebar and workspace in different colors) variants. An accent color set below still wins.")]
     public AppColorScheme ColorScheme { get; set; } = AppColorScheme.Standard;
 
-    [AppSetting("Appearance", "Accent color", "Accent used for selection, focus and primary actions (#RRGGBB). Empty follows Windows.")]
+    [AppSetting("Appearance", "Accent color", "Accent used for selection, focus and primary actions (#RRGGBB). Empty uses the SessionCTRL brand blue.")]
     public string AccentColor { get; set; } = "";
+
+    /// <summary>Brand design generation. Settings saved before the brand redesign (missing this value = 0) are
+    /// migrated once to the new Standard brand palette, the Start page as startup view, and generation 3.</summary>
+    public int? DesignVersion { get; set; }
 
     [AppSetting("Appearance", "Density", "Comfortable spacing or a compact layout that fits more sessions.")]
     public UiDensity Density { get; set; } = UiDensity.Comfortable;

@@ -36,6 +36,9 @@
     <EmbeddedResource Include="Resources\PowerShell.xshd" />
     <Resource Include="Assets\Logo.png" />
     <Resource Include="Assets\LogoMark.png" />
+    <Resource Include="Assets\HeroBannerDark.jpg" />
+    <Resource Include="Assets\HeroBannerLight.jpg" />
+    <Resource Include="Assets\Splash.gif" />
     <Content Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\THIRD-PARTY-NOTICES.md')" />
     <Content Include="..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\LICENSE')" />
   </ItemGroup>

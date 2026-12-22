@@ -1,0 +1,84 @@
+<Window x:Class="SessionCTRL.App.Views.SplashWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SessionCTRL" Icon="/Assets/SessionCTRL.ico"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
+        ShowInTaskbar="False" Topmost="True" WindowStartupLocation="CenterScreen"
+        Width="428" Height="736" FontFamily="{DynamicResource Font.Ui}"
+        AutomationProperties.Name="SessionCTRL is starting">
+    <Grid x:Name="Root">
+        <Grid.Triggers>
+            <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                <BeginStoryboard>
+                    <Storyboard RepeatBehavior="Forever">
+                        <DoubleAnimation Storyboard.TargetName="ShimmerBar" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)"
+                                         From="-190" To="420" Duration="0:0:1.4">
+                            <DoubleAnimation.EasingFunction><QuadraticEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction>
+                        </DoubleAnimation>
+                        <DoubleAnimation Storyboard.TargetName="Dot1" Storyboard.TargetProperty="Opacity" From="1" To="0.25" Duration="0:0:0.6" AutoReverse="True" RepeatBehavior="Forever"/>
+                        <DoubleAnimation Storyboard.TargetName="Dot2" Storyboard.TargetProperty="Opacity" From="1" To="0.25" Duration="0:0:0.6" BeginTime="0:0:0.2" AutoReverse="True" RepeatBehavior="Forever"/>
+                        <DoubleAnimation Storyboard.TargetName="Dot3" Storyboard.TargetProperty="Opacity" From="1" To="0.25" Duration="0:0:0.6" BeginTime="0:0:0.4" AutoReverse="True" RepeatBehavior="Forever"/>
+                    </Storyboard>
+                </BeginStoryboard>
+            </EventTrigger>
+        </Grid.Triggers>
+
+        <!-- soft shadow under the rounded splash card -->
+        <Border Margin="16" CornerRadius="24" Background="#EAF3FB">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="30" ShadowDepth="8" Direction="270" Opacity="0.36" Color="#0B2236"/>
+            </Border.Effect>
+        </Border>
+
+        <Border Margin="16" CornerRadius="24" ClipToBounds="True" Background="#EAF3FB" BorderBrush="#D2E4F3" BorderThickness="1"
+                MouseLeftButtonDown="OnDrag">
+            <Grid>
+                <!-- Animated brand loading artwork (frames are decoded from Assets/Splash.gif at runtime) -->
+                <Image x:Name="GifImage" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"
+                       AutomationProperties.Name="SessionCTRL loading animation"/>
+
+                <!-- soft mist fade at the bottom for the loading caption -->
+                <Border VerticalAlignment="Bottom" Height="96" IsHitTestVisible="False">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#00EAF3FB" Offset="0"/>
+                            <GradientStop Color="#D9EAF3FB" Offset="0.55"/>
+                            <GradientStop Color="#F7EAF3FB" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                </Border>
+
+                <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,14,0" CornerRadius="10" Padding="9,4"
+                        Background="#C2FFFFFF" BorderBrush="#B3FFFFFF" BorderThickness="1" IsHitTestVisible="False">
+                    <TextBlock x:Name="VersionBadge" FontSize="11" FontWeight="SemiBold" Foreground="#1F4A69"/>
+                </Border>
+
+                <Grid VerticalAlignment="Bottom" Margin="24,0,24,22" IsHitTestVisible="False">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Starting SessionCTRL" FontSize="12.5" FontWeight="SemiBold" Foreground="#0E2B42"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="7,1,0,0">
+                            <Ellipse x:Name="Dot1" Width="4" Height="4" Fill="#2288DA" Margin="0,0,3,0"/>
+                            <Ellipse x:Name="Dot2" Width="4" Height="4" Fill="#2288DA" Margin="0,0,3,0" Opacity="0.55"/>
+                            <Ellipse x:Name="Dot3" Width="4" Height="4" Fill="#2288DA" Opacity="0.25"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <TextBlock Text="Loading your workspace" FontSize="11.5" Foreground="#4B7393" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
+
+                <!-- slim brand progress shimmer along the bottom edge -->
+                <Border VerticalAlignment="Bottom" Height="3" Background="#334E86B3" IsHitTestVisible="False">
+                    <Border x:Name="ShimmerBar" Width="190" Height="3" HorizontalAlignment="Left" RenderTransformOrigin="0,0.5">
+                        <Border.RenderTransform><TranslateTransform X="-190"/></Border.RenderTransform>
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="#0066C2F0" Offset="0"/>
+                                <GradientStop Color="#CC2288DA" Offset="0.5"/>
+                                <GradientStop Color="#0066C2F0" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

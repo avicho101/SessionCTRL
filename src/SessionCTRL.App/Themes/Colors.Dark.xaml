@@ -1,36 +1,54 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- SessionCTRL "Graphite" dark palette -->
-    <SolidColorBrush x:Key="Brush.Window" Color="#121419"/>
-    <SolidColorBrush x:Key="Brush.Chrome" Color="#0E1014"/>
-    <SolidColorBrush x:Key="Brush.Surface" Color="#181B22"/>
-    <SolidColorBrush x:Key="Brush.SurfaceAlt" Color="#1E222B"/>
-    <SolidColorBrush x:Key="Brush.SurfaceRaised" Color="#232833"/>
-    <SolidColorBrush x:Key="Brush.Hover" Color="#262B36"/>
-    <SolidColorBrush x:Key="Brush.Pressed" Color="#2C3240"/>
-    <SolidColorBrush x:Key="Brush.Border" Color="#2A2F3A"/>
-    <SolidColorBrush x:Key="Brush.BorderStrong" Color="#3A4150"/>
-    <SolidColorBrush x:Key="Brush.Text" Color="#E8EBF1"/>
-    <SolidColorBrush x:Key="Brush.TextMuted" Color="#A1A9B8"/>
-    <SolidColorBrush x:Key="Brush.TextFaint" Color="#6E7686"/>
-    <SolidColorBrush x:Key="Brush.Input" Color="#14171D"/>
-    <SolidColorBrush x:Key="Brush.Scrim" Color="#99000000"/>
-    <SolidColorBrush x:Key="Brush.Success" Color="#3FB97A"/>
-    <SolidColorBrush x:Key="Brush.Warning" Color="#E0A33A"/>
-    <SolidColorBrush x:Key="Brush.Danger" Color="#F0645A"/>
-    <SolidColorBrush x:Key="Brush.Info" Color="#58A6FF"/>
-    <SolidColorBrush x:Key="Brush.DangerSoft" Color="#33F0645A"/>
-    <SolidColorBrush x:Key="Brush.WarningSoft" Color="#2EE0A33A"/>
-    <SolidColorBrush x:Key="Brush.SuccessSoft" Color="#2E3FB97A"/>
-    <SolidColorBrush x:Key="Brush.Protocol.Ssh" Color="#3FC1B0"/>
-    <SolidColorBrush x:Key="Brush.Protocol.Rdp" Color="#6A8DFF"/>
-    <SolidColorBrush x:Key="Brush.Protocol.Sftp" Color="#E3A54A"/>
+    <!-- SessionCTRL "Midnight" dark palette: deep navy-slate surfaces with icy-blue brand accents -->
+    <SolidColorBrush x:Key="Brush.Window" Color="#0B141D"/>
+    <SolidColorBrush x:Key="Brush.Chrome" Color="#070D13"/>
+    <SolidColorBrush x:Key="Brush.Surface" Color="#101B25"/>
+    <SolidColorBrush x:Key="Brush.SurfaceAlt" Color="#14222E"/>
+    <SolidColorBrush x:Key="Brush.SurfaceRaised" Color="#192A38"/>
+    <SolidColorBrush x:Key="Brush.Hover" Color="#1E3243"/>
+    <SolidColorBrush x:Key="Brush.Pressed" Color="#274055"/>
+    <SolidColorBrush x:Key="Brush.Border" Color="#1D2F3E"/>
+    <SolidColorBrush x:Key="Brush.BorderStrong" Color="#2E475B"/>
+    <SolidColorBrush x:Key="Brush.Text" Color="#E9F3FB"/>
+    <SolidColorBrush x:Key="Brush.TextMuted" Color="#98B0C4"/>
+    <SolidColorBrush x:Key="Brush.TextFaint" Color="#658095"/>
+    <SolidColorBrush x:Key="Brush.Input" Color="#0A131C"/>
+    <SolidColorBrush x:Key="Brush.Scrim" Color="#B300070D"/>
+    <SolidColorBrush x:Key="Brush.Success" Color="#45C68D"/>
+    <SolidColorBrush x:Key="Brush.Warning" Color="#E7B24A"/>
+    <SolidColorBrush x:Key="Brush.Danger" Color="#FF766B"/>
+    <SolidColorBrush x:Key="Brush.Info" Color="#5FB9F0"/>
+    <SolidColorBrush x:Key="Brush.DangerSoft" Color="#2EFF766B"/>
+    <SolidColorBrush x:Key="Brush.WarningSoft" Color="#29E7B24A"/>
+    <SolidColorBrush x:Key="Brush.SuccessSoft" Color="#2645C68D"/>
+    <SolidColorBrush x:Key="Brush.Protocol.Ssh" Color="#3EC9B6"/>
+    <SolidColorBrush x:Key="Brush.Protocol.Rdp" Color="#7AA6FF"/>
+    <SolidColorBrush x:Key="Brush.Protocol.Sftp" Color="#E6B45C"/>
+
+    <LinearGradientBrush x:Key="Brush.TitleBar" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#121F2B" Offset="0"/>
+        <GradientStop Color="#0A121A" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="Brush.Sidebar" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#0E1923" Offset="0"/>
+        <GradientStop Color="#0A121A" Offset="1"/>
+    </LinearGradientBrush>
+
     <Color x:Key="Color.Shadow">#000000</Color>
+
     <!-- Accent brushes are replaced at runtime by ThemeService -->
-    <SolidColorBrush x:Key="Brush.Accent" Color="#4C8DFF"/>
-    <SolidColorBrush x:Key="Brush.AccentHover" Color="#6AA0FF"/>
-    <SolidColorBrush x:Key="Brush.AccentPressed" Color="#3B76E0"/>
-    <SolidColorBrush x:Key="Brush.AccentText" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="Brush.AccentSoft" Color="#334C8DFF"/>
-    <SolidColorBrush x:Key="Brush.Focus" Color="#8FB6FF"/>
+    <SolidColorBrush x:Key="Brush.Accent" Color="#5CB8F0"/>
+    <SolidColorBrush x:Key="Brush.AccentHover" Color="#7BCBF7"/>
+    <SolidColorBrush x:Key="Brush.AccentPressed" Color="#3D97D4"/>
+    <SolidColorBrush x:Key="Brush.AccentText" Color="#06131F"/>
+    <LinearGradientBrush x:Key="Brush.AccentGradient" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#3395DD" Offset="0"/>
+        <GradientStop Color="#79CBF5" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="Brush.AccentSoft" Color="#2B5CB8F0"/>
+    <SolidColorBrush x:Key="Brush.Focus" Color="#9AD8FF"/>
+
+    <!-- Brand artwork -->
+    <BitmapImage x:Key="Image.Hero" UriSource="pack://application:,,,/SessionCTRL;component/Assets/HeroBannerDark.jpg"/>
 </ResourceDictionary>

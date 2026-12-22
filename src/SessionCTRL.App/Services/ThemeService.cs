@@ -98,6 +98,7 @@ public sealed class ThemeService
         var white = Colors.White;
         var black = Colors.Black;
         void B(string key, Color c) => d[key] = Freeze(new SolidColorBrush(c));
+        LinearGradientBrush Grad(Color a, Color b) { var g = new LinearGradientBrush(a, b, 90); g.Freeze(); return g; }
         if (dark)
         {
             var ink = Color.FromRgb(0xF2, 0xF4, 0xF8);
@@ -114,6 +115,8 @@ public sealed class ThemeService
             B("Brush.TextMuted", Mix(ink, window, 0.34));
             B("Brush.TextFaint", Mix(ink, window, 0.54));
             B("Brush.Input", Mix(window, black, 0.16));
+            d["Brush.TitleBar"] = Grad(Mix(window, white, 0.075), Mix(window, black, 0.24));
+            d["Brush.Sidebar"] = Grad(Mix(window, white, 0.045), Mix(window, black, 0.24));
         }
         else
         {
@@ -131,6 +134,8 @@ public sealed class ThemeService
             B("Brush.TextMuted", Mix(ink, window, 0.36));
             B("Brush.TextFaint", Mix(ink, window, 0.55));
             B("Brush.Input", Mix(window, white, 0.9));
+            d["Brush.TitleBar"] = Grad(Mix(window, white, 0.72), Mix(window, black, 0.045));
+            d["Brush.Sidebar"] = Grad(Mix(window, white, 0.62), Mix(window, black, 0.035));
         }
         return d;
     }
@@ -142,16 +147,8 @@ public sealed class ThemeService
             try { return (Color)ColorConverter.ConvertFromString(accent.Trim()); }
             catch (FormatException) { }
         }
-        try
-        {
-            var ui = new Windows.UI.ViewManagement.UISettings();
-            var c = ui.GetColorValue(dark ? Windows.UI.ViewManagement.UIColorType.AccentLight1 : Windows.UI.ViewManagement.UIColorType.AccentDark1);
-            return Color.FromRgb(c.R, c.G, c.B);
-        }
-        catch (Exception)
-        {
-            return dark ? Color.FromRgb(0x4C, 0x8D, 0xFF) : Color.FromRgb(0x2F, 0x6F, 0xE4);
-        }
+        // Default to the SessionCTRL brand blue so the app always looks consistent with its brand assets.
+        return dark ? Color.FromRgb(0x5C, 0xB8, 0xF0) : Color.FromRgb(0x22, 0x88, 0xDA);
     }
 
     private static void ApplyAccent(ResourceDictionary res, Color accent, bool dark)
@@ -166,6 +163,9 @@ public sealed class ThemeService
         res["Brush.AccentText"] = Freeze(new SolidColorBrush(luminance > 0.6 ? Color.FromRgb(0x10, 0x14, 0x1A) : white));
         res["Brush.AccentSoft"] = Freeze(new SolidColorBrush(Color.FromArgb(dark ? (byte)0x38 : (byte)0x26, accent.R, accent.G, accent.B)));
         res["Brush.Focus"] = Freeze(new SolidColorBrush(dark ? Mix(accent, white, 0.35) : accent));
+        var gradient = new LinearGradientBrush(accent, Mix(accent, white, dark ? 0.36 : 0.28), 45);
+        gradient.Freeze();
+        res["Brush.AccentGradient"] = gradient;
         res["Color.Accent"] = accent;
     }
 
@@ -206,6 +206,9 @@ public sealed class ThemeService
         B("Brush.AccentText", SystemColors.HighlightTextColor);
         B("Brush.AccentSoft", SystemColors.HighlightColor);
         B("Brush.Focus", SystemColors.HotTrackColor);
+        B("Brush.TitleBar", SystemColors.WindowColor);
+        B("Brush.Sidebar", SystemColors.WindowColor);
+        B("Brush.AccentGradient", SystemColors.HighlightColor);
         d["Color.Shadow"] = Colors.Transparent;
         return d;
     }

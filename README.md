@@ -227,12 +227,19 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
   Schemes are stored in the session settings, so different sessions can use different palettes.
   *Save output* (Ctrl+Shift+S) writes the active pane's scrollback and screen to a plain-text file
   you choose.
-- **Appearance presets.** Besides *Standard* (follows the Theme setting) there are dark schemes
-  (Midnight blue, Graphite ember, Forest, Plum), light schemes (Arctic, Sandstone, Mint, Pearl,
-  Blossom, Lavender, Ocean, Sage) and mixed sidebar/workspace schemes. Every light preset derives its
-  surfaces, borders and text from its window color and picks a matching accent unless one is set
-  manually. The title-bar icons use a refined line set (panel, sparkles for the command palette,
-  diagonal key for the vault, home for the start page, a rounded gear for settings).
+- **Brand design (SessionCTRL "Mist" & "Midnight").** The whole interface follows the SessionCTRL brand
+  artwork: airy ice-blue **Mist** for the light theme, deep navy **Midnight** for the dark theme, the swirl
+  brand mark in the title bar, empty states, lock screen and installer, rounded cards, pill tabs and
+  filters, and the SessionCTRL blue gradient for primary actions (New, Connect, Unlock). The start page
+  opens with the branded hero banner (light or dark variant matching the theme), quick-action cards with
+  icon tiles, tool cards, recent/favorites panels and shortcut pills. Standard is the default scheme; the
+  additional fixed colour schemes remain available in Settings > Appearance. Settings saved before the
+  redesign are migrated once to Standard so the new brand look applies immediately. By default the app now
+  opens on the **Start (home) page**; *Restore previous tabs* is still available in Settings > General.
+- **Branded loading screen.** At launch SessionCTRL plays the animated SessionCTRL GIF (swirling mark,
+  wordmark and drifting ice ribbons) inside a rounded, shadowed splash card with a version badge, a loading
+  caption and a slim brand progress shimmer while the workspace loads (shown for about one full GIF loop, ~3.8 s
+  minimum), then fades into the main window.
 - **Tool tabs.** TFTP server, SMB copy, PowerShell, Services and Shortcuts are ordinary tabs opened from *New*, the
   start page, the title-bar icons or the command palette; they stay open in the workspace like other
   non-connection tabs.
@@ -712,11 +719,15 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       window themes. The light presets Arctic, Sandstone, Mint, Pearl, Blossom, Lavender, Ocean and
       Sage each apply their own surface tint and matching accent.
 - [ ] Terminal *Color scheme* offers Paper and Breeze as extra light palettes besides SessionCTRL Day.
-- [ ] The new SessionCTRL logo (two linked windows with transfer arrows and terminal prompt) appears on
-      the title bar mark, the start page, the full-screen bar, the window/taskbar icon and the
-      installer artwork; the top-bar icons (panel, sparkles, diagonal key, home next to settings,
-      rounded gear for settings, window buttons) are crisp and aligned, the home button opens the
-      Start page, and the session tab strip is compact.
+- [ ] The SessionCTRL swirl brand mark appears in the title bar, start-page hero banner, empty-state
+      welcome card, lock screen, full-screen bar, window/taskbar icon and installer artwork; the app opens
+      with the new Mist/Midnight palette (legacy colour schemes are migrated once to Standard) and the
+      SessionCTRL blue accent.
+- [ ] Loading screen: launching SessionCTRL shows the animated GIF brand splash (swirl logo, wordmark and
+      moving ribbons) with the version badge and loading shimmer, then fades into the main window.
+- [ ] Start page: the branded hero banner matches the light/dark theme, GET STARTED cards wrap four per
+      row, TOOLS & WORKSPACE cards have icon tiles, and recent/favorites cards and shortcut pills are
+      readable in both themes.
 - [ ] 100%, 150% and 200% scaling, and moving between monitors with different DPI, stay sharp.
 - [ ] Everything is reachable by keyboard (Tab order, focus rings, context-menu key); Narrator reads
       buttons, fields and list rows by name.
@@ -766,8 +777,8 @@ src/SessionCTRL.Infrastructure  storage, vault, SSH/SFTP/SCP, transfers, TFTP se
 src/SessionCTRL.App             WPF application, views, themes, terminal and RDP hosts, detached/full screen windows
 tests/SessionCTRL.Tests         xUnit tests (unit + live OpenSSH and loopback TFTP tests)
 installer/                    WiX v5 MSI project (banner, dialog and license artwork)
-branding/                     SessionCTRL logo source image
+branding/                     SessionCTRL brand artwork source (swirl app icon)
 build.ps1                     test + publish + package (+ optional signing)
-tools/make-branding.py        regenerates the icon, logo images and installer artwork from branding/
+tools/make-branding.py        legacy RemoteHub artwork generator (superseded by src/SessionCTRL.App/Assets)
 THIRD-PARTY-NOTICES.md        licenses of bundled components
 ```
