@@ -2,17 +2,34 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SessionCTRL.App.Services;
+using SessionCTRL.Core.Connections;
 using SessionCTRL.Core.Models;
 using SessionCTRL.Core.Snippets;
 using SessionCTRL.Infrastructure.Storage;
 
 namespace SessionCTRL.App.ViewModels;
 
-/// <summary>Start page: recent sessions and the main entry points.</summary>
+/// <summary>One row of the Start page "Active sessions" panel: a live connection tab with quick actions.</summary>
+public sealed class ActiveSessionRow
+{
+    public ActiveSessionRow(TabViewModel tab) { Tab = tab; }
+    public TabViewModel Tab { get; }
+    public string Title => Tab.Title;
+    public string Subtitle => string.IsNullOrWhiteSpace(Tab.Subtitle) ? (Tab.Status?.Label ?? "") : $"{Tab.Subtitle} · {Tab.Status?.Label}";
+    public string StatusLabel => Tab.Status?.Label ?? "Active";
+    public ConnectionState? State => Tab.State;
+    public bool IsDetached => Tab.IsDetached;
+    public string DetachLabel => IsDetached ? "Reattach" : "Detach";
+    public string LocationLabel => IsDetached ? "Detached window" : "In main window";
+    public string DetachToolTip => IsDetached ? "Move this session back into the main window as a tab" : "Move this session into its own window; the connection stays open";
+}
+
+/// <summary>Start page: active sessions, recent sessions and the main entry points.</summary>
 public sealed partial class WelcomeViewModel : TabViewModel
 {
     private readonly MainViewModel _main;
     private readonly Hub _hub;
+    private readonly HashSet<TabViewModel> _watched = new();
 
     public WelcomeViewModel(MainViewModel main, Hub hub)
     {
@@ -20,18 +37,59 @@ public sealed partial class WelcomeViewModel : TabViewModel
         _hub = hub;
         Title = "Start";
         hub.Store.Changed += (_, e) => { if (e.Kind == DataKind.Sessions) Hub.OnUi(Refresh); };
+        _main.Tabs.CollectionChanged += (_, _) => SyncActiveSessions();
+        _main.DetachedTabs.CollectionChanged += (_, _) => SyncActiveSessions();
         Refresh();
+        SyncActiveSessions();
     }
 
     public override string IconKey => "Icon.Home";
     public MainViewModel Main => _main;
     public ObservableCollection<SessionNode> Recent { get; } = new();
     public ObservableCollection<SessionNode> Favorites { get; } = new();
+    public ObservableCollection<ActiveSessionRow> ActiveSessions { get; } = new();
     [ObservableProperty] private int _sessionCount;
     [ObservableProperty] private int _folderCount;
     public bool HasSessions => SessionCount > 0;
     public bool HasRecent => Recent.Count > 0;
     public bool HasFavorites => Favorites.Count > 0;
+    public bool HasActiveSessions => ActiveSessions.Count > 0;
+
+    private void SyncActiveSessions()
+    {
+        var current = _main.Tabs.Concat(_main.DetachedTabs).Where(t => t.IsConnectionTab).ToList();
+        foreach (var t in _watched.Where(t => !current.Contains(t)).ToList())
+        {
+            t.PropertyChanged -= OnTabPropertyChanged;
+            _watched.Remove(t);
+        }
+        foreach (var t in current)
+            if (_watched.Add(t)) t.PropertyChanged += OnTabPropertyChanged;
+        RefreshActiveSessions();
+    }
+
+    private void OnTabPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(TabViewModel.Status) or nameof(TabViewModel.State) or nameof(TabViewModel.Title) or nameof(TabViewModel.Subtitle) or nameof(TabViewModel.IsDetached))
+            RefreshActiveSessions();
+    }
+
+    private void RefreshActiveSessions()
+    {
+        ActiveSessions.Clear();
+        foreach (var t in _main.Tabs.Concat(_main.DetachedTabs).Where(t => t.IsConnectionTab && t.Status is { IsActive: true }))
+            ActiveSessions.Add(new ActiveSessionRow(t));
+        OnPropertyChanged(nameof(HasActiveSessions));
+    }
+
+    [RelayCommand] private void GoToActive(ActiveSessionRow? row) { if (row != null) _main.ActivateTab(row.Tab); }
+    [RelayCommand] private void ToggleDetachActive(ActiveSessionRow? row)
+    {
+        if (row?.Tab is not { } tab) return;
+        if (tab.IsDetached) _main.DockBack(tab);
+        else _main.MoveToNewWindow(tab);
+    }
+    [RelayCommand] private void DisconnectActive(ActiveSessionRow? row) { if (row != null) _main.DisconnectTab(row.Tab); }
 
     public void Refresh()
     {

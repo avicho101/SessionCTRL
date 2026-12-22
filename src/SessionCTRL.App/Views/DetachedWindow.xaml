@@ -7,7 +7,8 @@
         FontFamily="{DynamicResource Font.Ui}" FontSize="{DynamicResource Size.Body}" Icon="/Assets/SessionCTRL.ico"
         WindowStartupLocation="CenterOwner" UseLayoutRounding="True">
     <DockPanel>
-        <Border x:Name="Header" DockPanel.Dock="Top" Background="{DynamicResource Brush.Chrome}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="8,4">
+        <Border x:Name="Header" DockPanel.Dock="Top" Background="{DynamicResource Brush.Chrome}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="8,4"
+                PreviewMouseLeftButtonDown="OnHeaderMouseDown" PreviewMouseMove="OnHeaderMouseMove" ToolTip="Drag this bar onto the main window to reattach the session as a tab">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button x:Name="FullScreenButton" Click="OnFullScreenButton" ToolTip="Full screen at the monitor's resolution (F11). Right-click to pick a display."

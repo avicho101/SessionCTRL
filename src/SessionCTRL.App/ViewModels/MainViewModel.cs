@@ -48,6 +48,7 @@ public sealed partial class MainViewModel : ObservableObject
         hub.Commands.ApplyOverrides(hub.Settings.Current.Shortcuts);
         RefreshTemplates();
         RefreshSnippets();
+        hub.Tray.MenuProvider = BuildTrayMenu;
     }
 
     public Hub Hub { get; }
@@ -100,6 +101,10 @@ public sealed partial class MainViewModel : ObservableObject
     public event EventHandler<SessionFullScreenRequest>? SessionFullScreenRequested;
     public event EventHandler? RestartRequested;
     public event EventHandler? ExitRequested;
+    /// <summary>Asks the main window to come back from the notification area / behind other windows.</summary>
+    public event EventHandler? RestoreRequested;
+    /// <summary>Asks the window that shows the tab (main window or a detached window) to bring it to the front.</summary>
+    public event EventHandler<TabViewModel>? ActivateTabRequested;
 
     /// <summary>Exits the app (bypassing close-to-tray); the window still asks about active connections.</summary>
     public void RequestExit() => ExitRequested?.Invoke(this, EventArgs.Empty);
@@ -263,7 +268,9 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("session.duplicate", "Duplicate selected session", "Sessions", null, DuplicateSelectedSession, () => Explorer.SelectedSessions.Count == 1);
         c.Add("session.delete", "Delete selected", "Sessions", null, () => Hub.Fire(DeleteSelectedAsync), () => Explorer.SelectedNode != null);
         c.Add("session.bulkedit", "Bulk edit selected sessions", "Sessions", null, () => Hub.Fire(BulkEditAsync), () => Explorer.SelectedSessions.Count > 1);
-        c.Add("session.import", "Import sessions…", "Sessions", null, () => Hub.Fire(ImportAsync));
+        c.Add("session.import", "Import sessions (SessionCTRL, RDP, OpenSSH, mRemoteNG, MobaXterm)…", "Sessions", null, () => Hub.Fire(ImportAsync));
+        c.Add("session.import.putty", "Import sessions from PuTTY (registry)…", "Sessions", null, () => Hub.Fire(ImportPuttyAsync));
+        c.Add("session.import.mobaxterm", "Import sessions from MobaXterm…", "Sessions", null, () => Hub.Fire(ImportMobaXtermAsync));
         c.Add("session.export", "Export sessions…", "Sessions", null, () => Hub.Fire(ExportAsync));
         c.Add("tab.close", "Close tab", "Tabs", "Ctrl+W, Ctrl+F4", () => { if (SelectedTab != null) Hub.Fire(() => CloseTabAsync(SelectedTab)); }, () => SelectedTab != null);
         c.Add("tab.next", "Next tab", "Tabs", "Ctrl+Tab, Ctrl+PageDown", () => CycleTab(1), () => Tabs.Count > 1);
@@ -413,6 +420,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     [RelayCommand] private void OpenStartTab() => OpenSingleton(() => new WelcomeViewModel(this, Hub));
     [RelayCommand] private void Import() => Hub.Fire(ImportAsync);
+    [RelayCommand] private void ImportPutty() => Hub.Fire(ImportPuttyAsync);
+    [RelayCommand] private void ImportMobaXterm() => Hub.Fire(ImportMobaXtermAsync);
     [RelayCommand] private void Export() => Hub.Fire(ExportAsync);
     [RelayCommand] private void NewSessionOf(ConnectionProtocol? protocol) => NewSession(protocol);
     [RelayCommand] private void NewFolder() => Hub.Fire(NewFolderAsync);
@@ -895,22 +904,73 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task ImportAsync()
     {
         var files = FilePicker.Open("Import sessions",
-            "All supported|*.json;*.rdp;config;*.conf;*.txt|SessionCTRL export (*.json)|*.json|Remote Desktop files (*.rdp)|*.rdp|OpenSSH config|config;*.conf;*.txt|All files (*.*)|*.*", multi: true,
+            "All supported|*.json;*.rdp;*.xml;*.mxtsessions;*.moba;*.ini;config;*.conf;*.txt|SessionCTRL export (*.json)|*.json|Remote Desktop files (*.rdp)|*.rdp|mRemoteNG export (*.xml)|*.xml|MobaXterm sessions (*.mxtsessions;*.moba;*.ini)|*.mxtsessions;*.moba;*.ini|OpenSSH config|config;*.conf;*.txt|All files (*.*)|*.*", multi: true,
             initialDir: Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh"));
         if (files.Length == 0) return;
+        await ImportFilesAsync(files, forceMobaXterm: false);
+    }
+
+    private async Task ImportMobaXtermAsync()
+    {
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MobaXterm");
+        var files = FilePicker.Open("Import MobaXterm sessions",
+            "MobaXterm sessions (*.mxtsessions;*.moba;*.ini)|*.mxtsessions;*.moba;*.ini|All files (*.*)|*.*", multi: true,
+            initialDir: Directory.Exists(dir) ? dir : null);
+        if (files.Length == 0) return;
+        await ImportFilesAsync(files, forceMobaXterm: true);
+    }
+
+    private async Task ImportPuttyAsync()
+    {
+        var folder = Explorer.SelectedFolderId;
+        ImportReport report;
+        try { report = Hub.ImportExport.ImportPuttyRegistry(folder); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            Notify.Error("PuTTY import failed", ex.Message);
+            return;
+        }
+        if (report.Sessions == 0 && report.Warnings.Count == 0)
+        {
+            Notify.Info("No PuTTY sessions found", @"No saved PuTTY sessions were found under HKCU\Software\SimonTatham\PuTTY\Sessions.");
+            return;
+        }
+        await ShowImportReportAsync(report);
+    }
+
+    private async Task ImportFilesAsync(IReadOnlyList<string> files, bool forceMobaXterm)
+    {
         var folder = Explorer.SelectedFolderId;
         ImportReport? report = null;
+        void Add(ImportReport part) { if (report == null) report = part; else MergeReport(report, part); }
         try
         {
             var rdp = files.Where(f => f.EndsWith(".rdp", StringComparison.OrdinalIgnoreCase)).ToList();
-            if (rdp.Count > 0) report = Hub.ImportExport.ImportRdpFiles(rdp, folder);
+            if (rdp.Count > 0) Add(Hub.ImportExport.ImportRdpFiles(rdp, folder));
             foreach (var file in files.Except(rdp))
             {
                 var info = new FileInfo(file);
+                if (!info.Exists) continue;
                 if (info.Length > NativeFormat.MaxImportBytes) { Notify.Error("File too large", $"{info.Name} is larger than {NativeFormat.MaxImportBytes / 1024 / 1024} MB."); continue; }
-                var text = await File.ReadAllTextAsync(file);
-                var trimmed = text.TrimStart();
-                if (trimmed.StartsWith('{'))
+                var bytes = await File.ReadAllBytesAsync(file);
+                var ext = info.Extension.ToLowerInvariant();
+                if (forceMobaXterm || ext is ".mxtsessions" or ".moba")
+                {
+                    Add(Hub.ImportExport.ImportMobaXtermText(MobaXtermImport.DecodeBytes(bytes), folder));
+                    continue;
+                }
+                if (ext == ".xml")
+                {
+                    Add(Hub.ImportExport.ImportMRemoteNgXml(DecodeImportText(bytes), folder));
+                    continue;
+                }
+                var text = DecodeImportText(bytes);
+                var trimmed = text.TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+                if (MobaXtermImport.LooksLikeMobaXterm(text))
+                {
+                    Add(Hub.ImportExport.ImportMobaXtermText(MobaXtermImport.DecodeBytes(bytes), folder));
+                }
+                else if (trimmed.StartsWith('{'))
                 {
                     string? pass = null;
                     if (NativeFormat.IsEncrypted(text))
@@ -920,20 +980,49 @@ public sealed partial class MainViewModel : ObservableObject
                         pass = r.Secret;
                     }
                     var doc = await Task.Run(() => NativeFormat.Deserialize(text, pass));
-                    report = Hub.ImportExport.Import(doc, folder);
+                    Add(Hub.ImportExport.Import(doc, folder));
+                }
+                else if (trimmed.StartsWith('<') && MRemoteNgImport.LooksLikeMRemoteNg(text))
+                {
+                    Add(Hub.ImportExport.ImportMRemoteNgXml(text, folder));
                 }
                 else
                 {
-                    report = Hub.ImportExport.ImportOpenSshConfig(text, folder, Path.GetDirectoryName(file));
+                    Add(Hub.ImportExport.ImportOpenSshConfig(text, folder, Path.GetDirectoryName(file)));
                 }
             }
         }
-        catch (ExportFormatException ex)
+        catch (Exception ex) when (ex is ExportFormatException or FormatException or System.Xml.XmlException or InvalidDataException)
         {
             Notify.Error("Import failed", ex.Message);
             return;
         }
-        if (report == null) return;
+        if (report != null) await ShowImportReportAsync(report);
+    }
+
+    /// <summary>Decodes imported text: UTF-8/UTF-16 BOM first, then strict UTF-8, then Latin-1 (older Windows-1252 exports).</summary>
+    private static string DecodeImportText(byte[] bytes)
+    {
+        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) return System.Text.Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE) return System.Text.Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF) return System.Text.Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+        try { return new System.Text.UTF8Encoding(false, true).GetString(bytes); }
+        catch (System.Text.DecoderFallbackException) { return System.Text.Encoding.Latin1.GetString(bytes); }
+    }
+
+    private static void MergeReport(ImportReport into, ImportReport part)
+    {
+        into.Folders += part.Folders;
+        into.Sessions += part.Sessions;
+        into.Credentials += part.Credentials;
+        into.Keys += part.Keys;
+        into.Snippets += part.Snippets;
+        into.KnownHosts += part.KnownHosts;
+        into.Warnings.AddRange(part.Warnings);
+    }
+
+    private async Task ShowImportReportAsync(ImportReport report)
+    {
         if (report.Warnings.Count > 0)
         {
             await Hub.Dialogs.ShowAsync(new ConfirmDialog
@@ -1063,7 +1152,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Detaches a session tab into its own window (the session keeps running).</summary>
-    public void MoveToNewWindow(TabViewModel tab, bool returnOnFullScreenExit = false)
+    public void MoveToNewWindow(TabViewModel tab, bool returnOnFullScreenExit = false, DetachedWindowState? placement = null)
     {
         if (!Tabs.Contains(tab) || !tab.IsConnectionTab) return;
         var i = Tabs.IndexOf(tab);
@@ -1071,7 +1160,7 @@ public sealed partial class MainViewModel : ObservableObject
         tab.IsDetached = true;
         DetachedTabs.Add(tab);
         if (SelectedTab == tab) SelectedTab = Tabs.Count == 0 ? null : Tabs[Math.Min(i, Tabs.Count - 1)];
-        DetachRequested?.Invoke(this, new DetachRequest(tab, returnOnFullScreenExit ? i : null));
+        DetachRequested?.Invoke(this, new DetachRequest(tab, returnOnFullScreenExit ? i : null, placement));
         SaveWorkspace();
     }
 
@@ -1096,6 +1185,93 @@ public sealed partial class MainViewModel : ObservableObject
         SaveWorkspace();
         return true;
     }
+
+    // =================================================================== active sessions, tray and quick actions
+
+    /// <summary>Brings a tab to the front: selects it in the main window or activates its detached window.</summary>
+    public void ActivateTab(TabViewModel tab)
+    {
+        if (Tabs.Contains(tab)) SelectedTab = tab;
+        ActivateTabRequested?.Invoke(this, tab);
+    }
+
+    /// <summary>Disconnects one connection tab (the tab stays open and can reconnect).</summary>
+    public void DisconnectTab(TabViewModel tab)
+    {
+        switch (tab)
+        {
+            case TerminalTabViewModel t: t.DisconnectCommand.Execute(null); break;
+            case RdpTabViewModel r: r.DisconnectCommand.Execute(null); break;
+            case FilesTabViewModel f: f.DisconnectCommand.Execute(null); break;
+        }
+    }
+
+    /// <summary>Disconnects every active connection (main tab strip and detached windows). The tabs stay open.</summary>
+    public int DisconnectAll()
+    {
+        var count = 0;
+        foreach (var t in Tabs.Concat(DetachedTabs).ToList())
+        {
+            if (!t.IsConnectionTab || t.Status is not { IsActive: true }) continue;
+            DisconnectTab(t);
+            count++;
+        }
+        if (count > 0) Notify.Info("Disconnected all sessions", $"{count} connection{(count == 1 ? "" : "s")} closed. Tabs stay open so you can reconnect.");
+        return count;
+    }
+
+    private TrayMenuModel BuildTrayMenu()
+    {
+        var items = new List<TrayMenuEntry>();
+        var active = Tabs.Concat(DetachedTabs).Where(t => t.IsConnectionTab && t.Status is { IsActive: true }).Take(12).ToList();
+        items.Add(new TrayMenuEntry("Active sessions", Enabled: false));
+        if (active.Count == 0) items.Add(new TrayMenuEntry("(none connected)", Enabled: false));
+        else
+            foreach (var t in active)
+            {
+                var tab = t;
+                var label = $"{tab.Title} — {tab.Status?.Label ?? "Active"}{(tab.IsDetached ? " · detached" : "")}";
+                items.Add(new TrayMenuEntry(label, () => ActivateTab(tab)));
+            }
+        items.Add(new TrayMenuEntry("", IsSeparator: true));
+        items.Add(new TrayMenuEntry("Recent sessions", Enabled: false));
+        var recents = Hub.Store.Sessions.Where(s => !s.IsTemplate && s.LastConnectedUtc != null)
+            .OrderByDescending(s => s.LastConnectedUtc).Take(8).ToList();
+        if (recents.Count == 0) items.Add(new TrayMenuEntry("(none yet)", Enabled: false));
+        else
+            foreach (var s in recents)
+            {
+                var session = s;
+                items.Add(new TrayMenuEntry($"{session.Name} — {session.Host}", () =>
+                {
+                    RestoreRequested?.Invoke(this, EventArgs.Empty);
+                    if (Hub.Store.GetSession(session.Id) is { } latest) Connect(latest);
+                }));
+            }
+        items.Add(new TrayMenuEntry("", IsSeparator: true));
+        var tftpRunning = Hub.Tftp.IsRunning;
+        items.Add(new TrayMenuEntry(tftpRunning ? "Stop TFTP server" : "Start TFTP server", ToggleTftpFromTray, Enabled: !Hub.Tftp.IsBusy, Checked: tftpRunning));
+        items.Add(new TrayMenuEntry("Connect to…", () =>
+        {
+            RestoreRequested?.Invoke(this, EventArgs.Empty);
+            FocusQuickConnect();
+        }));
+        items.Add(new TrayMenuEntry("Disconnect all", () => DisconnectAll(), Enabled: Tabs.Concat(DetachedTabs).Any(t => t.IsConnectionTab && t.Status is { IsActive: true })));
+        items.Add(new TrayMenuEntry("", IsSeparator: true));
+        items.Add(new TrayMenuEntry("Open SessionCTRL", () => RestoreRequested?.Invoke(this, EventArgs.Empty), Bold: true));
+        items.Add(new TrayMenuEntry("Exit", RequestExit));
+        return new TrayMenuModel(items);
+    }
+
+    private void ToggleTftpFromTray() => Hub.Fire(async () =>
+    {
+        if (Hub.Tftp.IsRunning) { await Hub.Tftp.StopAsync(); return; }
+        try { await Hub.Tftp.StartAsync(); }
+        catch (Infrastructure.Tftp.TftpStartException ex)
+        {
+            Notify.Error("TFTP server did not start", ex.Message, "Open TFTP server", () => OpenTftp());
+        }
+    });
 
     private T OpenSingleton<T>(Func<T> create) where T : TabViewModel
     {
@@ -1231,6 +1407,29 @@ public sealed partial class MainViewModel : ObservableObject
 
     public WorkspaceState Workspace { get; private set; } = new();
 
+    /// <summary>Set by the main window: returns the live position/size of a detached window when the workspace is saved.</summary>
+    public Func<TabViewModel, DetachedWindowState?>? CaptureDetachedWindow { get; set; }
+
+    private TabViewModel? CreateRestoredTab(WorkspaceTab wt)
+    {
+        var s = Hub.Store.GetSession(wt.SessionId);
+        if (s == null || s.IsTemplate) return null;
+        TabViewModel? tab = wt.Kind switch
+        {
+            "rdp" when s.Protocol == ConnectionProtocol.Rdp => new RdpTabViewModel(this, Hub, s),
+            "files" when s.Protocol != ConnectionProtocol.Rdp => new FilesTabViewModel(this, Hub, s),
+            "ssh" when s.Protocol != ConnectionProtocol.Rdp => new TerminalTabViewModel(this, Hub, s),
+            _ => null,
+        };
+        return tab;
+    }
+
+    private void StartRestoredTab(TabViewModel tab, bool connect)
+    {
+        if (connect) StartTab(tab);
+        else if (tab is TerminalTabViewModel t) t.Primary.EmitNotice("[SessionCTRL] Restored from your last session. Press Reconnect (Ctrl+Shift+R) to connect.");
+    }
+
     public void RestoreWorkspace()
     {
         Explorer.Rebuild();
@@ -1240,35 +1439,57 @@ public sealed partial class MainViewModel : ObservableObject
         BottomPanelOpen = Workspace.BottomPanelOpen;
         DetailsOpen = Workspace.DetailsPanelOpen;
 
-        if (Hub.Settings.Current.Startup == StartupBehavior.RestoreWorkspace && Workspace.Tabs.Count > 0)
+        var detachedStates = (Workspace.DetachedWindows ?? new()).Where(d => d?.Tabs is { Count: > 0 }).ToList();
+        if (Hub.Settings.Current.Startup == StartupBehavior.RestoreWorkspace && (Workspace.Tabs.Count > 0 || detachedStates.Count > 0))
         {
             var connect = Hub.Settings.Current.ReconnectRestoredTabs;
             foreach (var wt in Workspace.Tabs.Take(30))
             {
-                var s = Hub.Store.GetSession(wt.SessionId);
-                if (s == null || s.IsTemplate) continue;
-                TabViewModel tab = wt.Kind switch
-                {
-                    "rdp" when s.Protocol == ConnectionProtocol.Rdp => new RdpTabViewModel(this, Hub, s),
-                    "files" when s.Protocol != ConnectionProtocol.Rdp => new FilesTabViewModel(this, Hub, s),
-                    "ssh" when s.Protocol != ConnectionProtocol.Rdp => new TerminalTabViewModel(this, Hub, s),
-                    _ => null!,
-                };
-                if (tab == null) continue;
+                if (CreateRestoredTab(wt) is not { } tab) continue;
                 Tabs.Add(tab);
-                if (connect) StartTab(tab);
-                else if (tab is TerminalTabViewModel t) t.Primary.EmitNotice("[SessionCTRL] Restored from your last session. Press Reconnect (Ctrl+Shift+R) to connect.");
+                StartRestoredTab(tab, connect);
             }
             if (Tabs.Count > 0) SelectedTab = Tabs[Math.Clamp(Workspace.SelectedIndex, 0, Tabs.Count - 1)];
+
+            // Detached windows come back with their own tabs, position and size (only when restoring the workspace).
+            var restored = 0;
+            foreach (var saved in detachedStates)
+            {
+                var first = true;
+                foreach (var wt in saved.Tabs.Take(10))
+                {
+                    if (restored >= 20) break;
+                    if (CreateRestoredTab(wt) is not { } tab) continue;
+                    tab.IsDetached = true;
+                    DetachedTabs.Add(tab);
+                    DetachRequested?.Invoke(this, new DetachRequest(tab, null, first ? saved : null));
+                    first = false;
+                    restored++;
+                    StartRestoredTab(tab, connect);
+                }
+            }
         }
         if (Tabs.Count == 0) OpenSingleton(() => new WelcomeViewModel(this, Hub));
     }
 
     public void SaveWorkspace()
     {
-        var all = Tabs.Concat(DetachedTabs).Where(t => t.WorkspaceKind != null && t.Session != null).ToList();
-        Workspace.Tabs = all.Select(t => new WorkspaceTab { SessionId = t.Session!.Id, Kind = t.WorkspaceKind! }).ToList();
-        Workspace.SelectedIndex = SelectedTab is { } sel && all.Contains(sel) ? all.IndexOf(sel) : 0;
+        var main = Tabs.Where(t => t.WorkspaceKind != null && t.Session != null).ToList();
+        Workspace.Tabs = main.Select(t => new WorkspaceTab { SessionId = t.Session!.Id, Kind = t.WorkspaceKind! }).ToList();
+        Workspace.SelectedIndex = SelectedTab is { } sel && main.Contains(sel) ? main.IndexOf(sel) : 0;
+        var detached = new List<DetachedWindowState>();
+        foreach (var t in DetachedTabs.Where(t => t.WorkspaceKind != null && t.Session != null))
+        {
+            var live = CaptureDetachedWindow?.Invoke(t);
+            detached.Add(new DetachedWindowState
+            {
+                Tabs = new List<WorkspaceTab> { new() { SessionId = t.Session!.Id, Kind = t.WorkspaceKind! } },
+                Left = live?.Left ?? double.NaN, Top = live?.Top ?? double.NaN,
+                Width = live?.Width ?? 1000, Height = live?.Height ?? 660,
+                Maximized = live?.Maximized ?? false,
+            });
+        }
+        Workspace.DetachedWindows = detached;
         Workspace.ExplorerWidth = ExplorerWidth;
         Workspace.BottomPanelHeight = BottomPanelHeight;
         Workspace.BottomPanelOpen = BottomPanelOpen;
@@ -1323,8 +1544,9 @@ public sealed partial class MainViewModel : ObservableObject
     public void RestartApp() => RestartRequested?.Invoke(this, EventArgs.Empty);
 }
 
-/// <summary>Detach a tab; <see cref="ReturnIndex"/> is set when the window only exists for full screen and docks back on exit.</summary>
-public sealed record DetachRequest(TabViewModel Tab, int? ReturnIndex);
+/// <summary>Detach a tab; <see cref="ReturnIndex"/> is set when the window only exists for full screen and docks back on exit.
+/// <see cref="Placement"/> is set when restoring a detached window from the saved workspace.</summary>
+public sealed record DetachRequest(TabViewModel Tab, int? ReturnIndex, DetachedWindowState? Placement = null);
 
 /// <summary>Enter full screen on <see cref="Monitor"/> (or the current one when <see cref="CurrentMonitor"/>), or leave it when Monitor is null.</summary>
 public sealed record SessionFullScreenRequest(TabViewModel Tab, MonitorInfo? Monitor, bool CurrentMonitor, bool AllDisplays = false);

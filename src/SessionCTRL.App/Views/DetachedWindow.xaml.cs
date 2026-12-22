@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using SessionCTRL.App.Services;
 using SessionCTRL.App.ViewModels;
+using SessionCTRL.Core.Models;
 
 namespace SessionCTRL.App.Views;
 
@@ -21,6 +22,9 @@ public partial class DetachedWindow : Window
     private bool _closing;
     private FullScreenBar? _bar;
     private Int32Rect _boundsBeforeFullScreen = Int32Rect.Empty;
+    private Rect _placementBeforeFullScreen = Rect.Empty;
+    private Point _headerDragStart;
+    private bool _headerDragCandidate;
     private WindowState _stateBeforeFullScreen = WindowState.Normal;
     private FullScreenArea? _pendingArea;
     private DateTime _shownUtc;
@@ -66,6 +70,49 @@ public partial class DetachedWindow : Window
         if (WindowState != WindowState.Minimized) WindowState = WindowState.Minimized;
     }
 
+    /// <summary>The window's current position/size for workspace persistence (works in full screen too).</summary>
+    public DetachedWindowState CapturePlacement()
+    {
+        var b = IsFullScreen ? _placementBeforeFullScreen
+            : WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height)
+            : RestoreBounds;
+        if (b.IsEmpty || !double.IsFinite(b.Left) || !double.IsFinite(b.Top) || !double.IsFinite(b.Width) || !double.IsFinite(b.Height) || b.Width < 100 || b.Height < 100)
+            b = new Rect(double.NaN, double.NaN, Math.Max(MinWidth, 1000), Math.Max(MinHeight, 660));
+        return new DetachedWindowState
+        {
+            Left = b.Left, Top = b.Top, Width = b.Width, Height = b.Height,
+            Maximized = !IsFullScreen && WindowState == WindowState.Maximized,
+        };
+    }
+
+    // ------------------------------------------------------------------ drag back to reattach
+
+    private void OnHeaderMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        _headerDragCandidate = !IsFullScreen && FindAncestor<System.Windows.Controls.Primitives.ButtonBase>(e.OriginalSource as DependencyObject) == null;
+        _headerDragStart = e.GetPosition(this);
+    }
+
+    private void OnHeaderMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_headerDragCandidate || IsFullScreen || e.LeftButton != MouseButtonState.Pressed) return;
+        var pos = e.GetPosition(this);
+        if (Math.Abs(pos.X - _headerDragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(pos.Y - _headerDragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+        _headerDragCandidate = false;
+        DragDrop.DoDragDrop(Header, new DataObject("SessionCTRL.DetachedTab", _tab), DragDropEffects.Move);
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? d) where T : DependencyObject
+    {
+        while (d != null)
+        {
+            if (d is T t) return t;
+            d = System.Windows.Media.VisualTreeHelper.GetParent(d);
+        }
+        return null;
+    }
+
     // ------------------------------------------------------------------ full screen
 
     /// <summary>Covers <paramref name="area"/> (null: the monitor that shows the window now).</summary>
@@ -91,6 +138,7 @@ public partial class DetachedWindow : Window
         if (!IsFullScreen)
         {
             _stateBeforeFullScreen = WindowState == WindowState.Minimized ? WindowState.Normal : WindowState;
+            _placementBeforeFullScreen = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
             WindowState = WindowState.Normal;
             _boundsBeforeFullScreen = _returnIndex == null ? Monitors.BoundsOf(this) : Int32Rect.Empty;
         }

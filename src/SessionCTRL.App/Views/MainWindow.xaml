@@ -151,7 +151,7 @@
         </ContextMenu>
     </Window.Resources>
 
-    <Border x:Name="RootBorder" BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1">
+    <Border x:Name="RootBorder" BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1" AllowDrop="True" DragOver="OnWindowDragOver" Drop="OnWindowDrop">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -200,7 +200,9 @@
                                     <MenuItem Header="SMB file copy" Click="OnOpenSmbCopy" c:Ui.Icon="{StaticResource Icon.Transfer}"/>
                                     <MenuItem Header="Start page" Click="OnOpenStart" c:Ui.Icon="{StaticResource Icon.Home}"/>
                                     <Separator/>
-                                    <MenuItem Header="Import sessions…" Click="OnImport" c:Ui.Icon="{StaticResource Icon.Import}"/>
+                                    <MenuItem Header="Import sessions…" Click="OnImport" c:Ui.Icon="{StaticResource Icon.Import}" ToolTip="Import SessionCTRL JSON, .rdp files, OpenSSH config, mRemoteNG XML exports and MobaXterm sessions"/>
+                                    <MenuItem Header="Import from PuTTY registry…" Click="OnImportPutty" c:Ui.Icon="{StaticResource Icon.Plug}" ToolTip="Import SSH sessions saved in PuTTY (HKCU\Software\SimonTatham\PuTTY\Sessions)"/>
+                                    <MenuItem Header="Import from MobaXterm…" Click="OnImportMobaXterm" c:Ui.Icon="{StaticResource Icon.Files}" ToolTip="Import sessions from a MobaXterm .mxtsessions / .moba export or MobaXterm.ini"/>
                                     <MenuItem Header="Export sessions…" Click="OnExport" c:Ui.Icon="{StaticResource Icon.Export}"/>
                                     <Separator/>
                                     <MenuItem Header="Exit" Click="OnExit" c:Ui.Icon="{StaticResource Icon.Close}"/>
@@ -338,7 +340,7 @@
                             <StackPanel VerticalAlignment="Center" Margin="20" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
                                 <c:IconView Data="{StaticResource Icon.Terminal}" Width="32" Height="32" HorizontalAlignment="Center" Foreground="{DynamicResource Brush.TextFaint}"/>
                                 <TextBlock Text="No saved sessions" Style="{StaticResource Text.Subtitle}" HorizontalAlignment="Center" Margin="0,10,0,4"/>
-                                <TextBlock Text="Create a session, import .rdp files or your OpenSSH config, or use quick connect above." Style="{StaticResource Text.Muted}" TextWrapping="Wrap" TextAlignment="Center"/>
+                                <TextBlock Text="Create a session, import from .rdp, OpenSSH, PuTTY, mRemoteNG or MobaXterm, or use quick connect above." Style="{StaticResource Text.Muted}" TextWrapping="Wrap" TextAlignment="Center"/>
                                 <Button Content="New session" Style="{StaticResource Button.Primary}" HorizontalAlignment="Center" Margin="0,12,0,0" Click="OnNewSsh"/>
                                 <Button Content="Import…" HorizontalAlignment="Center" Margin="0,8,0,0" Click="OnImport"/>
                             </StackPanel>
@@ -408,7 +410,7 @@
                             <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" x:Name="TabScroller" PreviewMouseWheel="OnTabStripWheel" Focusable="False">
                                 <ListBox x:Name="TabList" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" BorderThickness="0" Background="Transparent" Padding="6,6,6,0"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Open tabs" AllowDrop="True"
-                                         PreviewMouseLeftButtonDown="OnTabMouseDown" PreviewMouseMove="OnTabMouseMove" Drop="OnTabDrop">
+                                         PreviewMouseLeftButtonDown="OnTabMouseDown" PreviewMouseMove="OnTabMouseMove" DragOver="OnTabDragOver" Drop="OnTabDrop">
                                     <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
                                     <ListBox.ItemContainerStyle>
                                         <Style TargetType="ListBoxItem">

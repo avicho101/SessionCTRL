@@ -19,6 +19,7 @@ public partial class MainWindow : Window
 {
     private const string ExplorerDragFormat = "SessionCTRL.ExplorerNodes";
     private const string TabDragFormat = "SessionCTRL.Tab";
+    private const string DetachedTabDragFormat = "SessionCTRL.DetachedTab";
 
     private readonly MainViewModel _vm;
     private readonly Dictionary<TabViewModel, DetachedWindow> _detached = new();
@@ -27,6 +28,7 @@ public partial class MainWindow : Window
     private bool _closingConfirmed;
     private bool _closeInProgress;
     private bool _exitRequested;
+    private bool _tabDroppedInStrip;
     private Point _dragStart;
     private object? _dragCandidate;
     private Rect _boundsBeforeFullScreen;
@@ -43,15 +45,19 @@ public partial class MainWindow : Window
         vm.PaletteRequested += (_, _) => ShowPalette();
         vm.FullScreenRequested += (_, on) => ApplyFullScreen(on);
         vm.DetachRequested += (_, r) => { var m = _pendingFullScreen; _pendingFullScreen = null; OpenDetached(r, m); };
+        vm.CaptureDetachedWindow = tab => _detached.TryGetValue(tab, out var w) ? w.CapturePlacement() : null;
         vm.SessionFullScreenRequested += (_, r) => OnSessionFullScreen(r);
         vm.ActiveDetachedTab = () => _detached.Values.FirstOrDefault(w => w.IsActive)?.Tab;
         vm.RestartRequested += (_, _) => Restart();
         vm.ExitRequested += (_, _) => { _exitRequested = true; Close(); };
+        vm.RestoreRequested += (_, _) => { if (Dispatcher.CheckAccess()) RestoreWindowFromTrayOrActivate(); else Dispatcher.BeginInvoke(RestoreWindowFromTrayOrActivate); };
+        vm.ActivateTabRequested += (_, tab) => Dispatcher.BeginInvoke(() => ActivateTabWindow(tab));
         vm.PropertyChanged += OnVmPropertyChanged;
         vm.DetachedTabs.CollectionChanged += (_, _) => CloseOrphanedDetachedWindows();
         vm.Hub.Lock.LockChanged += (_, locked) => Dispatcher.BeginInvoke(() => ApplyLock(locked));
         vm.Hub.Tray.RestoreRequested += (_, _) => Dispatcher.BeginInvoke(RestoreFromTray);
         vm.Hub.Tray.ExitRequested += (_, _) => Dispatcher.BeginInvoke(() => { RestoreFromTray(); _exitRequested = true; Close(); });
+        vm.Hub.Settings.Changed += (_, _) => Dispatcher.BeginInvoke(SyncTrayVisibility);
         vm.Templates.CollectionChanged += (_, _) => BuildTemplatesMenu();
 
         ApplyBounds(vm.Workspace);
@@ -66,6 +72,7 @@ public partial class MainWindow : Window
         {
             _toasts = new ToastWindow(this, vm.Notify);
             if (vm.Hub.Lock.IsLocked) ApplyLock(true);
+            SyncTrayVisibility();
         };
         StateChanged += OnWindowStateChanged;
     }
@@ -446,6 +453,8 @@ public partial class MainWindow : Window
     private void OnNewSftp(object sender, RoutedEventArgs e) => _vm.NewSession(ConnectionProtocol.Sftp);
     private void OnNewFolder(object sender, RoutedEventArgs e) => RunCommand("folder.new");
     private void OnImport(object sender, RoutedEventArgs e) => _vm.ImportCommand.Execute(null);
+    private void OnImportPutty(object sender, RoutedEventArgs e) => _vm.ImportPuttyCommand.Execute(null);
+    private void OnImportMobaXterm(object sender, RoutedEventArgs e) => _vm.ImportMobaXtermCommand.Execute(null);
     private void OnExport(object sender, RoutedEventArgs e) => _vm.ExportCommand.Execute(null);
     private void OnOpenSnippets(object sender, RoutedEventArgs e) => _vm.OpenSnippetsTabCommand.Execute(null);
     private void OnOpenPowerShell(object sender, RoutedEventArgs e) => _vm.OpenPowerShellTabCommand.Execute(null);
@@ -849,19 +858,75 @@ public partial class MainWindow : Window
     {
         if (e.LeftButton != MouseButtonState.Pressed || _dragCandidate is not TabViewModel tab) return;
         var pos = e.GetPosition(TabList);
-        if (Math.Abs(pos.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance * 2) return;
+        if (Math.Abs(pos.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance * 2 &&
+            Math.Abs(pos.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance * 2) return;
         _dragCandidate = null;
+        _tabDroppedInStrip = false;
         DragDrop.DoDragDrop(TabList, new DataObject(TabDragFormat, tab), DragDropEffects.Move);
+        // Let go outside the tab strip: a session tab tears off into its own window at the pointer.
+        if (_tabDroppedInStrip || !tab.IsConnectionTab || !_vm.Tabs.Contains(tab)) return;
+        var cursor = System.Windows.Forms.Cursor.Position;
+        var stripTopLeft = TabStrip.PointToScreen(new Point(0, 0));
+        var stripBottomRight = TabStrip.PointToScreen(new Point(TabStrip.ActualWidth, TabStrip.ActualHeight));
+        var inside = cursor.X >= stripTopLeft.X - 24 && cursor.X <= stripBottomRight.X + 24 &&
+                     cursor.Y >= stripTopLeft.Y - 24 && cursor.Y <= stripBottomRight.Y + 24;
+        if (!inside) TearOffTab(tab, cursor);
+    }
+
+    /// <summary>Detaches a tab that was dragged out of the strip, placing the new window where the pointer was released.</summary>
+    private void TearOffTab(TabViewModel tab, System.Drawing.Point cursorPixels)
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var left = cursorPixels.X / dpi.DpiScaleX - 140;
+        var top = cursorPixels.Y / dpi.DpiScaleY - 18;
+        _vm.MoveToNewWindow(tab, placement: new DetachedWindowState { Left = left, Top = top, Width = 1000, Height = 660 });
+    }
+
+    private void OnTabDragOver(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(TabDragFormat) || e.Data.GetDataPresent(DetachedTabDragFormat))
+        {
+            e.Effects = DragDropEffects.Move;
+            e.Handled = true;
+        }
     }
 
     private void OnTabDrop(object sender, DragEventArgs e)
     {
+        // A detached window's tab dragged back onto the strip reattaches at the drop position.
+        if (e.Data.GetData(DetachedTabDragFormat) is TabViewModel detached && _vm.DetachedTabs.Contains(detached))
+        {
+            var targetDetached = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject)?.DataContext as TabViewModel;
+            var at = targetDetached != null && _vm.Tabs.Contains(targetDetached) ? _vm.Tabs.IndexOf(targetDetached) : _vm.Tabs.Count;
+            e.Effects = DragDropEffects.Move;
+            e.Handled = true;
+            _vm.DockBack(detached, at);
+            return;
+        }
         if (e.Data.GetData(TabDragFormat) is not TabViewModel tab) return;
+        _tabDroppedInStrip = true;
         var target = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject)?.DataContext as TabViewModel;
         var from = _vm.Tabs.IndexOf(tab);
         var to = target == null ? _vm.Tabs.Count - 1 : _vm.Tabs.IndexOf(target);
         if (from >= 0 && to >= 0 && from != to) { _vm.Tabs.Move(from, to); _vm.SelectedTab = tab; _vm.SaveWorkspace(); }
+        e.Effects = DragDropEffects.Move;
         e.Handled = true;
+    }
+
+    /// <summary>Accepts a detached tab dragged anywhere over the main window (outside the tab strip it docks at the end).</summary>
+    private void OnWindowDragOver(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DetachedTabDragFormat)) return;
+        e.Effects = DragDropEffects.Move;
+        e.Handled = true;
+    }
+
+    private void OnWindowDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DetachedTabDragFormat) is not TabViewModel detached || !_vm.DetachedTabs.Contains(detached)) return;
+        e.Effects = DragDropEffects.Move;
+        e.Handled = true;
+        _vm.DockBack(detached, _vm.Tabs.Count);
     }
 
     // =================================================================== bottom panel rows
@@ -903,10 +968,32 @@ public partial class MainWindow : Window
         _detached[tab] = w;
         w.Closed += (_, _) => _detached.Remove(tab);
         if (fullScreenOn != null) w.EnterFullScreen(fullScreenOn);
+        else if (request.Placement != null) ApplySavedDetachedPlacement(w, request.Placement);
         else PlaceNearMainWindow(w);
         w.Show();
         BringToFront(w);
         return w;
+    }
+
+    /// <summary>Restores a detached window's saved position and size, keeping it reachable on the current displays.</summary>
+    private static void ApplySavedDetachedPlacement(Window w, DetachedWindowState p)
+    {
+        w.WindowStartupLocation = WindowStartupLocation.Manual;
+        var vl = SystemParameters.VirtualScreenLeft;
+        var vt = SystemParameters.VirtualScreenTop;
+        var vw = SystemParameters.VirtualScreenWidth;
+        var vh = SystemParameters.VirtualScreenHeight;
+        var width = double.IsFinite(p.Width) ? Math.Clamp(p.Width, w.MinWidth, Math.Max(w.MinWidth, vw)) : Math.Min(1000, vw);
+        var height = double.IsFinite(p.Height) ? Math.Clamp(p.Height, w.MinHeight, Math.Max(w.MinHeight, vh)) : Math.Min(660, vh);
+        var left = double.IsFinite(p.Left) ? p.Left : vl + Math.Max(0, (vw - width) / 2);
+        var top = double.IsFinite(p.Top) ? p.Top : vt + Math.Max(0, (vh - height) / 2);
+        left = Math.Clamp(left, vl, Math.Max(vl, vl + vw - Math.Min(width, 220)));
+        top = Math.Clamp(top, vt, Math.Max(vt, vt + vh - 60));
+        w.Width = width;
+        w.Height = height;
+        w.Left = left;
+        w.Top = top;
+        if (p.Maximized) w.WindowState = WindowState.Maximized;
     }
 
     /// <summary>Keeps a newly detached window in front of the main window and anything else covering it.</summary>
@@ -1037,7 +1124,41 @@ public partial class MainWindow : Window
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         foreach (var w in _detached.Values) if (!_vm.IsLocked) w.Show();
         Activate();
-        if (!_vm.Hub.Settings.Current.MinimizeToTray && !_vm.Hub.Settings.Current.CloseToTray) _vm.Hub.Tray.Hide();
+        SyncTrayVisibility();
+    }
+
+    /// <summary>Shows the tray icon when the setting is on (or the tray is needed to bring the window back).</summary>
+    private void SyncTrayVisibility()
+    {
+        var s = _vm.Hub.Settings.Current;
+        var hidden = Visibility != Visibility.Visible;
+        if (s.ShowTrayIcon || hidden || s.MinimizeToTray || s.CloseToTray) _vm.Hub.Tray.Show();
+        else _vm.Hub.Tray.Hide();
+    }
+
+    /// <summary>Brings the main window back from the tray, the taskbar or behind other windows.</summary>
+    private void RestoreWindowFromTrayOrActivate()
+    {
+        if (Visibility != Visibility.Visible) RestoreFromTray();
+        else if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        Topmost = true;
+        Topmost = false;
+        Activate();
+    }
+
+    /// <summary>Activates a tab wherever it lives: selects it in the main window or brings its detached window forward.</summary>
+    private void ActivateTabWindow(TabViewModel tab)
+    {
+        if (_detached.TryGetValue(tab, out var w))
+        {
+            if (!w.IsVisible) w.Show();
+            BringToFront(w);
+            return;
+        }
+        RestoreWindowFromTrayOrActivate();
+        if (_vm.Tabs.Contains(tab)) _vm.SelectedTab = tab;
+        tab.Focus();
     }
 
     // =================================================================== closing

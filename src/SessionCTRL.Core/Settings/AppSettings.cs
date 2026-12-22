@@ -74,6 +74,9 @@ public sealed class AppSettings
     [AppSetting("General", "Close to tray", "Closing the window keeps SessionCTRL running in the notification area.")]
     public bool CloseToTray { get; set; }
 
+    [AppSetting("General", "Show tray icon", "Keep the SessionCTRL icon in the notification area. Right-click it for the quick menu: active sessions, recent sessions, TFTP start/stop, Connect to… and Disconnect all.")]
+    public bool ShowTrayIcon { get; set; } = true;
+
     [AppSetting("General", "Stay signed in while a session is connected", "Keep this PC from locking or signing out for inactivity while at least one SessionCTRL session is connected, even when a screensaver, idle lock or domain inactivity policy would sign you out. Off by default. Resets the idle timer every 25 seconds with a tiny reversible mouse nudge; never sends keys and never touches the remote session.")]
     public bool KeepSignedInDuringSessions { get; set; }
 

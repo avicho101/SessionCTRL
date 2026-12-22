@@ -277,9 +277,22 @@ public sealed class WorkspaceTab
     public string Kind { get; set; } = "";
 }
 
+/// <summary>One detached window persisted for workspace restoration: its tab(s) and its position/size.</summary>
+public sealed class DetachedWindowState
+{
+    public List<WorkspaceTab> Tabs { get; set; } = new();
+    public double Left { get; set; } = double.NaN;
+    public double Top { get; set; } = double.NaN;
+    public double Width { get; set; } = 1000;
+    public double Height { get; set; } = 660;
+    public bool Maximized { get; set; }
+}
+
 public sealed class WorkspaceState
 {
     public List<WorkspaceTab> Tabs { get; set; } = new();
+    /// <summary>Tabs living in their own detached windows (position, size and tab kinds).</summary>
+    public List<DetachedWindowState> DetachedWindows { get; set; } = new();
     public int SelectedIndex { get; set; }
     public double ExplorerWidth { get; set; } = 290;
     public double BottomPanelHeight { get; set; } = 220;

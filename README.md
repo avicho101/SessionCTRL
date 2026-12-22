@@ -15,6 +15,8 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
 - Dual-pane SFTP browser with a persistent transfer queue (SCP fallback), optional **SHA-256 verification after every upload/download**, **folder sync / mirror jobs** with preview and optional deletion of extras, a **built-in remote text editor** with syntax highlighting and automatic `.bak` backups, **recursive remote file search** and **Open with default app** with change detection and upload-back
 - Host-key verification and RDP certificate checks; local, remote and dynamic (SOCKS) port forwarding
 - **Detachable tabs** for SSH terminals, file browsers and Remote Desktop, plus **full screen sessions** on the current or any other display, with an auto-hiding bar. Full screen never drops an RDP session: it resizes live when the server supports it and otherwise scales the picture
+- **Tear-off tabs and saved detached windows**: drag a session tab out of the tab strip to detach it at the pointer; drag the detached window's header back onto the main window to reattach it. Detached windows remember their position, size and session across restarts
+- **Tray quick menu and Active sessions**: right-click the notification-area icon for active sessions, recent sessions, TFTP start/stop, Connect to… and Disconnect all; the Start page shows an **Active sessions** panel with live status and Go to / Detach / Disconnect actions for every connected tab
 - **Two-screen extended mode for RDP**: true multi-monitor RDP inside SessionCTRL's full screen, where each connected display becomes its own extended remote monitor (toolbar button when 2+ displays are attached, display menus, and a per-session *Open on all displays (extended)* setting). Using two-screen mode remembers it for that session, so the next connect opens on both displays directly
 - **RDP “Send keys” menu**: one-click Ctrl+Alt+Del, Ctrl+Esc, Alt+Tab, Alt+Shift+Tab, Windows key, Win+D, Win+E, Win+R and Print Screen sent straight to the remote session
 - **Wake-on-LAN**: optional MAC address per session; **Wake PC and connect** sends the magic packet and connects as soon as the host answers
@@ -26,7 +28,7 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
 - **SSH Quick commands & pinned snippets**: a foldable, category-grouped command pane in every SSH terminal tab with a Hide button (and toolbar toggle); pinned snippets appear as one-click chips at the bottom of every SSH tab, and dropping local files onto a terminal uploads them over SFTP and inserts the remote path
 - **Shortcuts manager**: visual card deck for URL, file, folder and PowerShell-command shortcuts with captured page screenshots and favicons; drag a URL straight from a browser's address bar onto the page to add it
 - Optional **Stay signed in while a session is connected** (Settings → General): keeps Windows from locking or signing out for inactivity mid-session, even under a domain inactivity policy
-- Import and export: SessionCTRL JSON (optionally encrypted, with secrets), `.rdp` files, OpenSSH `config`
+- Import and export: SessionCTRL JSON (optionally encrypted, with secrets), `.rdp` files, OpenSSH `config`, plus import from **PuTTY** (Windows registry), **mRemoteNG** XML exports and **MobaXterm** session exports / `MobaXterm.ini`
 
 ---
 
@@ -171,7 +173,12 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
   moves to its own window redraw its history.
 - **Detach and full screen.** SSH terminal, file browser and Remote Desktop tabs can move to a
   dedicated window (the connection stays open) and be reattached to the tab strip later; closing the
-  detached window closes the session. A new detached window opens near the main window (clamped inside
+  detached window closes the session. Drag a session tab below/outside the tab strip to tear it off
+  into a new window at the pointer; drag a detached window's header bar back onto the main window (its
+  tab strip places it at the drop position, anywhere else docks it at the end). SaveWorkspace stores
+  every detached window in `WorkspaceState.DetachedWindows` with its session/kind, Left/Top/Width/Height
+  and Maximized flag, and RestoreWorkspace reopens each one at its saved placement (clamped so its title
+  bar stays reachable) when *On startup* is *Restore previous tabs*. A new detached window opens near the main window (clamped inside
   the desktop), is brought to the front and is not minimized by spurious minimize requests the RDP
   control sends while it is being re-parented. Any connection tab can go full screen on the monitor it
   is on or on a chosen display, at that monitor's real resolution. A small top-edge bar (separate
@@ -527,6 +534,16 @@ Folder sync is available from anywhere: the **Folder sync / mirror** card on the
 - **Recursive remote file search:** click the magnifier in the remote pane toolbar (or right-click → *Search remote files…*). Enter a name or pattern — plain text matches part of a name case-insensitively, `*` matches any run of characters and `?` matches one character (`*.conf`, `nginx`, `app?.log`). The search walks folders recursively under the current remote folder (skips symlinked folders and unreadable folders, caps at 500 results) and lists Name, Kind, Folder (relative to the search root), Size and Modified. Enter in the box starts the search; **Cancel search** stops a long walk; double-click a result (or Enter on the selected row) navigates the remote pane to its folder (or into it for folders) and closes the overlay. Esc closes the search.
 - **Open remote file with default app:** right-click a remote file → *Open with default app*. It downloads the file to a temporary local copy under the SessionCTRL data folder (`temp\opened\<session>\<hash>\<name>`), launches it with the Windows default app for its type and watches the copy. When the local copy changes (hash differs from the uploaded version), a notification **"<file> changed locally"** offers **Upload changes**; clicking it uploads the file back atomically over SFTP with optional SHA-256 verification, refreshes the remote listing and marks the local copy as synced. Editing the file again prompts again; reopening while local edits are pending keeps the edited copy instead of overwriting it with the server version.
 
+### Sessions, windows and navigation
+
+- **Tear-off tabs by dragging:** press a session tab and pull the pointer out of the tab strip (below it, or outside the window) and release — the session moves into its own window positioned where the pointer was, without reconnecting. Dropping it back inside the tab strip reorders tabs as before. To reattach, drag the detached window's header bar (the strip with the icon, title and Full screen/Reattach buttons) onto the main window: over the tab strip it docks at the drop position, anywhere else at the end of the strip. The *Reattach* button and *Detach tab* context menu still work. Only connection tabs (SSH, file browser, Remote Desktop) can be detached; tool tabs stay in the main window.
+- **Remember detached windows across restarts:** with *Settings › General › On startup* set to *Restore previous tabs*, each detached window comes back with the same session, position, size and maximized state, alongside the main window's tabs. Saved bounds are clamped to the current displays so a window from a disconnected monitor stays reachable. Closing a detached window closes its session normally; tabs in detached windows are no longer duplicated back into the main tab strip on restart.
+- **Import from PuTTY, mRemoteNG and MobaXterm:** *New › Import from PuTTY registry…* reads every session under `HKCU\Software\SimonTatham\PuTTY\Sessions` (64- and 32-bit views). SSH sessions become SSH sessions with host, non-default port, user name and public-key file (imported as an identity credential when unencrypted and present); *Default Settings* is ignored; Telnet/Serial/Raw/Rlogin sessions are skipped and listed in the import summary.
+  *New › Import from MobaXterm…* (start folder `%APPDATA%\MobaXterm`) reads `MobaXterm.ini`, `.mxtsessions` exports and single-session `.moba` files: each `[Bookmarks]` / `[Bookmarks_N]` section becomes a folder from `SubRep` (nested `Prod\Linux` paths create nested folders), and lines `Name=#icon#type%host%port%user…` become sessions — type 0 SSH, 4 RDP and 7 SFTP are imported with host, port, user name (`<default>`/blank is skipped, `[credential]` uses the name inside the brackets) and MobaXterm name escapes (`__PIPE__`, `__DIEZE__`, `__PERCENT__`, …). Other session types are skipped with a warning; passwords are never read.
+  *New › Import sessions…* additionally recognises **mRemoteNG** XML exports / `confCons.xml` (`.xml`): containers (`Type="Container"`) become folders and `SSH1`/`SSH2`, `RDP` and `SFTP` connections are imported with host, port, user, domain (RDP), description/notes and folder hierarchy; VNC/Telnet/other protocols are skipped, and mRemoteNG passwords are not imported because they are encrypted. The same picker still handles SessionCTRL JSON, `.rdp` files, OpenSSH config and `.mxtsessions`/`.moba`/`MobaXterm.ini` (auto-detected by content). Imported folders are reused by name when they already exist; every import is recorded in the audit log and shows a summary (with up to 30 warnings).
+- **Tray quick menu:** the notification-area icon is shown by default (*Settings › General › Show tray icon*) and its right-click menu is rebuilt each time it opens: **Active sessions** (every connecting/connected/reconnecting tab, including detached ones, with its status — click to bring that main tab or detached window to the front), **Recent sessions** (up to 8 recently connected saved sessions — click to connect), **Start TFTP server / Stop TFTP server**, **Connect to…** (restores the window and focuses Quick connect), **Disconnect all** (disconnects every active session, including detached ones, leaving the tabs open so they can reconnect), **Open SessionCTRL** and **Exit**. The tooltip shows the number of active connections.
+- **Start page "Active sessions" panel:** the Start page lists every connection tab that is currently connecting, connected or reconnecting, with its protocol icon, live status dot/label, host subtitle and a *Detached* badge when it lives in its own window. Each row has **Go to** (selects the tab or brings its detached window forward), **Detach / Reattach** (moves it between the tab strip and its own window) and **Disconnect** (disconnects the session, leaving the tab open). The panel updates as connections start, change state, detach or disconnect.
+
 ### Shortcuts
 
 Open with the bookmark icon in the title bar, *New › Shortcuts*, the start page or `open.shortcuts`.
@@ -653,6 +670,31 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
 - [ ] Detach an SSH tab into its own window: output keeps streaming while it moves. *Reattach* puts it
       back in the tab strip; closing the detached window closes the session (after confirming if it
       is still connected).
+- [ ] Tear-off by dragging: drag a connected session tab down out of the tab strip and release — a new
+      window opens at the pointer with the session still running. Drag its header bar back onto the main
+      window: it reattaches as a tab at the drop position (and anywhere else at the end). Reordering tabs by
+      dragging inside the strip still works.
+- [ ] Detached windows across restarts: detach a session, move and resize its window, set *Settings ›
+      General › On startup* to *Restore previous tabs*, then exit and restart. The detached window reopens
+      with the same session, position and size (and maximized if it was maximized); the main window restores
+      its own tabs without duplicating the detached one.
+- [ ] Tray quick menu: right-click the notification-area icon (shown by default). Confirm Active sessions
+      lists connected/connecting tabs (click brings the tab or detached window forward), Recent sessions
+      connects, Start/Stop TFTP server toggles it, Connect to… restores the window and focuses Quick
+      connect, and Disconnect all disconnects every active tab (which stays open with Reconnect).
+- [ ] Start page Active sessions panel: connect a session and return to the Start tab — a row appears with
+      live status (Connecting → Connected; disconnect/reconnect updates it). Go to activates the tab/window,
+      Detach/Reattach moves it between the tab strip and its own window, and Disconnect ends the connection
+      and removes the row.
+- [ ] Import from PuTTY: with sessions saved in PuTTY (`HKCU\Software\SimonTatham\PuTTY\Sessions`), use
+      *New › Import from PuTTY registry…*: SSH sessions appear as SSH sessions with host, port, user and key
+      (when the key file is unencrypted); Telnet/Serial are skipped and listed.
+- [ ] Import from MobaXterm: *New › Import from MobaXterm…* and pick `MobaXterm.ini` or an exported
+      `.mxtsessions`/`.moba`: SSH/RDP/SFTP sessions appear under folders matching their SubRep folders;
+      other types are skipped.
+- [ ] Import from mRemoteNG: use *New › Import sessions…* with an mRemoteNG XML export/`confCons.xml`:
+      containers become folders, SSH/SSH2, RDP and SFTP connections arrive with host/port/user, and the
+      password/unsupported-protocol warnings are shown.
 - [ ] Full screen an SSH tab with Shift+F11: it covers the monitor at its real resolution, the top-edge
       bar appears, Pin keeps it visible, and *Exit full screen* or F11 returns it to its window.
 

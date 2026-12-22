@@ -387,7 +387,7 @@ public sealed class ImportExportService
             }
             finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException or PathTooLongException)
         {
             report.Warnings.Add($"Identity file {identityFile} could not be imported: {ex.Message}");
             return null;
@@ -417,6 +417,92 @@ public sealed class ImportExportService
         });
         _audit.Record(AuditKind.Export, $"Exported {list.Count} sessions as OpenSSH config");
         return OpenSshConfig.Write(rows);
+    }
+
+    // ================================================================= PuTTY / mRemoteNG / MobaXterm
+
+    /// <summary>Imports the SSH sessions saved in PuTTY's registry keys.</summary>
+    public ImportReport ImportPuttyRegistry(Guid? folderId)
+    {
+        var entries = PuttyRegistryReader.Read(out var readWarnings);
+        var report = ImportPuttySessions(entries, folderId);
+        foreach (var w in readWarnings) report.Warnings.Add(w);
+        return report;
+    }
+
+    public ImportReport ImportPuttySessions(IEnumerable<PuttyRegistryEntry> entries, Guid? folderId)
+        => ApplyLegacyImport(PuttyImport.Parse(entries), folderId, "PuTTY registry");
+
+    /// <summary>Imports MobaXterm sessions from a .mxtsessions / .moba export or the [Bookmarks] of MobaXterm.ini.</summary>
+    public ImportReport ImportMobaXtermText(string text, Guid? folderId)
+        => ApplyLegacyImport(MobaXtermImport.Parse(text), folderId, "MobaXterm sessions");
+
+    /// <summary>Imports connections and folders from an mRemoteNG export / confCons.xml.</summary>
+    public ImportReport ImportMRemoteNgXml(string xml, Guid? folderId)
+        => ApplyLegacyImport(MRemoteNgImport.Parse(xml), folderId, "mRemoteNG export");
+
+    private ImportReport ApplyLegacyImport(LegacyImportResult parsed, Guid? folderId, string source)
+    {
+        var report = new ImportReport();
+        report.Warnings.AddRange(parsed.Warnings);
+        if (folderId is { } target && _store.GetFolder(target) == null) folderId = null;
+        var folderCache = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+        var credentialCache = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+
+        Guid? EnsureFolder(Guid? parent, string rawName)
+        {
+            var name = Truncate(rawName.Trim(), 200) ?? "";
+            if (name.Length == 0) return parent;
+            var key = (parent?.ToString() ?? "") + "|" + name;
+            if (folderCache.TryGetValue(key, out var cached) && _store.GetFolder(cached) != null) return cached;
+            var existing = _store.Folders.FirstOrDefault(f => f.ParentId == parent && f.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (existing != null) { folderCache[key] = existing.Id; return existing.Id; }
+            var folder = new Folder
+            {
+                Id = Guid.NewGuid(), ParentId = parent, Name = name,
+                SortOrder = _store.Folders.Count(f => f.ParentId == parent),
+            };
+            _store.SaveFolder(folder);
+            folderCache[key] = folder.Id;
+            report.Folders++;
+            return folder.Id;
+        }
+
+        var toSave = new List<Session>();
+        foreach (var c in parsed.Connections)
+        {
+            if (HostValidator.Validate(c.Host) is { } hostError)
+            {
+                report.Warnings.Add($"Connection “{c.Name}” skipped: {hostError}");
+                continue;
+            }
+            var folder = folderId;
+            foreach (var part in c.FolderPath) folder = EnsureFolder(folder, part);
+            var session = new Session
+            {
+                Name = Truncate(string.IsNullOrWhiteSpace(c.Name) ? c.Host.Trim() : c.Name.Trim(), 200) ?? c.Host.Trim(),
+                Protocol = c.Protocol, Host = c.Host.Trim(), Port = c.Port, FolderId = folder,
+                Notes = Truncate(c.Description, 20000),
+            };
+            if (!string.IsNullOrWhiteSpace(c.Username)) session.Settings.Username = Truncate(c.Username.Trim(), 256);
+            if (!string.IsNullOrWhiteSpace(c.Domain)) session.Settings.Domain = Truncate(c.Domain.Trim(), 256);
+            if (!string.IsNullOrWhiteSpace(c.IdentityFile))
+            {
+                var credId = ImportIdentityFile(c.IdentityFile!, c.Username, null, credentialCache, report);
+                if (credId != null) session.Settings.CredentialId = credId;
+            }
+            var issues = SessionValidator.Validate(session).Where(i => i.Field is "Host" or "Name" or "Port").ToList();
+            if (issues.Count > 0)
+            {
+                report.Warnings.Add($"Session “{session.Name}” skipped: {issues[0].Message}");
+                continue;
+            }
+            toSave.Add(session);
+        }
+        _store.SaveSessions(toSave);
+        report.Sessions = toSave.Count;
+        _audit.Record(AuditKind.Import, $"Imported {toSave.Count} session(s) and {report.Folders} folder(s) from {source}");
+        return report;
     }
 
     private static string? Truncate(string? s, int max) => s == null ? null : s.Length <= max ? s : s[..max];
