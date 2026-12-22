@@ -15,4 +15,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="SessionCTRL.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Windows\RemoteAgentSource.txt" LogicalName="SessionCTRL.Infrastructure.Windows.RemoteAgentSource.cs.txt" />
+  </ItemGroup>
 </Project>

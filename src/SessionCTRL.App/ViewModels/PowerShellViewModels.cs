@@ -46,22 +46,31 @@ public sealed partial class PowerShellSessionViewModel : ObservableObject, ITerm
     private IPowerShellPty? _pty;
     private CancellationTokenSource? _startCts;
     private readonly RemotePowerShellInfo? _remote;
+    private readonly RemoteSmbTarget? _smbTarget;
     private readonly string? _startupCommand;
     private readonly List<string> _startupFiles = new();
     private uint _cols = 120, _rows = 32;
     private bool _disposed;
 
     public PowerShellSessionViewModel(Hub hub, string title, string? workingDirectory, bool elevated,
-        RemotePowerShellInfo? remote = null, string? startupCommand = null, IEnumerable<string>? startupFiles = null)
+        RemotePowerShellInfo? remote = null, string? startupCommand = null, IEnumerable<string>? startupFiles = null,
+        RemoteSmbTarget? smbTarget = null)
     {
         _hub = hub;
         Title = title;
         _remote = remote;
+        _smbTarget = smbTarget;
         _startupCommand = startupCommand;
         if (startupFiles != null) _startupFiles.AddRange(startupFiles);
         IsElevated = elevated && remote == null;
         WorkingDirectory = Directory.Exists(workingDirectory) ? workingDirectory! : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (IsElevated)
+        if (_smbTarget != null)
+        {
+            StatusText = "Remote · connecting…";
+            ShellName = "Windows PowerShell (remote)";
+            _ = StartRemoteSmbAsync();
+        }
+        else if (IsElevated)
         {
             StatusText = "Waiting for elevation…";
             ShellName = "PowerShell";
@@ -74,6 +83,7 @@ public sealed partial class PowerShellSessionViewModel : ObservableObject, ITerm
     public string Title { get; }
     public bool IsElevated { get; }
     public bool IsRemote => _remote != null;
+    public bool IsSmbRemote => _smbTarget != null;
     public bool IsRemoteElevated => _remote?.Elevated == true;
     public string RemoteHost => _remote?.Host ?? "";
     public string RemoteName => _remote?.Name ?? "";
@@ -125,6 +135,46 @@ public sealed partial class PowerShellSessionViewModel : ObservableObject, ITerm
             StatusText = "Could not start";
             _hub.Log.Error("powershell", $"{Title}: could not start interactive PowerShell", ex);
             _hub.Notify.Error("Could not start PowerShell", ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Opens an interactive console on the remote computer over SMB (SessionCTRL remote agent service). No local
+    /// PowerShell process is started for this session: if the remote agent cannot be reached the console shows
+    /// the failure and nothing can be typed into it, so commands can never silently run on the local computer.
+    /// </summary>
+    private async Task StartRemoteSmbAsync()
+    {
+        _startCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _startCts = cts;
+        var target = _smbTarget!;
+        try
+        {
+            var pty = await RemoteSmbPty.ConnectAsync(target, _cols, _rows, cts.Token,
+                step => Services.Hub.OnUi(() => { if (!_disposed && !IsRunning) StatusText = "Remote · " + step; }));
+            if (_disposed || cts.IsCancellationRequested) { pty.Dispose(); return; }
+            AttachPty(pty);
+            ShellName = pty.ShellName;
+            IsRunning = true;
+            StatusText = "Remote · Ready";
+            _hub.Log.Info("powershell", $"{Title}: connected to remote {target.DisplayName} ({target.Host}) via SMB agent service");
+            _ = InitializeShellAsync(pty);
+        }
+        catch (OperationCanceledException)
+        {
+            if (!_disposed) StatusText = "Remote · connection cancelled";
+        }
+        catch (Exception ex)
+        {
+            if (_disposed) return;
+            IsRunning = false;
+            StatusText = "Remote · connection failed";
+            _hub.Log.Error("powershell", $"{Title}: remote agent connection to {target.DisplayName} ({target.Host}) failed", ex);
+            EmitLocalNotice("\r\n\x1b[1;31m[SessionCTRL] Could not open a remote PowerShell session on " + target.DisplayName + " (" + target.Host + "):\x1b[0m\r\n" +
+                "\x1b[38;5;244m" + ex.Message + "\x1b[0m\r\n" +
+                "\x1b[38;5;244mNo local shell was started. Check that this computer is reachable over SMB (TCP 445) and that the saved credential is an administrator on the target, then press Restart to try again.\x1b[0m\r\n");
+            _hub.Notify.Error("Remote PowerShell connection failed", $"{target.DisplayName} ({target.Host}): {ex.Message}");
         }
     }
 
@@ -187,7 +237,7 @@ public sealed partial class PowerShellSessionViewModel : ObservableObject, ITerm
             try { await Task.Delay(350).ConfigureAwait(false); } catch (Exception) { }
             if (_disposed || !ReferenceEquals(_pty, pty) || !pty.IsRunning) return;
             try { pty.Write(Encoding.UTF8.GetBytes(_startupCommand + "\r")); } catch (Exception) { }
-            Services.Hub.OnUi(() => { if (!_disposed && IsRunning) StatusText = IsRemote ? "Remote target · Ready" : "Ready"; });
+            Services.Hub.OnUi(() => { if (!_disposed && IsRunning) StatusText = IsRemote ? "Remote · connecting (WinRM)…" : "Ready"; });
         }
     }
 
@@ -285,6 +335,7 @@ public sealed partial class PowerShellSessionViewModel : ObservableObject, ITerm
         EmitLocalNotice("\r\n\x1b[2J\x1b[3J\x1b[H\x1b[38;5;244m[SessionCTRL] Restarting PowerShell…\x1b[0m\r\n");
         lock (_gate) _replay.Clear();
         if (IsElevated) _ = StartElevatedAsync();
+        else if (_smbTarget != null) _ = StartRemoteSmbAsync();
         else StartLocal();
     }
 
@@ -435,37 +486,46 @@ public sealed partial class PowerShellViewModel : TabViewModel
             return null;
         }
 
-        string? blobPath = null;
+        RemoteSmbTarget? smbTarget = null;
         string? scriptPath = null;
-        try
+        if (elevated)
         {
-            var temp = Path.Combine(_hub.Paths.DataRoot, "temp");
-            Directory.CreateDirectory(temp);
-            CleanupOldRunFiles(temp);
-            if (elevated) blobPath = RemoteCredentialFile.Write(temp, formattedUser, password!);
-            var scriptText = RemoteWindowsScripts.BuildRemotePowerShellScript(target.Host, target.Name, elevated, blobPath);
-            scriptPath = Path.Combine(temp, $"remote-{Guid.NewGuid():N}.ps1");
-            File.WriteAllText(scriptPath, scriptText + "\r\n", new UTF8Encoding(true));
+            // Elevated remote consoles use the SessionCTRL remote agent over SMB (no WinRM needed): the agent is
+            // copied to the remote computer and started temporarily as a LocalSystem service. No local PowerShell
+            // process is involved, so every command runs on the remote computer (or nothing runs at all).
+            smbTarget = new RemoteSmbTarget(target.Host, target.Name, user ?? "", domain ?? "", password!);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        else
         {
-            _hub.Notify.Error("Could not prepare remote PowerShell", ex.Message);
-            return null;
+            try
+            {
+                var temp = Path.Combine(_hub.Paths.DataRoot, "temp");
+                Directory.CreateDirectory(temp);
+                CleanupOldRunFiles(temp);
+                var scriptText = RemoteWindowsScripts.BuildRemotePowerShellScript(target.Host, target.Name, elevated: false, null);
+                scriptPath = Path.Combine(temp, $"remote-{Guid.NewGuid():N}.ps1");
+                File.WriteAllText(scriptPath, scriptText + "\r\n", new UTF8Encoding(true));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+            {
+                _hub.Notify.Error("Could not prepare remote PowerShell", ex.Message);
+                return null;
+            }
         }
 
         var baseTitle = (elevated ? "Remote Admin · " : "Remote · ") + target.Name;
         var used = Sessions.Select(s => s.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var title = baseTitle;
         for (var n = 2; used.Contains(title); n++) title = $"{baseTitle} {n}";
-        var startupCommand = $". '{scriptPath.Replace("'", "''")}'";
-        var files = new List<string> { scriptPath };
-        if (blobPath != null) files.Add(blobPath);
+        var startupCommand = scriptPath == null ? null : $". '{scriptPath.Replace("'", "''")}'";
+        var files = new List<string>();
+        if (scriptPath != null) files.Add(scriptPath);
         var session = new PowerShellSessionViewModel(_hub, title, SelectedSession?.WorkingDirectory,
-            elevated: false, remote: new RemotePowerShellInfo(target.Host, target.Name, elevated), startupCommand: startupCommand, startupFiles: files);
+            elevated: false, remote: new RemotePowerShellInfo(target.Host, target.Name, elevated), startupCommand: startupCommand, startupFiles: files, smbTarget: smbTarget);
         Sessions.Add(session);
         SelectedSession = session;
         NotifySessionsChanged();
-        _hub.Audit.Record(AuditKind.Connect, $"Opened {(elevated ? "elevated" : "non-elevated")} remote PowerShell on {target.Name} ({target.Host})", target);
+        _hub.Audit.Record(AuditKind.Connect, $"Opened {(elevated ? "elevated (SMB agent)" : "non-elevated (WinRM)")} remote PowerShell on {target.Name} ({target.Host})", target);
         return session;
     }
 

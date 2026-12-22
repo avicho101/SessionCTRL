@@ -14,6 +14,8 @@ public class RemoteWindowsTests
         Assert.Contains("Enter-PSSession -Session $global:__SessionCtrlRemote", elevated);
         Assert.Contains("NOT elevated", elevated);
         Assert.Contains("Enable-PSRemoting -Force", elevated);
+        Assert.Contains("No remote session was opened", elevated);
+        Assert.Contains("[Environment]::Exit(1)", elevated);
 
         var nonElevated = RemoteWindowsScripts.BuildRemotePowerShellScript("pc01", "PC01", elevated: false, null);
         Assert.Contains("New-PSSession -ComputerName 'pc01' -ErrorAction Stop", nonElevated);
@@ -21,6 +23,15 @@ public class RemoteWindowsTests
         Assert.DoesNotContain("ProtectedData", nonElevated);
         Assert.Contains("non-elevated (current Windows user)", nonElevated);
         Assert.Contains("Enter-PSSession -Session $global:__SessionCtrlRemote", nonElevated);
+    }
+
+    [Fact]
+    public void RemoteAgentSourceCompilesWithTheInBoxFrameworkCompiler()
+    {
+        var exe = RemoteAgentCompiler.EnsureCompiled();
+        Assert.True(File.Exists(exe), "The remote agent executable was not produced.");
+        Assert.True(new FileInfo(exe).Length > 4096, "The remote agent executable is unexpectedly small.");
+        Assert.Equal(exe, RemoteAgentCompiler.EnsureCompiled());
     }
 
     [Fact]

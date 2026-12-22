@@ -78,6 +78,11 @@ public static class RemoteWindowsScripts
         sb.AppendLine("} catch {");
         sb.AppendLine("Write-Host ('[SessionCTRL] Remote PowerShell connection failed: ' + $_.Exception.Message) -ForegroundColor Red");
         sb.AppendLine($"Write-Host {PsQuote(WinRmHint(host, displayName))} -ForegroundColor Yellow");
+        sb.AppendLine("Write-Host '[SessionCTRL] No remote session was opened; closing this local shell so commands are not run on this computer by mistake.' -ForegroundColor Yellow");
+        sb.AppendLine("Start-Sleep -Milliseconds 800");
+        // A dot-sourced script's 'exit' only leaves the script; Environment.Exit closes the local PowerShell host
+        // so the tab can never fall back to a local prompt under a REMOTE PC badge.
+        sb.AppendLine("[Environment]::Exit(1)");
         sb.AppendLine("}");
         return sb.ToString();
     }

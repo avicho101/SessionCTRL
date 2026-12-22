@@ -1,0 +1,578 @@
+using System;
+using System.IO;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.ServiceProcess;
+using System.Text;
+using System.Threading;
+using Microsoft.Win32.SafeHandles;
+
+// SessionCTRL remote PowerShell agent. This file is compiled on the client with the in-box .NET Framework
+// C# compiler (csc.exe, C# 5) into a small x64 executable, copied to the remote computer over SMB and started
+// as a temporary LocalSystem service. It hosts a Windows PowerShell console in ConPTY (or redirected pipes on
+// older Windows) and exposes it through two SMB named pipes:
+//   <name>-in   client -> agent  (framed input / resize / close)
+//   <name>-out  agent -> client  (framed terminal output / exit code)
+// Using two one-way pipes avoids concurrent read+write on the same handle over SMB named pipes.
+// Frame: [1 byte type][4 byte little-endian length][payload]. Types: 1 = data, 2 = resize/exit, 3 = close.
+
+internal static class Program
+{
+    internal static string PipeName;
+    internal static string ServiceName;
+    internal static int Cols = 120;
+    internal static int Rows = 32;
+
+    private static int Main(string[] args)
+    {
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--pipe" && i + 1 < args.Length) PipeName = args[++i];
+            else if (args[i] == "--service" && i + 1 < args.Length) ServiceName = args[++i];
+            else if (args[i] == "--cols" && i + 1 < args.Length) { int v; if (int.TryParse(args[++i], out v)) Cols = v; }
+            else if (args[i] == "--rows" && i + 1 < args.Length) { int v; if (int.TryParse(args[++i], out v)) Rows = v; }
+        }
+        if (string.IsNullOrEmpty(PipeName) || string.IsNullOrEmpty(ServiceName)) return 2;
+        ServiceBase.Run(new AgentService());
+        return 0;
+    }
+}
+
+internal sealed class AgentService : ServiceBase
+{
+    private readonly AgentHost _host;
+
+    public AgentService()
+    {
+        ServiceName = Program.ServiceName;
+        CanStop = true;
+        CanShutdown = true;
+        _host = new AgentHost(this);
+    }
+
+    protected override void OnStart(string[] args) { _host.Start(); }
+    protected override void OnStop() { _host.RequestStop(); }
+    protected override void OnShutdown() { _host.RequestStop(); }
+}
+
+internal sealed class AgentHost
+{
+    private readonly ServiceBase _service;
+    private readonly ManualResetEvent _stop = new ManualResetEvent(false);
+    private readonly ManualResetEvent _done = new ManualResetEvent(false);
+    private readonly object _pipeWriteGate = new object();
+    private NamedPipeServerStream _inPipe;
+    private NamedPipeServerStream _outPipe;
+    private Terminal _terminal;
+
+    public AgentHost(ServiceBase service) { _service = service; }
+
+    public void Start()
+    {
+        var t = new Thread(Run);
+        t.IsBackground = true;
+        t.Start();
+    }
+
+    public void RequestStop()
+    {
+        _stop.Set();
+        try { if (_inPipe != null) _inPipe.Dispose(); } catch { }
+        try { if (_outPipe != null) _outPipe.Dispose(); } catch { }
+        try { if (_terminal != null) _terminal.Kill(); } catch { }
+    }
+
+    private void Run()
+    {
+        try
+        {
+            _terminal = Terminal.Create(Program.Cols, Program.Rows);
+            _inPipe = CreatePipeServer(Program.PipeName + "-in", PipeDirection.In);
+            _outPipe = CreatePipeServer(Program.PipeName + "-out", PipeDirection.Out);
+            var inConnect = _inPipe.WaitForConnectionAsync();
+            var outConnect = _outPipe.WaitForConnectionAsync();
+            if (!System.Threading.Tasks.Task.WaitAll(new System.Threading.Tasks.Task[] { inConnect, outConnect }, 60000))
+                throw new System.TimeoutException("The SessionCTRL client did not connect to the remote agent.");
+
+            var toPipe = new Thread(PumpTerminalToPipe);
+            toPipe.IsBackground = true;
+            toPipe.Start();
+            var fromPipe = new Thread(PumpPipeToTerminal);
+            fromPipe.IsBackground = true;
+            fromPipe.Start();
+            var wait = new Thread(WatchProcess);
+            wait.IsBackground = true;
+            wait.Start();
+
+            WaitHandle.WaitAny(new WaitHandle[] { _stop, _done });
+        }
+        catch (Exception ex)
+        {
+            try { WriteFrame(1, Encoding.UTF8.GetBytes("\r\n[SessionCTRL] Remote agent error: " + ex.Message + "\r\n")); } catch { }
+        }
+        finally
+        {
+            try { if (_inPipe != null) _inPipe.Dispose(); } catch { }
+            try { if (_outPipe != null) _outPipe.Dispose(); } catch { }
+            try { if (_terminal != null) _terminal.Dispose(); } catch { }
+            TrySelfDelete();
+            try { _service.Stop(); } catch { }
+        }
+    }
+
+    private static NamedPipeServerStream CreatePipeServer(string name, PipeDirection direction)
+    {
+        try
+        {
+            var security = new PipeSecurity();
+            var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+            var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+            security.AddAccessRule(new PipeAccessRule(system, PipeAccessRights.FullControl, AccessControlType.Allow));
+            security.AddAccessRule(new PipeAccessRule(admins, PipeAccessRights.FullControl, AccessControlType.Allow));
+            return new NamedPipeServerStream(name, direction, 1, PipeTransmissionMode.Byte, PipeOptions.None, 65536, 65536, security);
+        }
+        catch (Exception)
+        {
+            return new NamedPipeServerStream(name, direction, 1, PipeTransmissionMode.Byte, PipeOptions.None, 65536, 65536);
+        }
+    }
+
+    private void PumpTerminalToPipe()
+    {
+        var buffer = new byte[8192];
+        try
+        {
+            var output = _terminal.Output;
+            while (true)
+            {
+                int n = output.Read(buffer, 0, buffer.Length);
+                if (n <= 0) break;
+                WriteFrame(1, buffer, 0, n);
+            }
+        }
+        catch { }
+        _done.Set();
+    }
+
+    private void PumpPipeToTerminal()
+    {
+        var header = new byte[5];
+        try
+        {
+            Stream input = _inPipe;
+            while (true)
+            {
+                if (!ReadExact(input, header, 5)) break;
+                byte type = header[0];
+                int length = header[1] | (header[2] << 8) | (header[3] << 16) | (header[4] << 24);
+                if (length < 0 || length > 4 * 1024 * 1024) break;
+                var payload = new byte[length];
+                if (length > 0 && !ReadExact(input, payload, length)) break;
+                if (type == 1)
+                {
+                    if (length > 0) _terminal.Write(payload);
+                }
+                else if (type == 2)
+                {
+                    if (length >= 4) _terminal.Resize(payload[0] | (payload[1] << 8), payload[2] | (payload[3] << 8));
+                }
+                else if (type == 3) break;
+            }
+        }
+        catch { }
+        _done.Set();
+    }
+
+    private void WatchProcess()
+    {
+        try
+        {
+            int code = _terminal.WaitForExit();
+            var payload = new byte[4];
+            payload[0] = (byte)code; payload[1] = (byte)(code >> 8); payload[2] = (byte)(code >> 16); payload[3] = (byte)(code >> 24);
+            WriteFrame(2, payload, 0, 4);
+        }
+        catch { }
+        _done.Set();
+    }
+
+    private static bool ReadExact(Stream stream, byte[] buffer, int count)
+    {
+        int read = 0;
+        while (read < count)
+        {
+            int n = stream.Read(buffer, read, count - read);
+            if (n <= 0) return false;
+            read += n;
+        }
+        return true;
+    }
+
+    private void WriteFrame(byte type, byte[] payload) { WriteFrame(type, payload, 0, payload.Length); }
+
+    private void WriteFrame(byte type, byte[] payload, int offset, int count)
+    {
+        var pipe = _outPipe;
+        if (pipe == null) return;
+        lock (_pipeWriteGate)
+        {
+            try
+            {
+                var header = new byte[5];
+                header[0] = type;
+                header[1] = (byte)count; header[2] = (byte)(count >> 8); header[3] = (byte)(count >> 16); header[4] = (byte)(count >> 24);
+                pipe.Write(header, 0, 5);
+                if (count > 0) pipe.Write(payload, offset, count);
+                pipe.Flush();
+            }
+            catch { }
+        }
+    }
+
+    private void TrySelfDelete()
+    {
+        IntPtr scm = IntPtr.Zero;
+        IntPtr svc = IntPtr.Zero;
+        try
+        {
+            scm = Native.OpenSCManagerW(null, null, 0x0001);
+            if (scm == IntPtr.Zero) return;
+            svc = Native.OpenServiceW(scm, Program.ServiceName, 0x00010000);
+            if (svc != IntPtr.Zero) Native.DeleteService(svc);
+        }
+        catch { }
+        finally
+        {
+            if (svc != IntPtr.Zero) Native.CloseServiceHandle(svc);
+            if (scm != IntPtr.Zero) Native.CloseServiceHandle(scm);
+        }
+    }
+}
+internal interface ITerminalImpl : IDisposable
+{
+    Stream Output { get; }
+    void Write(byte[] data);
+    void Resize(int cols, int rows);
+    int WaitForExit();
+    void Kill();
+}
+
+internal sealed class Terminal : IDisposable
+{
+    private ITerminalImpl _impl;
+    private Terminal(ITerminalImpl impl) { _impl = impl; }
+    public Stream Output { get { return _impl.Output; } }
+    public void Write(byte[] data) { _impl.Write(data); }
+    public void Resize(int cols, int rows) { _impl.Resize(cols, rows); }
+    public int WaitForExit() { return _impl.WaitForExit(); }
+    public void Kill() { _impl.Kill(); }
+    public void Dispose() { try { _impl.Dispose(); } catch { } }
+
+    public static Terminal Create(int cols, int rows)
+    {
+        string shell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+        if (!File.Exists(shell)) shell = "powershell.exe";
+        try
+        {
+            ConPtyTerminal con = ConPtyTerminal.TryCreate(shell, cols, rows);
+            if (con != null) return new Terminal(con);
+        }
+        catch { }
+        return new Terminal(PipeTerminal.Create(shell));
+    }
+}
+
+internal sealed class ConPtyTerminal : ITerminalImpl
+{
+    private const int PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE = 0x00020016;
+    private const uint EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
+    private const uint INFINITE = 0xFFFFFFFF;
+    private readonly object _gate = new object();
+    private IntPtr _hPC;
+    private IntPtr _hProcess;
+    private FileStream _input;
+    private FileStream _output;
+    private volatile bool _disposed;
+
+    private ConPtyTerminal() { }
+
+    public static ConPtyTerminal TryCreate(string shell, int cols, int rows)
+    {
+        var t = new ConPtyTerminal();
+        SafeFileHandle ptyIn = null, inputWrite = null, outputRead = null, ptyOut = null;
+        try
+        {
+            if (!Native.CreatePipe(out ptyIn, out inputWrite, IntPtr.Zero, 0)) return null;
+            if (!Native.CreatePipe(out outputRead, out ptyOut, IntPtr.Zero, 0)) return null;
+            var size = new COORD { X = (short)Math.Max(2, Math.Min(1000, cols)), Y = (short)Math.Max(2, Math.Min(500, rows)) };
+            int hr = Native.CreatePseudoConsole(size, ptyIn.DangerousGetHandle(), ptyOut.DangerousGetHandle(), 0, out t._hPC);
+            if (hr != 0 || t._hPC == IntPtr.Zero) return null;
+            ptyIn.Dispose(); ptyIn = null;
+            ptyOut.Dispose(); ptyOut = null;
+
+            IntPtr attrSize = IntPtr.Zero;
+            Native.InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref attrSize);
+            IntPtr attrList = Marshal.AllocHGlobal(attrSize);
+            try
+            {
+                if (!Native.InitializeProcThreadAttributeList(attrList, 1, 0, ref attrSize)) return null;
+                if (!Native.UpdateProcThreadAttribute(attrList, 0, (IntPtr)PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, t._hPC, (IntPtr)IntPtr.Size, IntPtr.Zero, IntPtr.Zero)) return null;
+                var si = new STARTUPINFOEX();
+                si.StartupInfo.cb = Marshal.SizeOf(typeof(STARTUPINFOEX));
+                si.lpAttributeList = attrList;
+                var cmd = new StringBuilder();
+                cmd.Append('"').Append(shell).Append("\" -NoLogo");
+                PROCESS_INFORMATION pi;
+                string cwd = Environment.SystemDirectory;
+                if (!Native.CreateProcessW(shell, cmd, IntPtr.Zero, IntPtr.Zero, false, EXTENDED_STARTUPINFO_PRESENT, IntPtr.Zero, cwd, ref si, out pi))
+                    return null;
+                Native.CloseHandle(pi.hThread);
+                t._hProcess = pi.hProcess;
+                t._input = new FileStream(inputWrite, FileAccess.Write, 4096, false);
+                inputWrite = null;
+                t._output = new FileStream(outputRead, FileAccess.Read, 4096, false);
+                outputRead = null;
+                return t;
+            }
+            finally
+            {
+                Native.DeleteProcThreadAttributeList(attrList);
+                Marshal.FreeHGlobal(attrList);
+            }
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (ptyIn != null) ptyIn.Dispose();
+            if (inputWrite != null) inputWrite.Dispose();
+            if (outputRead != null) outputRead.Dispose();
+            if (ptyOut != null) ptyOut.Dispose();
+            if (t._hPC != IntPtr.Zero && t._hProcess == IntPtr.Zero) { try { Native.ClosePseudoConsole(t._hPC); } catch { } t._hPC = IntPtr.Zero; }
+        }
+    }
+
+    public Stream Output { get { return _output; } }
+
+    public void Write(byte[] data)
+    {
+        if (_disposed || data == null || data.Length == 0) return;
+        lock (_gate)
+        {
+            try { _input.Write(data, 0, data.Length); _input.Flush(); } catch { }
+        }
+    }
+
+    public void Resize(int cols, int rows)
+    {
+        IntPtr h = _hPC;
+        if (h != IntPtr.Zero)
+        {
+            try { Native.ResizePseudoConsole(h, new COORD { X = (short)Math.Max(2, Math.Min(1000, cols)), Y = (short)Math.Max(2, Math.Min(500, rows)) }); } catch { }
+        }
+    }
+
+    public int WaitForExit()
+    {
+        IntPtr h = _hProcess;
+        if (h == IntPtr.Zero) return 0;
+        try
+        {
+            Native.WaitForSingleObject(h, INFINITE);
+            uint code;
+            if (Native.GetExitCodeProcess(h, out code)) return unchecked((int)code);
+        }
+        catch { }
+        return 0;
+    }
+
+    public void Kill()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        try { IntPtr h = _hProcess; if (h != IntPtr.Zero) Native.TerminateProcess(h, 1); } catch { }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) { }
+        _disposed = true;
+        try { IntPtr h = _hProcess; if (h != IntPtr.Zero) Native.TerminateProcess(h, 1); } catch { }
+        try { if (_input != null) _input.Dispose(); } catch { }
+        IntPtr pc = _hPC; _hPC = IntPtr.Zero;
+        if (pc != IntPtr.Zero) { try { Native.ClosePseudoConsole(pc); } catch { } }
+        try { if (_output != null) _output.Dispose(); } catch { }
+        try { IntPtr h = _hProcess; _hProcess = IntPtr.Zero; if (h != IntPtr.Zero) Native.CloseHandle(h); } catch { }
+    }
+}
+
+internal sealed class PipeTerminal : ITerminalImpl
+{
+    private readonly object _gate = new object();
+    private readonly FileStream _input;
+    private readonly FileStream _output;
+    private IntPtr _hProcess;
+    private volatile bool _disposed;
+
+    private PipeTerminal(FileStream input, FileStream output, IntPtr hProcess)
+    {
+        _input = input; _output = output; _hProcess = hProcess;
+    }
+
+    public static PipeTerminal Create(string shell)
+    {
+        SafeFileHandle childIn = null, parentIn = null, parentOut = null, childOut = null;
+        try
+        {
+            var sa = new SECURITY_ATTRIBUTES();
+            sa.nLength = Marshal.SizeOf(typeof(SECURITY_ATTRIBUTES));
+            sa.bInheritHandle = true;
+            if (!Native.CreatePipe(out childIn, out parentIn, ref sa, 0)) throw new Exception("CreatePipe stdin failed");
+            if (!Native.CreatePipe(out parentOut, out childOut, ref sa, 0)) throw new Exception("CreatePipe stdout failed");
+            Native.SetHandleInformation(parentIn, 1, 0);
+            Native.SetHandleInformation(parentOut, 1, 0);
+
+            var si = new STARTUPINFO();
+            si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
+            si.dwFlags = 0x00000100;
+            si.hStdInput = childIn.DangerousGetHandle();
+            si.hStdOutput = childOut.DangerousGetHandle();
+            si.hStdError = childOut.DangerousGetHandle();
+            var cmd = new StringBuilder();
+            cmd.Append('"').Append(shell).Append("\" -NoLogo");
+            PROCESS_INFORMATION pi;
+            if (!Native.CreateProcessW(shell, cmd, IntPtr.Zero, IntPtr.Zero, true, 0, IntPtr.Zero, Environment.SystemDirectory, ref si, out pi))
+                throw new Exception("CreateProcess failed: " + Marshal.GetLastWin32Error());
+            Native.CloseHandle(pi.hThread);
+            childIn.Dispose(); childIn = null;
+            childOut.Dispose(); childOut = null;
+            var input = new FileStream(parentIn, FileAccess.Write, 4096, false);
+            parentIn = null;
+            var output = new FileStream(parentOut, FileAccess.Read, 4096, false);
+            parentOut = null;
+            return new PipeTerminal(input, output, pi.hProcess);
+        }
+        finally
+        {
+            if (childIn != null) childIn.Dispose();
+            if (parentIn != null) parentIn.Dispose();
+            if (parentOut != null) parentOut.Dispose();
+            if (childOut != null) childOut.Dispose();
+        }
+    }
+
+    public Stream Output { get { return _output; } }
+
+    public void Write(byte[] data)
+    {
+        if (_disposed || data == null || data.Length == 0) return;
+        lock (_gate)
+        {
+            try { _input.Write(data, 0, data.Length); _input.Flush(); } catch { }
+        }
+    }
+
+    public void Resize(int cols, int rows) { }
+
+    public int WaitForExit()
+    {
+        IntPtr h = _hProcess;
+        if (h == IntPtr.Zero) return 0;
+        try
+        {
+            Native.WaitForSingleObject(h, 0xFFFFFFFF);
+            uint code;
+            if (Native.GetExitCodeProcess(h, out code)) return unchecked((int)code);
+        }
+        catch { }
+        return 0;
+    }
+
+    public void Kill()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        try { IntPtr h = _hProcess; if (h != IntPtr.Zero) Native.TerminateProcess(h, 1); } catch { }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        try { IntPtr h = _hProcess; if (h != IntPtr.Zero) Native.TerminateProcess(h, 1); } catch { }
+        try { _input.Dispose(); } catch { }
+        try { _output.Dispose(); } catch { }
+        try { IntPtr h = _hProcess; _hProcess = IntPtr.Zero; if (h != IntPtr.Zero) Native.CloseHandle(h); } catch { }
+    }
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct COORD { public short X, Y; }
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct SECURITY_ATTRIBUTES { public int nLength; public IntPtr lpSecurityDescriptor; public bool bInheritHandle; }
+
+[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+internal struct STARTUPINFO
+{
+    public int cb;
+    public string lpReserved;
+    public string lpDesktop;
+    public string lpTitle;
+    public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+    public short wShowWindow, cbReserved2;
+    public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct STARTUPINFOEX { public STARTUPINFO StartupInfo; public IntPtr lpAttributeList; }
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct PROCESS_INFORMATION { public IntPtr hProcess, hThread; public int dwProcessId, dwThreadId; }
+
+internal static class Native
+{
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool CreatePipe(out SafeFileHandle hReadPipe, out SafeFileHandle hWritePipe, IntPtr lpPipeAttributes, int nSize);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool CreatePipe(out SafeFileHandle hReadPipe, out SafeFileHandle hWritePipe, ref SECURITY_ATTRIBUTES lpPipeAttributes, int nSize);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool SetHandleInformation(SafeFileHandle hObject, int dwMask, int dwFlags);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern int CreatePseudoConsole(COORD size, IntPtr hInput, IntPtr hOutput, uint dwFlags, out IntPtr phPC);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern int ResizePseudoConsole(IntPtr hPC, COORD size);
+    [DllImport("kernel32.dll")]
+    public static extern void ClosePseudoConsole(IntPtr hPC);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool InitializeProcThreadAttributeList(IntPtr lpAttributeList, int dwAttributeCount, int dwFlags, ref IntPtr lpSize);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool UpdateProcThreadAttribute(IntPtr lpAttributeList, uint dwFlags, IntPtr Attribute, IntPtr lpValue, IntPtr cbSize, IntPtr lpPreviousValue, IntPtr lpReturnSize);
+    [DllImport("kernel32.dll")]
+    public static extern void DeleteProcThreadAttributeList(IntPtr lpAttributeList);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern bool CreateProcessW(string lpApplicationName, StringBuilder lpCommandLine, IntPtr lpProcessAttributes, IntPtr lpThreadAttributes,
+        bool bInheritHandles, uint dwCreationFlags, IntPtr lpEnvironment, string lpCurrentDirectory, ref STARTUPINFO lpStartupInfo, out PROCESS_INFORMATION lpProcessInformation);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern bool CreateProcessW(string lpApplicationName, StringBuilder lpCommandLine, IntPtr lpProcessAttributes, IntPtr lpThreadAttributes,
+        bool bInheritHandles, uint dwCreationFlags, IntPtr lpEnvironment, string lpCurrentDirectory, ref STARTUPINFOEX lpStartupInfo, out PROCESS_INFORMATION lpProcessInformation);
+    [DllImport("kernel32.dll")]
+    public static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool GetExitCodeProcess(IntPtr hProcess, out uint lpExitCode);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool TerminateProcess(IntPtr hProcess, uint uExitCode);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool CloseHandle(IntPtr hObject);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern IntPtr OpenSCManagerW(string lpMachineName, string lpDatabaseName, uint dwDesiredAccess);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern IntPtr OpenServiceW(IntPtr hSCManager, string lpServiceName, uint dwDesiredAccess);
+    [DllImport("advapi32.dll", SetLastError = true)]
+    public static extern bool DeleteService(IntPtr hService);
+    [DllImport("advapi32.dll", SetLastError = true)]
+    public static extern bool CloseServiceHandle(IntPtr hSCObject);
+}

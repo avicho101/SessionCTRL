@@ -20,7 +20,7 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
 - **Wake-on-LAN**: optional MAC address per session; **Wake PC and connect** sends the magic packet and connects as soon as the host answers
 - **Quick Reconnect** button on the title of any tab whose session is disconnected or failed
 - Built-in tools: a **TFTP server** (with large-block options) and **fast SMB file copy** to, from or between Windows PCs, with a *This PC* picker for local drives and folders
-- **PowerShell sessions section**: interactive ConPTY PowerShell consoles rendered with xterm.js and PSReadLine (colours, history, Tab completion menu, inline suggestions, Ctrl+C) plus an ISE-style script editor with PowerShell syntax highlighting, word completion (Ctrl+Space / Tab) and F5/F8 run; foldable quick-command categories, saved scripts, working-folder picker, embedded elevated sessions through UAC with no external PowerShell window, clear LOCAL/REMOTE location badges, and remote PowerShell over WinRM from any session's context menu (non-elevated current user or elevated saved credential)
+- **PowerShell sessions section**: interactive ConPTY PowerShell consoles rendered with xterm.js and PSReadLine (colours, history, Tab completion menu, inline suggestions, Ctrl+C) plus an ISE-style script editor with PowerShell syntax highlighting, word completion (Ctrl+Space / Tab) and F5/F8 run; foldable quick-command categories, saved scripts, working-folder picker, embedded elevated sessions through UAC with no external PowerShell window, clear LOCAL/REMOTE location badges, and remote PowerShell from any session's context menu (elevated saved credential via the SessionCTRL SMB remote agent, non-elevated current user over WinRM)
 - **Services section**: lists Windows services on this PC or a saved remote PC over WinRM, with search, status filters, details and Start/Stop/Restart, and an explicit LOCAL/REMOTE computer-name badge in the header and tab title
 - **SSH Quick commands**: a foldable, category-grouped command pane in every SSH terminal tab (toggleable from the terminal toolbar); click a command to send it to the active pane and press Enter
 - **Shortcuts manager**: visual card deck for URL, file, folder and PowerShell-command shortcuts with captured page screenshots and favicons; drag a URL straight from a browser's address bar onto the page to add it
@@ -237,15 +237,21 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
   start page, the title-bar icons or the command palette; they stay open in the workspace like other
   non-connection tabs.
 - **Remote PowerShell from the explorer.** Right-click a saved session in the Sessions pane and choose
-  *Open remote PowerShell*: *Non-elevated — current Windows user* connects to that computer over WinRM
-  using integrated authentication (`New-PSSession` without credentials, then `Enter-PSSession`), while
-  *Elevated — saved credential* uses the session's saved username/password (the password is passed only as
-  a short-lived DPAPI-encrypted blob, never in the script or console) and checks whether the remote token is
-  actually elevated (warns with guidance if it is not). The remote console runs inside the same in-house
-  PowerShell tab; the tab title, session header badge and session list explicitly show **REMOTE PC · name
-  (host)** versus **LOCAL PC · computer-name** so it is always clear where a console runs. The target must
-  have WinRM/PowerShell Remoting enabled (`Enable-PSRemoting -Force` in an elevated PowerShell there) and
-  TCP 5985 reachable; connection failures print that hint in the console.
+  *Open remote PowerShell*. *Elevated — saved credential* opens a real console on the remote computer through
+  the SessionCTRL **SMB remote agent**: the session's saved username/password (a saved Password credential is
+  required) is used only to authenticate SMB (TCP 445) and the Service Control Manager RPC pipe; SessionCTRL
+  copies a tiny agent executable to `C:\Windows\Temp`, starts it as a temporary service with a random name,
+  and connects to its two one-way named pipes. The agent hosts Windows PowerShell inside ConPTY **on the
+  remote computer** (as LocalSystem, so the session is elevated) and is stopped and removed when the tab or
+  session closes. No local PowerShell process is started for this session. *Non-elevated — current Windows
+  user* connects over WinRM using integrated authentication (`New-PSSession` without credentials, then
+  `Enter-PSSession`), which requires WinRM/PowerShell Remoting on the target (`Enable-PSRemoting -Force` in
+  an elevated PowerShell there) and TCP 5985 reachable; if the WinRM connection fails, the script prints the
+  hint and closes the local PowerShell process instead of leaving a local prompt that could be mistaken for
+  the remote computer. In both cases the tab title, session header badge and session list show **REMOTE PC ·
+  name (host)** versus **LOCAL PC · computer-name**, plus the access badge, so it is always clear where a
+  console runs; when the remote agent cannot be reached the tab says *Remote · connection failed*, prints the
+  error and does not accept input.
 - **Services section.** Open it from the title-bar Services icon, *New › Services*, the start page, the
   command palette (`open.services`) or right-click a saved session → *Open Services*. The **Computer**
   picker chooses *This PC — &lt;name&gt; (local)* or any saved remote computer (e.g. *DC01 — host
@@ -426,11 +432,13 @@ page or the command palette (`open.powershell`). It is a regular tab that stays 
   chevrons — click to fold or unfold them. Hover a command to see its description and exact script; click
   to run it in the selected console, or the + button to insert it into the script editor.
 - **Remote PowerShell sessions:** right-click a saved Windows computer in the explorer → *Open remote
-  PowerShell* → *Non-elevated — current Windows user* or *Elevated — saved credential*. Each opens a new
-  session inside the PowerShell tab that connects to the remote computer over WinRM; the header shows
-  **REMOTE PC · name (host)** and the remote prompt (`[host]: PS ...>`) appears in the console. The
-  elevated variant uses the session's saved credential (a saved Password credential is required) and prints
-  whether the remote token is actually elevated; the non-elevated variant uses your current Windows user.
+  PowerShell* → *Elevated — saved credential* or *Non-elevated — current Windows user*. Each opens a new
+  session inside the PowerShell tab; the header badge shows **REMOTE PC · name (host)** with the access
+  badge. Elevated sessions run over SMB through the SessionCTRL remote agent (no WinRM needed, only TCP 445
+  and an administrator saved credential) and the console prompt is the remote `PS C:\Windows\system32>`; the
+  agent is removed automatically when the session closes. Non-elevated sessions use WinRM with your current
+  Windows user. A failed connection shows the reason in the console and keeps the session stopped, so
+  commands can never run on the local computer by mistake.
 - **Saved scripts:** *Save as script* in the editor (or + in *Saved scripts*) stores the script name,
   description and body in `powershell_scripts`; use the edit button to load a saved script into the editor
   or the main button to run it in the active console. The editor's *Delete* button removes a saved script
@@ -641,11 +649,17 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
 - [ ] Location labels: the PowerShell tab title, session header badge and session row show LOCAL PC · your
       computer name for local sessions, and REMOTE PC · name (host) for remote sessions. The Services tab
       badge/title show the same distinction and update when you switch the Computer picker.
-- [ ] Remote PowerShell: right-click a saved Windows computer → *Open remote PowerShell* → *Non-elevated —
-      current Windows user*. A new session appears with *Remote · name* and REMOTE PC badge and, provided
-      WinRM/PSRemoting is enabled on the target and TCP 5985 is reachable, the prompt becomes
-      `[host]: PS ...>`; otherwise a clear WinRM hint is printed in the console. Try *Elevated — saved
-      credential* with a session that has a saved password; confirm the elevated/non-elevated token message.
+- [ ] Remote PowerShell (elevated / SMB agent): right-click a saved Windows computer → *Open remote
+      PowerShell* → *Elevated — saved credential*. A new *Remote Admin · name* session appears with the
+      REMOTE PC badge and, once connected, *Remote · Ready*; the prompt is the remote `PS C:\Windows\...>`.
+      Type `hostname` and confirm it prints the **remote** computer name (not your local PC). Close the
+      session and check that the temporary `SCTRL...` service is gone from the remote PC (and the tab shows
+      *Remote · connection failed* with no local prompt if the credential is not a remote administrator or
+      SMB port 445 is blocked).
+- [ ] Remote PowerShell (non-elevated / WinRM): right-click a saved Windows computer → *Open remote
+      PowerShell* → *Non-elevated — current Windows user*. With WinRM/PSRemoting enabled on the target and
+      TCP 5985 reachable the prompt becomes `[host]: PS ...>`; otherwise a clear WinRM hint is printed and
+      the local shell closes instead of giving you a local prompt under a REMOTE PC badge.
 - [ ] Services: open the section (Services icon / New / start page / session context menu). On *This PC*
       the list shows hundreds of local services with running count; search and filter pills work; selecting
       a service shows details and Start/Stop/Restart (as administrator for state changes). Choose a saved
