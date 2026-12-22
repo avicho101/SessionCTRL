@@ -114,6 +114,13 @@
                         <TextBlock Text="Local consoles, quick commands, saved scripts and elevation" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Button>
+                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenServicesCommand}" AutomationProperties.Name="Services">
+                    <StackPanel>
+                        <c:IconView Data="{StaticResource Icon.Services}" Width="20" Height="20" HorizontalAlignment="Left" Foreground="{DynamicResource Brush.Accent}"/>
+                        <TextBlock Text="Services" FontWeight="SemiBold" Margin="0,10,0,2"/>
+                        <TextBlock Text="Windows services on this PC or a saved remote PC — start, stop, restart" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Button>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding OpenShortcutsCommand}" AutomationProperties.Name="Shortcuts">
                     <StackPanel>
                         <c:IconView Data="{StaticResource Icon.Bookmark}" Width="20" Height="20" HorizontalAlignment="Left" Foreground="{DynamicResource Brush.Accent}"/>

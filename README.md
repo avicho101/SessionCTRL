@@ -11,7 +11,7 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
 - Folder defaults that sessions inherit, with every inherited and overridden value labelled
 - Reusable credential profiles (password, SSH key, SSH agent, or ask on connect)
 - Embedded RDP tabs that use the Windows Remote Desktop control
-- SSH terminal (xterm.js in WebView2) with split panes, search, logging, snippets, broadcast input, color schemes and **Save output**
+- SSH terminal (xterm.js in WebView2) with split panes, search, logging, snippets, **foldable Quick commands**, broadcast input, color schemes and **Save output**
 - Dual-pane SFTP browser with a persistent transfer queue (SCP fallback)
 - Host-key verification and RDP certificate checks; local, remote and dynamic (SOCKS) port forwarding
 - **Detachable tabs** for SSH terminals, file browsers and Remote Desktop, plus **full screen sessions** on the current or any other display, with an auto-hiding bar. Full screen never drops an RDP session: it resizes live when the server supports it and otherwise scales the picture
@@ -20,7 +20,9 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
 - **Wake-on-LAN**: optional MAC address per session; **Wake PC and connect** sends the magic packet and connects as soon as the host answers
 - **Quick Reconnect** button on the title of any tab whose session is disconnected or failed
 - Built-in tools: a **TFTP server** (with large-block options) and **fast SMB file copy** to, from or between Windows PCs, with a *This PC* picker for local drives and folders
-- **PowerShell sessions section**: interactive ConPTY PowerShell consoles rendered with xterm.js and PSReadLine (colours, history, Tab completion menu, inline suggestions, Ctrl+C) plus an ISE-style script editor with PowerShell syntax highlighting, word completion (Ctrl+Space / Tab) and F5/F8 run; saved scripts, quick commands, working-folder picker, embedded elevated sessions through UAC with no external PowerShell window, and copy/save output
+- **PowerShell sessions section**: interactive ConPTY PowerShell consoles rendered with xterm.js and PSReadLine (colours, history, Tab completion menu, inline suggestions, Ctrl+C) plus an ISE-style script editor with PowerShell syntax highlighting, word completion (Ctrl+Space / Tab) and F5/F8 run; foldable quick-command categories, saved scripts, working-folder picker, embedded elevated sessions through UAC with no external PowerShell window, clear LOCAL/REMOTE location badges, and remote PowerShell over WinRM from any session's context menu (non-elevated current user or elevated saved credential)
+- **Services section**: lists Windows services on this PC or a saved remote PC over WinRM, with search, status filters, details and Start/Stop/Restart, and an explicit LOCAL/REMOTE computer-name badge in the header and tab title
+- **SSH Quick commands**: a foldable, category-grouped command pane in every SSH terminal tab (toggleable from the terminal toolbar); click a command to send it to the active pane and press Enter
 - **Shortcuts manager**: visual card deck for URL, file, folder and PowerShell-command shortcuts with captured page screenshots and favicons; drag a URL straight from a browser's address bar onto the page to add it
 - Optional **Stay signed in while a session is connected** (Settings → General): keeps Windows from locking or signing out for inactivity mid-session, even under a domain inactivity policy
 - Import and export: SessionCTRL JSON (optionally encrypted, with secrets), `.rdp` files, OpenSSH `config`
@@ -231,9 +233,30 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
   surfaces, borders and text from its window color and picks a matching accent unless one is set
   manually. The title-bar icons use a refined line set (panel, sparkles for the command palette,
   diagonal key for the vault, home for the start page, a rounded gear for settings).
-- **Tool tabs.** TFTP server, SMB copy, PowerShell and Shortcuts are ordinary tabs opened from *New*, the
+- **Tool tabs.** TFTP server, SMB copy, PowerShell, Services and Shortcuts are ordinary tabs opened from *New*, the
   start page, the title-bar icons or the command palette; they stay open in the workspace like other
   non-connection tabs.
+- **Remote PowerShell from the explorer.** Right-click a saved session in the Sessions pane and choose
+  *Open remote PowerShell*: *Non-elevated — current Windows user* connects to that computer over WinRM
+  using integrated authentication (`New-PSSession` without credentials, then `Enter-PSSession`), while
+  *Elevated — saved credential* uses the session's saved username/password (the password is passed only as
+  a short-lived DPAPI-encrypted blob, never in the script or console) and checks whether the remote token is
+  actually elevated (warns with guidance if it is not). The remote console runs inside the same in-house
+  PowerShell tab; the tab title, session header badge and session list explicitly show **REMOTE PC · name
+  (host)** versus **LOCAL PC · computer-name** so it is always clear where a console runs. The target must
+  have WinRM/PowerShell Remoting enabled (`Enable-PSRemoting -Force` in an elevated PowerShell there) and
+  TCP 5985 reachable; connection failures print that hint in the console.
+- **Services section.** Open it from the title-bar Services icon, *New › Services*, the start page, the
+  command palette (`open.services`) or right-click a saved session → *Open Services*. The **Computer**
+  picker chooses *This PC — &lt;name&gt; (local)* or any saved remote computer (e.g. *DC01 — host
+  (remote)*); the header badge and tab title show **LOCAL PC · name** or **REMOTE PC · name (host)**.
+  Services are listed with status, display name, service name, startup type and PID, with All/Running/
+  Stopped filter pills and search. Selecting a service shows its description and Start/Stop/Restart
+  buttons (Stop/Restart ask first); right-clicking a service row also offers **Start service**, **Stop
+  service**, **Restart service** and **Refresh list**. Local queries and actions run through PowerShell locally; remote queries
+  and actions use WinRM with the saved session credential (when it has a password) or the current Windows
+  user. Starting/stopping local services needs SessionCTRL to run as administrator; remote actions need an
+  administrator token as usual.
 - **PowerShell section.** Open it from the title-bar PowerShell icon, *New › PowerShell sessions*, the
   start page card or `open.powershell`. It has two panes in every tab: an **ISE-style script editor**
   (PowerShell syntax highlighting, line numbers, word completion popup for cmdlets, functions, aliases,
@@ -395,9 +418,19 @@ page or the command palette (`open.powershell`). It is a regular tab that stays 
   elevated helper owns the ConPTY PowerShell and relays input/output/resize frames through a random
   per-launch named pipe to the tab, where the xterm.js console shows the administrator shell. Closing the
   session or tab closes the pipe and the helper exits; no separate PowerShell window is created.
-- **Quick commands:** a curated, read-only library grouped by System, Network, Processes, Storage and
-  Security. Hover a command to see its description and exact script; click to run it in the selected
-  console, or the + button to insert it into the script editor.
+- **Location badge:** the tab title (`PowerShell · HJB834-ZBXG11 (local)` or `PowerShell · DC01 (remote)`),
+  the session header badge (`LOCAL PC · HJB834-ZBXG11` / `REMOTE PC · DC01 (10.108.150.200)`) and every
+  session row always state where the selected console runs, plus an Elevated / Non-elevated access badge.
+- **Quick commands (foldable):** a curated, read-only library grouped by System, Network, Processes,
+  Storage and Security. Both the whole *QUICK COMMANDS* section and each category are expanders with
+  chevrons — click to fold or unfold them. Hover a command to see its description and exact script; click
+  to run it in the selected console, or the + button to insert it into the script editor.
+- **Remote PowerShell sessions:** right-click a saved Windows computer in the explorer → *Open remote
+  PowerShell* → *Non-elevated — current Windows user* or *Elevated — saved credential*. Each opens a new
+  session inside the PowerShell tab that connects to the remote computer over WinRM; the header shows
+  **REMOTE PC · name (host)** and the remote prompt (`[host]: PS ...>`) appears in the console. The
+  elevated variant uses the session's saved credential (a saved Password credential is required) and prints
+  whether the remote token is actually elevated; the non-elevated variant uses your current Windows user.
 - **Saved scripts:** *Save as script* in the editor (or + in *Saved scripts*) stores the script name,
   description and body in `powershell_scripts`; use the edit button to load a saved script into the editor
   or the main button to run it in the active console. The editor's *Delete* button removes a saved script
@@ -405,6 +438,31 @@ page or the command palette (`open.powershell`). It is a regular tab that stays 
 - **Session controls:** Restart starts a fresh process in the same folder, Ctrl+C sends an interrupt to the
   current console command without closing the session, Folder changes directory, and Copy/Save/Clear act
   on the console buffer (Copy and Save read the xterm.js buffer as plain text).
+
+### Services
+
+Open with the title-bar Services icon, *New › Services*, the start page or `open.services`, or right-click
+a saved session → *Open Services* to start on that remote computer. The header badge and tab title state
+**LOCAL PC · &lt;computer&gt;** or **REMOTE PC · &lt;name&gt; (&lt;host&gt;)** at all times.
+
+- **Target picker:** *Computer* lists *This PC — &lt;name&gt; (local)* followed by each saved session as
+  *&lt;session name&gt; — &lt;host&gt; (remote)*. Switching targets reloads the list and updates the location badge.
+- **List and filters:** status, display name, service name, startup type and PID for every service, with
+  All/Running/Stopped filter pills, search and a running/total summary; errors (for example WinRM not
+  enabled on the target) appear in a clear banner with the hint to run `Enable-PSRemoting -Force`.
+- **Details and actions:** selecting a service shows its description and Start/Stop/Restart buttons;
+  right-click a service row for the same Start/Stop/Restart options and Refresh list. Stop and Restart ask
+  for confirmation; after an action the list refreshes and the status is shown in a notification. Local
+  service actions need SessionCTRL to be running as administrator.
+
+### SSH terminal quick commands
+
+Every SSH terminal tab has a right-hand **Quick commands** pane, toggled with the lightning button in the
+terminal toolbar. Like the PowerShell library it is a foldable *QUICK COMMANDS* expander with foldable
+categories (System, Network, Files &amp; disks, Processes, Logs &amp; users) of read-only diagnostic
+commands such as kernel/OS, uptime, IP addresses, routes, listening ports, disk usage, top processes,
+failed/running services and recent logs/users. Click a command to paste it into the active terminal pane
+and press Enter; the pane is hidden in full-screen mode only if you close it with the toolbar toggle.
 
 ### Shortcuts
 
@@ -577,6 +635,25 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       *Ctrl+Alt+Del* shows the remote security screen (Esc closes it), *Win+D* shows the remote
       desktop, and the local keyboard/mouse keep working normally. The menu is hidden while the
       session is not connected.
+- [ ] PowerShell quick commands folding: click *QUICK COMMANDS* to collapse/expand the whole list and
+      click a category (System, Network, …) to fold just that category; the chevron rotates and the state
+      survives switching sessions inside the tab.
+- [ ] Location labels: the PowerShell tab title, session header badge and session row show LOCAL PC · your
+      computer name for local sessions, and REMOTE PC · name (host) for remote sessions. The Services tab
+      badge/title show the same distinction and update when you switch the Computer picker.
+- [ ] Remote PowerShell: right-click a saved Windows computer → *Open remote PowerShell* → *Non-elevated —
+      current Windows user*. A new session appears with *Remote · name* and REMOTE PC badge and, provided
+      WinRM/PSRemoting is enabled on the target and TCP 5985 is reachable, the prompt becomes
+      `[host]: PS ...>`; otherwise a clear WinRM hint is printed in the console. Try *Elevated — saved
+      credential* with a session that has a saved password; confirm the elevated/non-elevated token message.
+- [ ] Services: open the section (Services icon / New / start page / session context menu). On *This PC*
+      the list shows hundreds of local services with running count; search and filter pills work; selecting
+      a service shows details and Start/Stop/Restart (as administrator for state changes). Choose a saved
+      remote computer in the Computer picker: the badge and title switch to REMOTE PC · name (host), the
+      list loads over WinRM (or shows the WinRM error hint), and actions refresh the list.
+- [ ] SSH Quick commands: open an SSH tab, click the lightning button in the toolbar to show/hide the Quick
+      commands pane, fold *QUICK COMMANDS* and individual categories, and click a command (for example *IP
+      addresses*): it is typed into the active terminal pane and executed with Enter.
 - [ ] Full screen on a second display from the bar or tab menu works, and the bar can move the session
       to another display.
 - [ ] Redirection (clipboard, audio, microphone, drives, printers, smart cards) is off by default,

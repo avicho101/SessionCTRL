@@ -19,6 +19,7 @@
     <DataTemplate DataType="{x:Type vm:WelcomeViewModel}"><v:WelcomeView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:PowerShellViewModel}"><v:PowerShellView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ShortcutsViewModel}"><v:ShortcutsView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:ServicesViewModel}"><v:ServicesView/></DataTemplate>
 
     <!-- ===================== Inheritable setting row ===================== -->
     <DataTemplate x:Key="SettingRowTemplate" DataType="{x:Type vm:SettingRow}">

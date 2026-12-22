@@ -233,6 +233,20 @@ public sealed class PaneSplit : PaneNode
     public PaneNode Second { get; set; }
 }
 
+/// <summary>A foldable category of quick commands in an SSH terminal.</summary>
+public sealed partial class SshQuickCommandGroup : ObservableObject
+{
+    public SshQuickCommandGroup(string name, IReadOnlyList<Core.Shell.SshQuickCommand> commands)
+    {
+        Name = name;
+        Commands = commands;
+    }
+
+    public string Name { get; }
+    public IReadOnlyList<Core.Shell.SshQuickCommand> Commands { get; }
+    [ObservableProperty] private bool _isExpanded = true;
+}
+
 /// <summary>An SSH terminal tab: one connection, one or more panes, tunnels, logging and reconnect.</summary>
 public sealed partial class TerminalTabViewModel : TabViewModel
 {
@@ -254,6 +268,9 @@ public sealed partial class TerminalTabViewModel : TabViewModel
         Connection.Output += Primary.Emit;
         ActivePane = Primary;
         Root = new PaneLeaf(Primary);
+        QuickCommandGroups = Core.Shell.SshCommandLibrary.Categories
+            .Select(c => new SshQuickCommandGroup(c, Core.Shell.SshCommandLibrary.QuickCommands.Where(q => q.Category == c).ToList()))
+            .ToList();
         hub.Registry.Register(Connection);
     }
 
@@ -270,6 +287,9 @@ public sealed partial class TerminalTabViewModel : TabViewModel
     [ObservableProperty] private TerminalPaneViewModel _activePane;
     [ObservableProperty] private bool _isBroadcastTarget;
     [ObservableProperty] private bool _showFailure;
+    [ObservableProperty] private bool _quickCommandsOpen = true;
+    [ObservableProperty] private bool _quickCommandsExpanded = true;
+    public IReadOnlyList<SshQuickCommandGroup> QuickCommandGroups { get; }
 
     public IEnumerable<TerminalPaneViewModel> Panes
     {
@@ -412,6 +432,21 @@ public sealed partial class TerminalTabViewModel : TabViewModel
     [RelayCommand] private void Search() => ActivePane.Surface?.OpenSearch();
     [RelayCommand] private void ClearScreen() => ActivePane.Surface?.ClearScreen();
     [RelayCommand] private void Paste() => _main.PasteIntoPane(ActivePane);
+    [RelayCommand] private void ToggleQuickCommands() => QuickCommandsOpen = !QuickCommandsOpen;
+
+    /// <summary>Types a quick command into the active SSH pane and presses Enter.</summary>
+    [RelayCommand]
+    private void RunQuickCommand(Core.Shell.SshQuickCommand? command)
+    {
+        if (command == null) return;
+        if (Status?.State != ConnectionState.Connected)
+        {
+            Hub.Notify.Warning($"{Title} is not connected", "Connect the SSH session before running a quick command.");
+            return;
+        }
+        ActivePane.Surface?.Paste(command.Command, pressEnter: true);
+        ActivePane.Surface?.FocusTerminal();
+    }
     [RelayCommand] private void OpenFiles() => _main.OpenFiles(SessionModel);
     [RelayCommand] private void Duplicate() => _main.Duplicate(this);
     [RelayCommand] private void MoveToWindow() => _main.MoveToNewWindow(this);

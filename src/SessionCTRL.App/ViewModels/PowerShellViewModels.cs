@@ -8,12 +8,28 @@ using CommunityToolkit.Mvvm.Input;
 using SessionCTRL.App.Services;
 using SessionCTRL.Core.Models;
 using SessionCTRL.Core.PowerShell;
+using SessionCTRL.Core.Windows;
 using SessionCTRL.Infrastructure.PowerShell;
 using SessionCTRL.Infrastructure.Storage;
+using SessionCTRL.Infrastructure.Windows;
 
 namespace SessionCTRL.App.ViewModels;
 
-public sealed record QuickCommandGroup(string Name, IReadOnlyList<QuickCommand> Commands);
+public sealed partial class QuickCommandGroup : ObservableObject
+{
+    public QuickCommandGroup(string name, IReadOnlyList<QuickCommand> commands)
+    {
+        Name = name;
+        Commands = commands;
+    }
+
+    public string Name { get; }
+    public IReadOnlyList<QuickCommand> Commands { get; }
+    [ObservableProperty] private bool _isExpanded = true;
+}
+
+/// <summary>Identifies a remote Windows computer a PowerShell session connects to over WinRM.</summary>
+public sealed record RemotePowerShellInfo(string Host, string Name, bool Elevated);
 
 /// <summary>
 /// One persistent local PowerShell session rendered by the xterm.js terminal (ConPTY). It behaves like a
@@ -29,16 +45,23 @@ public sealed partial class PowerShellSessionViewModel : ObservableObject, ITerm
     private readonly object _gate = new();
     private IPowerShellPty? _pty;
     private CancellationTokenSource? _startCts;
+    private readonly RemotePowerShellInfo? _remote;
+    private readonly string? _startupCommand;
+    private readonly List<string> _startupFiles = new();
     private uint _cols = 120, _rows = 32;
     private bool _disposed;
 
-    public PowerShellSessionViewModel(Hub hub, string title, string? workingDirectory, bool elevated)
+    public PowerShellSessionViewModel(Hub hub, string title, string? workingDirectory, bool elevated,
+        RemotePowerShellInfo? remote = null, string? startupCommand = null, IEnumerable<string>? startupFiles = null)
     {
         _hub = hub;
         Title = title;
-        IsElevated = elevated;
+        _remote = remote;
+        _startupCommand = startupCommand;
+        if (startupFiles != null) _startupFiles.AddRange(startupFiles);
+        IsElevated = elevated && remote == null;
         WorkingDirectory = Directory.Exists(workingDirectory) ? workingDirectory! : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (elevated)
+        if (IsElevated)
         {
             StatusText = "Waiting for elevation…";
             ShellName = "PowerShell";
@@ -50,6 +73,23 @@ public sealed partial class PowerShellSessionViewModel : ObservableObject, ITerm
     public Guid Id { get; } = Guid.NewGuid();
     public string Title { get; }
     public bool IsElevated { get; }
+    public bool IsRemote => _remote != null;
+    public bool IsRemoteElevated => _remote?.Elevated == true;
+    public string RemoteHost => _remote?.Host ?? "";
+    public string RemoteName => _remote?.Name ?? "";
+    public string ComputerName => IsRemote ? _remote!.Name : Environment.MachineName;
+
+    /// <summary>Unambiguous location shown in the tab title, header and session list: local PC vs remote PC and its name.</summary>
+    public string LocationLabel => IsRemote ? $"REMOTE PC · {_remote!.Name} ({_remote.Host})" : $"LOCAL PC · {Environment.MachineName}";
+    public string ShortLocation => IsRemote ? $"{_remote!.Name} (remote)" : $"{Environment.MachineName} (local)";
+    public string RowSubtitle => $"{LocationLabel} · {StatusText}";
+    public string? AccessLabel => IsRemote
+        ? (_remote!.Elevated ? "Elevated (saved credential)" : "Non-elevated (current user)")
+        : (IsElevated ? "Elevated" : null);
+    public bool ShowAccessBadge => AccessLabel != null;
+    public bool AccessIsElevated => _remote != null ? _remote.Elevated : IsElevated;
+    public bool ShowElevatedBadge => ShowAccessBadge && AccessIsElevated;
+    public bool ShowNonElevatedBadge => IsRemote && !IsRemoteElevated;
     public ITerminalSurface? Surface { get; set; }
     public Session? TerminalSession => null;
     public string? TerminalSchemeName => "SessionCTRL Mist";
@@ -63,9 +103,9 @@ public sealed partial class PowerShellSessionViewModel : ObservableObject, ITerm
     [ObservableProperty] private bool _isRunning;
 
     partial void OnIsRunningChanged(bool value) => OnPropertyChanged(nameof(IsStopped));
+    partial void OnStatusTextChanged(string value) => OnPropertyChanged(nameof(RowSubtitle));
 
     public bool IsStopped => !IsRunning;
-    public bool ShowElevatedBadge => IsElevated;
 
     private void StartLocal()
     {
@@ -75,8 +115,8 @@ public sealed partial class PowerShellSessionViewModel : ObservableObject, ITerm
             AttachPty(pty);
             ShellName = pty.ShellName;
             IsRunning = true;
-            StatusText = "Ready";
-            _hub.Log.Info("powershell", $"{Title}: started {pty.ShellName} PID {pty.ProcessId} in {WorkingDirectory}");
+            StatusText = IsRemote ? "Remote · connecting…" : "Ready";
+            _hub.Log.Info("powershell", $"{Title}: started {pty.ShellName} PID {pty.ProcessId} in {WorkingDirectory}" + (IsRemote ? $" (remote target {_remote!.Name} / {_remote.Host})" : ""));
             _ = InitializeShellAsync(pty);
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException or DllNotFoundException or EntryPointNotFoundException)
@@ -142,6 +182,13 @@ public sealed partial class PowerShellSessionViewModel : ObservableObject, ITerm
             "try { Set-PSReadLineOption -MaximumHistoryCount 2000 } catch {}; " +
             "try { Set-PSReadLineKeyHandler -Key Tab -Function MenuComplete } catch {} }; Clear-Host";
         try { pty.Write(Encoding.UTF8.GetBytes(setup + "\r")); } catch (Exception) { }
+        if (!string.IsNullOrEmpty(_startupCommand))
+        {
+            try { await Task.Delay(350).ConfigureAwait(false); } catch (Exception) { }
+            if (_disposed || !ReferenceEquals(_pty, pty) || !pty.IsRunning) return;
+            try { pty.Write(Encoding.UTF8.GetBytes(_startupCommand + "\r")); } catch (Exception) { }
+            Services.Hub.OnUi(() => { if (!_disposed && IsRunning) StatusText = IsRemote ? "Remote target · Ready" : "Ready"; });
+        }
     }
 
     private void OnPtyOutput(byte[] data)
@@ -234,7 +281,7 @@ public sealed partial class PowerShellSessionViewModel : ObservableObject, ITerm
         if (_disposed) return;
         DisposePty();
         IsRunning = false;
-        StatusText = IsElevated ? "Waiting for elevation…" : "Starting…";
+        StatusText = IsElevated ? "Waiting for elevation…" : IsRemote ? "Remote · connecting…" : "Starting…";
         EmitLocalNotice("\r\n\x1b[2J\x1b[3J\x1b[H\x1b[38;5;244m[SessionCTRL] Restarting PowerShell…\x1b[0m\r\n");
         lock (_gate) _replay.Clear();
         if (IsElevated) _ = StartElevatedAsync();
@@ -263,6 +310,10 @@ public sealed partial class PowerShellSessionViewModel : ObservableObject, ITerm
         try { _startCts?.Cancel(); } catch (Exception) { }
         DisposePty();
         lock (_gate) { _subscribers.Clear(); _replay.Clear(); }
+        foreach (var f in _startupFiles)
+        {
+            try { if (File.Exists(f)) File.Delete(f); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
     }
 }
 
@@ -277,7 +328,7 @@ public sealed partial class PowerShellViewModel : TabViewModel
     private int _sessionCounter;
     private int _runCounter;
 
-    public PowerShellViewModel(MainViewModel main, Hub hub)
+    public PowerShellViewModel(MainViewModel main, Hub hub, bool createInitialSession = true)
     {
         _main = main;
         _hub = hub;
@@ -287,7 +338,7 @@ public sealed partial class PowerShellViewModel : TabViewModel
             .ToList();
         hub.Store.Changed += (_, e) => { if (e.Kind == DataKind.PowerShellScripts) Hub.OnUi(ReloadScripts); };
         ReloadScripts();
-        NewSession();
+        if (createInitialSession) NewSession();
         _ = PowerShellCompletionCatalog.LoadAsync();
     }
 
@@ -296,6 +347,7 @@ public sealed partial class PowerShellViewModel : TabViewModel
     public ObservableCollection<PowerShellScript> Scripts { get; } = new();
     public IReadOnlyList<QuickCommandGroup> QuickGroups { get; }
     [ObservableProperty] private PowerShellSessionViewModel? _selectedSession;
+    [ObservableProperty] private bool _quickCommandsExpanded = true;
     [ObservableProperty] private string _scriptText = "";
     [ObservableProperty] private bool _isEditingScript;
     [ObservableProperty] private Guid? _editScriptId;
@@ -312,10 +364,20 @@ public sealed partial class PowerShellViewModel : TabViewModel
     partial void OnEditScriptNameChanged(string value) => OnPropertyChanged(nameof(EditorScriptLabel));
     partial void OnIsEditingScriptChanged(bool value) => OnPropertyChanged(nameof(EditorScriptLabel));
 
+    partial void OnSelectedSessionChanged(PowerShellSessionViewModel? value)
+    {
+        // Keep the tab title and tooltip explicit about where the active console runs (local PC or remote PC name).
+        var s = value ?? Sessions.FirstOrDefault();
+        Title = s == null ? "PowerShell" : $"PowerShell · {s.ShortLocation}";
+        Subtitle = s == null ? null : s.LocationLabel + (s.AccessLabel is { Length: > 0 } a ? " · " + a : "");
+    }
+
     public void NotifySessionsChanged()
     {
         OnPropertyChanged(nameof(HasSessions));
         OnPropertyChanged(nameof(SessionCountLabel));
+        var s = SelectedSession ?? Sessions.FirstOrDefault();
+        Title = s == null ? "PowerShell" : $"PowerShell · {s.ShortLocation}";
     }
 
     private void ReloadScripts()
@@ -351,6 +413,61 @@ public sealed partial class PowerShellViewModel : TabViewModel
 
     [RelayCommand]
     private void NewElevated() => NewSession(elevated: true);
+
+    /// <summary>
+    /// Opens a new PowerShell session that connects to a saved Windows computer over WinRM. Elevated uses the
+    /// session's saved credential (must include a password); non-elevated uses the current Windows user.
+    /// </summary>
+    public PowerShellSessionViewModel? NewRemoteSession(Session target, bool elevated)
+    {
+        var resolved = _hub.Settings.Resolve(target);
+        var cred = _hub.Store.GetCredential(resolved.CredentialId);
+        var user = !string.IsNullOrWhiteSpace(resolved.Username) ? resolved.Username : cred?.Username;
+        var domain = !string.IsNullOrWhiteSpace(resolved.Domain) ? resolved.Domain : cred?.Domain;
+        string? password = cred is { Kind: CredentialKind.Password } ? _hub.Credentials.GetPassword(cred) : null;
+        var formattedUser = RemoteCredentialFile.FormatUserName(user, domain);
+
+        if (elevated && (string.IsNullOrWhiteSpace(formattedUser) || string.IsNullOrEmpty(password)))
+        {
+            _hub.Notify.Warning("No saved credential for elevated remote PowerShell",
+                $"Edit “{target.Name}” and add a username/password credential (Password kind) to open an elevated remote PowerShell on {target.Host}.",
+                "Edit session", () => _main.EditSession(target.Id));
+            return null;
+        }
+
+        string? blobPath = null;
+        string? scriptPath = null;
+        try
+        {
+            var temp = Path.Combine(_hub.Paths.DataRoot, "temp");
+            Directory.CreateDirectory(temp);
+            CleanupOldRunFiles(temp);
+            if (elevated) blobPath = RemoteCredentialFile.Write(temp, formattedUser, password!);
+            var scriptText = RemoteWindowsScripts.BuildRemotePowerShellScript(target.Host, target.Name, elevated, blobPath);
+            scriptPath = Path.Combine(temp, $"remote-{Guid.NewGuid():N}.ps1");
+            File.WriteAllText(scriptPath, scriptText + "\r\n", new UTF8Encoding(true));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        {
+            _hub.Notify.Error("Could not prepare remote PowerShell", ex.Message);
+            return null;
+        }
+
+        var baseTitle = (elevated ? "Remote Admin · " : "Remote · ") + target.Name;
+        var used = Sessions.Select(s => s.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var title = baseTitle;
+        for (var n = 2; used.Contains(title); n++) title = $"{baseTitle} {n}";
+        var startupCommand = $". '{scriptPath.Replace("'", "''")}'";
+        var files = new List<string> { scriptPath };
+        if (blobPath != null) files.Add(blobPath);
+        var session = new PowerShellSessionViewModel(_hub, title, SelectedSession?.WorkingDirectory,
+            elevated: false, remote: new RemotePowerShellInfo(target.Host, target.Name, elevated), startupCommand: startupCommand, startupFiles: files);
+        Sessions.Add(session);
+        SelectedSession = session;
+        NotifySessionsChanged();
+        _hub.Audit.Record(AuditKind.Connect, $"Opened {(elevated ? "elevated" : "non-elevated")} remote PowerShell on {target.Name} ({target.Host})", target);
+        return session;
+    }
 
     [RelayCommand]
     private void CloseSession(PowerShellSessionViewModel? session)
@@ -473,8 +590,10 @@ public sealed partial class PowerShellViewModel : TabViewModel
     {
         try
         {
-            foreach (var f in Directory.EnumerateFiles(temp, "run-*.ps1"))
+            foreach (var f in Directory.EnumerateFiles(temp, "*.ps1").Concat(Directory.EnumerateFiles(temp, "*.bin")))
             {
+                var name = Path.GetFileName(f);
+                if (!name.StartsWith("run-", StringComparison.Ordinal) && !name.StartsWith("remote-", StringComparison.Ordinal) && !name.StartsWith("cred-", StringComparison.Ordinal)) continue;
                 if (DateTime.UtcNow - File.GetLastWriteTimeUtc(f) > TimeSpan.FromHours(1)) File.Delete(f);
             }
         }

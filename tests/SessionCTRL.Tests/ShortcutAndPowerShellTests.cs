@@ -129,6 +129,21 @@ public class ShortcutAndPowerShellTests
     }
 
     [Fact]
+    public void SshQuickCommandLibraryIsWellFormed()
+    {
+        Assert.NotEmpty(Core.Shell.SshCommandLibrary.QuickCommands);
+        Assert.Equal(Core.Shell.SshCommandLibrary.QuickCommands.Select(q => q.Name).Distinct().Count(), Core.Shell.SshCommandLibrary.QuickCommands.Count);
+        Assert.All(Core.Shell.SshCommandLibrary.QuickCommands, q =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(q.Name));
+            Assert.False(string.IsNullOrWhiteSpace(q.Command));
+            Assert.Contains(q.Category, Core.Shell.SshCommandLibrary.Categories);
+        });
+        foreach (var category in Core.Shell.SshCommandLibrary.Categories)
+            Assert.Contains(Core.Shell.SshCommandLibrary.QuickCommands, q => q.Category == category);
+    }
+
+    [Fact]
     public void ShortcutsAndPowerShellScriptsPersistAcrossReload()
     {
         using var env = new TestEnv();

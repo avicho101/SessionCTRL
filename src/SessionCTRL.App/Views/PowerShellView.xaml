@@ -101,13 +101,13 @@
                                             </Style>
                                         </Ellipse.Style>
                                     </Ellipse>
+                                    <c:IconView DockPanel.Dock="Right" Data="{StaticResource Icon.Server}" Width="12" Height="12" Margin="6,0,0,0" Foreground="{DynamicResource Brush.Accent}"
+                                                Visibility="{Binding IsRemote, Converter={StaticResource BoolToVis}}" ToolTip="Remote PowerShell session on another computer"/>
                                     <c:IconView DockPanel.Dock="Right" Data="{StaticResource Icon.Shield}" Width="12" Height="12" Margin="6,0,0,0" Foreground="{DynamicResource Brush.Warning}"
-                                                Visibility="{Binding ShowElevatedBadge, Converter={StaticResource BoolToVis}}" ToolTip="Elevated (administrator) embedded session"/>
+                                                Visibility="{Binding ShowElevatedBadge, Converter={StaticResource BoolToVis}}" ToolTip="Elevated (administrator) session"/>
                                     <StackPanel>
                                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis">
-                                            <Run Text="{Binding StatusText, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding ShellName, Mode=OneWay}"/>
-                                        </TextBlock>
+                                        <TextBlock Text="{Binding RowSubtitle}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
                                 </DockPanel>
                             </DataTemplate>
@@ -155,16 +155,14 @@
                     </DockPanel>
                 </Border>
 
-                <!-- Quick commands (fill) -->
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="QUICK COMMANDS" Style="{StaticResource Text.Section}" Margin="4,0,0,4"/>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <!-- Quick commands (fill, collapsible categories) -->
+                <Expander Header="QUICK COMMANDS" IsExpanded="{Binding QuickCommandsExpanded, Mode=TwoWay}" HorizontalContentAlignment="Stretch">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,2,0,0">
                         <ItemsControl ItemsSource="{Binding QuickGroups}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <StackPanel Margin="0,0,0,6">
-                                        <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Small}" FontWeight="SemiBold" Foreground="#50657A" Margin="4,4,0,3"/>
-                                        <ItemsControl ItemsSource="{Binding Commands}">
+                                    <Expander Header="{Binding Name}" IsExpanded="{Binding IsExpanded, Mode=TwoWay}" Margin="0,0,0,1" HorizontalContentAlignment="Stretch">
+                                        <ItemsControl ItemsSource="{Binding Commands}" Margin="0,1,0,4">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
                                                     <Grid>
@@ -189,12 +187,12 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                    </StackPanel>
+                                    </Expander>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
-                </DockPanel>
+                </Expander>
             </DockPanel>
         </Border>
 
@@ -231,17 +229,26 @@
                         </Button>
                     </WrapPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding SelectedSession.Title, TargetNullValue=No session}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.WarningSoft}" Margin="8,0,0,0" VerticalAlignment="Center"
-                                Visibility="{Binding SelectedSession.IsElevated, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"
-                                ToolTip="Administrator session running inside SessionCTRL through the elevated helper (no external window)">
+                        <TextBlock Text="{Binding SelectedSession.Title, TargetNullValue=No session}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.AccentSoft}" VerticalAlignment="Center" ToolTip="Where this PowerShell console runs (local PC or remote PC name)">
                             <StackPanel Orientation="Horizontal">
-                                <c:IconView Data="{StaticResource Icon.Shield}" Width="11" Height="11" Margin="0,0,4,0"/>
-                                <TextBlock Text="Elevated" FontSize="11"/>
+                                <c:IconView Data="{StaticResource Icon.Server}" Width="11" Height="11" Margin="0,0,5,0"/>
+                                <TextBlock Text="{Binding SelectedSession.LocationLabel, TargetNullValue=No session}" FontSize="11" FontWeight="SemiBold"/>
                             </StackPanel>
                         </Border>
-                        <TextBlock Text="  ·  " Style="{StaticResource Text.Muted}" VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding SelectedSession.WorkingDirectory}" Style="{StaticResource Text.Small}" FontFamily="{StaticResource Font.Mono}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="330"/>
+                        <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.WarningSoft}" Margin="6,0,0,0" VerticalAlignment="Center"
+                                Visibility="{Binding SelectedSession.ShowElevatedBadge, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"
+                                ToolTip="Administrator session (UAC helper for local, saved credential for remote)">
+                            <StackPanel Orientation="Horizontal">
+                                <c:IconView Data="{StaticResource Icon.Shield}" Width="11" Height="11" Margin="0,0,4,0"/>
+                                <TextBlock Text="{Binding SelectedSession.AccessLabel}" FontSize="11"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.AccentSoft}" Margin="6,0,0,0" VerticalAlignment="Center"
+                                Visibility="{Binding SelectedSession.ShowNonElevatedBadge, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"
+                                ToolTip="Connected with the current Windows user token">
+                            <TextBlock Text="{Binding SelectedSession.AccessLabel}" FontSize="11"/>
+                        </Border>
                         <TextBlock Text="  ·  " Style="{StaticResource Text.Muted}" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding SelectedSession.StatusText}" Style="{StaticResource Text.Small}" VerticalAlignment="Center"/>
                     </StackPanel>

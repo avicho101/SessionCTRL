@@ -14,6 +14,7 @@ using SessionCTRL.Infrastructure.Services;
 using SessionCTRL.Infrastructure.Ssh;
 using SessionCTRL.Infrastructure.Storage;
 using SessionCTRL.Infrastructure.Transfers;
+using SessionCTRL.Infrastructure.Windows;
 
 namespace SessionCTRL.App;
 
@@ -102,6 +103,7 @@ public partial class App : Application
         sc.AddSingleton<KeepSignedInService>();
         sc.AddSingleton<WakeOnLanService>();
         sc.AddSingleton<LinkPreviewService>();
+        sc.AddSingleton<WindowsServiceManager>();
         sc.AddSingleton<Hub>();
         sc.AddSingleton<MainViewModel>();
         _services = sc.BuildServiceProvider();

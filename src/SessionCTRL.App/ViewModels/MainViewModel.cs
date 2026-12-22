@@ -199,6 +199,7 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("open.snippets", "Snippets", "Open", null, () => OpenSingleton(() => new SnippetsViewModel(this, Hub)));
         c.Add("open.powershell", "PowerShell sessions", "Open", null, () => OpenPowerShell());
         c.Add("powershell.new", "New PowerShell session", "Tools", null, () => OpenPowerShell(null, newSession: true));
+        c.Add("open.services", "Services (this PC or a remote PC)", "Open", null, () => OpenServices());
         c.Add("open.shortcuts", "Shortcuts", "Open", null, () => OpenShortcuts());
         c.Add("shortcuts.new", "New shortcut", "Tools", null, () => OpenShortcuts().NewCommand.Execute(null));
         c.Add("app.lock", "Lock SessionCTRL", "General", "Ctrl+Shift+L", Lock);
@@ -232,6 +233,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [RelayCommand] private void OpenSnippetsTab() => OpenSingleton(() => new SnippetsViewModel(this, Hub));
     [RelayCommand] private void OpenPowerShellTab() => OpenPowerShell();
+    [RelayCommand] private void OpenServicesTab() => OpenServices();
     [RelayCommand] private void OpenShortcutsTab() => OpenShortcuts();
 
     /// <summary>Opens (or focuses) the PowerShell section, optionally starting a new session and running a command.</summary>
@@ -245,6 +247,31 @@ public sealed partial class MainViewModel : ObservableObject
         }
         else SelectedTab = tab;
         if (newSession || !string.IsNullOrWhiteSpace(command)) tab.NewSession(initialCommand: command);
+        return tab;
+    }
+
+    /// <summary>
+    /// Opens a PowerShell tab connected to a saved Windows computer over WinRM (elevated uses the saved credential,
+    /// non-elevated uses the current Windows user). The tab/header show that it is a remote session and its name.
+    /// </summary>
+    public PowerShellSessionViewModel? OpenRemotePowerShell(Session session, bool elevated)
+    {
+        var tab = Tabs.OfType<PowerShellViewModel>().FirstOrDefault();
+        if (tab == null)
+        {
+            tab = new PowerShellViewModel(this, Hub, createInitialSession: false);
+            AddTab(tab);
+        }
+        else SelectedTab = tab;
+        var created = tab.NewRemoteSession(session, elevated);
+        if (created == null && tab.Sessions.Count == 0) tab.NewSession();
+        return created;
+    }
+
+    public ServicesViewModel OpenServices(Session? target = null)
+    {
+        var tab = OpenSingleton(() => new ServicesViewModel(Hub));
+        if (target != null) tab.SelectSession(target);
         return tab;
     }
 

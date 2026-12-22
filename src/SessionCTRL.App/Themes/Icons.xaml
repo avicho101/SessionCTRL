@@ -75,4 +75,6 @@
     <Geometry x:Key="Icon.Globe">M8,2 A6,6 0 1 1 7.99,2 M2,8 H14 M8,2 C5.5,4.5 5.5,11.5 8,14 M8,2 C10.5,4.5 10.5,11.5 8,14</Geometry>
     <Geometry x:Key="Icon.Sparkle">M8,1.8 L9.5,6.3 L14,7.8 L9.5,9.3 L8,13.8 L6.5,9.3 L2,7.8 L6.5,6.3 Z</Geometry>
     <Geometry x:Key="Icon.DownloadTray">M8,2 V9.5 M5,6.7 L8,9.7 L11,6.7 M2.5,12.5 H13.5</Geometry>
+    <Geometry x:Key="Icon.Services">M2.5,4 H13.5 M2.5,8 H13.5 M2.5,12 H13.5 M5,2.3 V5.7 M10.5,6.3 V9.7 M7,10.3 V13.7</Geometry>
+    <Geometry x:Key="Icon.Lightning">M9,1.5 L3.8,9 H7.4 L6.6,14.5 L13,6.8 H9 Z</Geometry>
 </ResourceDictionary>
