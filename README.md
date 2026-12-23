@@ -53,7 +53,7 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/demo.gif" alt="SessionCTRL 0.106 quick tour — Start page, Ping monitor, Vault, Services, Network tools, session editor, Pure White and Monochrome" width="82%">
+  <img src="docs/screenshots/tour-0.106.gif" alt="SessionCTRL 0.106 quick tour — Start page, Ping monitor, Vault, Services, Network tools, session editor, Pure White and Monochrome" width="82%">
   <br>
   <em>Quick tour: Start page, Ping monitor, Vault, Services, Network tools, Cisco device editor and color schemes (v0.106.0)</em>
 </p>
