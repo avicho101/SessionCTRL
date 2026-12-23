@@ -784,6 +784,37 @@
         </StackPanel>
     </DataTemplate>
 
+    <DataTemplate DataType="{x:Type vm:PingProxyDialog}">
+        <StackPanel>
+            <TextBlock Style="{StaticResource Text.Muted}" TextWrapping="Wrap"
+                       Text="When this PC cannot reach a target over ICMP, run the pings from another Windows computer (a proxy) on the same network. The proxy sends the echo requests; reply times, loss, history and drop alerts still appear here."/>
+            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <RadioButton GroupName="PingOrigin" Content="This PC (direct ping)" IsChecked="{Binding UseDirect, Mode=TwoWay}" Margin="0,0,22,0"/>
+                <RadioButton GroupName="PingOrigin" Content="Proxy computer" IsChecked="{Binding UseProxy, Mode=TwoWay}"/>
+            </StackPanel>
+            <StackPanel Visibility="{Binding UseProxy, Converter={StaticResource BoolToVis}}" Margin="0,12,0,0">
+                <TextBlock Text="Proxy computer (hostname or IP)" Style="{StaticResource Text.Label}"/>
+                <TextBox Text="{Binding ProxyHost, UpdateSourceTrigger=PropertyChanged}" c:Ui.FocusOnLoad="True" c:Ui.Placeholder="e.g. 10.0.0.25 or PROXY-PC" AutomationProperties.Name="Proxy computer"/>
+                <TextBlock Text="Transport" Style="{StaticResource Text.Label}" Margin="0,10,0,0"/>
+                <ComboBox ItemsSource="{Binding TransportOptions}" SelectedItem="{Binding Transport}" DisplayMemberPath="Label" AutomationProperties.Name="Proxy transport"/>
+                <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,5,0,0"
+                           Text="WinRM needs PowerShell Remoting on the proxy (TCP 5985, 'Enable-PSRemoting -Force'). The SMB agent needs TCP 445 / File and Printer Sharing and a local administrator account. Auto tries WinRM first and falls back to the SMB agent."/>
+                <TextBlock Text="User name (optional)" Style="{StaticResource Text.Label}" Margin="0,12,0,0"/>
+                <TextBox Text="{Binding ProxyUserName, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" c:Ui.Placeholder="DOMAIN\user or user@domain; leave empty for your current Windows user" AutomationProperties.Name="Proxy user name"/>
+                <TextBlock Text="Password (optional)" Style="{StaticResource Text.Label}" Margin="0,10,0,0"/>
+                <PasswordBox x:Name="PingProxyPassword" c:Ui.TrackPassword="True" AutomationProperties.Name="Proxy password"/>
+                <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,5,0,0"
+                           Text="Credentials open the remote proxy session only and are kept in memory for this tab; the password is never saved. Leave both empty to use your current Windows user (WinRM only)."/>
+                <CheckBox Content="Remember proxy address, user name and transport (password is never saved)" IsChecked="{Binding Remember}" Margin="0,10,0,0"/>
+            </StackPanel>
+            <TextBlock Style="{StaticResource Text.Error}" Text="{Binding Error}" TextWrapping="Wrap" Visibility="{Binding Error, Converter={StaticResource NullToVis}}" Margin="0,8,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="Apply" Tag="Accept" IsDefault="True" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" MinWidth="88"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
     <!-- AD-UserStatus reset-password dialog (uses SessionCTRL's themed DialogWindow) -->
     <DataTemplate DataType="{x:Type vm:AdResetPasswordDialog}">
         <StackPanel>

@@ -116,6 +116,13 @@
         <Border Background="{DynamicResource Brush.Chrome}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="26,18,26,14">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                    <Button Style="{StaticResource Button.Ghost}" Command="{Binding ChangeProxyCommand}" ToolTip="{Binding ProxyTooltip}" AutomationProperties.Name="Ping proxy" Margin="0,0,8,0" Padding="10,5">
+                        <StackPanel Orientation="Horizontal">
+                            <c:IconView Data="{StaticResource Icon.Server}" Width="13" Height="13" Margin="0,0,6,0" Foreground="{DynamicResource Brush.Accent}"/>
+                            <TextBlock Text="{Binding ProxyButtonText}" MaxWidth="190" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            <c:IconView Data="{StaticResource Icon.ChevronDown}" Width="9" Height="9" Margin="5,1,0,0"/>
+                        </StackPanel>
+                    </Button>
                     <TextBlock Text="Interval" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <ComboBox Width="118" ItemsSource="{Binding Intervals}" SelectedItem="{Binding SelectedInterval}" DisplayMemberPath="Label"
                               AutomationProperties.Name="Ping interval" ToolTip="Delay between pings for every target (like the delay between ping -t replies)"/>
@@ -142,6 +149,13 @@
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse Width="6" Height="6" Fill="{DynamicResource Brush.Accent}" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                 <TextBlock Text="{Binding HeaderBadge}" FontSize="11" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.SurfaceAlt}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                Visibility="{Binding ProxyEnabled, Converter={StaticResource BoolToVis}}" ToolTip="{Binding ProxyTooltip}">
+                            <StackPanel Orientation="Horizontal">
+                                <c:IconView Data="{StaticResource Icon.Server}" Width="11" Height="11" Margin="0,0,5,0" Foreground="{DynamicResource Brush.Accent}"/>
+                                <TextBlock Text="{Binding ProxyBadgeText}" FontSize="11" FontWeight="SemiBold"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -172,6 +186,17 @@
                     </Button>
                 </Grid>
                 <TextBlock Text="{Binding InputError}" Style="{StaticResource Text.Error}" Margin="2,6,0,0" Visibility="{Binding InputError, Converter={StaticResource NullToVis}}"/>
+                <Border Background="{DynamicResource Brush.DangerSoft}" BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,8,0,0"
+                        Visibility="{Binding ProxyError, Converter={StaticResource NullToVis}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <c:IconView Grid.Column="0" Data="{StaticResource Icon.Warning}" Width="14" Height="14" Foreground="{DynamicResource Brush.Danger}" VerticalAlignment="Top" Margin="0,1,8,0"/>
+                        <TextBlock Grid.Column="1" Text="{Binding ProxyError}" Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap" FontSize="12"/>
+                    </Grid>
+                </Border>
             </StackPanel>
         </Border>
 
@@ -202,6 +227,8 @@
                            Text="Add one or more hostnames or IP addresses above to start. Each target is pinged in parallel at the chosen interval, showing live reply time, packet loss and a history strip. If a host stops replying after successful pings you get a notification, and another when it comes back."/>
                 <TextBlock Style="{StaticResource Text.Small}" TextAlignment="Center" Margin="0,14,0,0"
                            Text="Tip: right-click a saved host in the Sessions pane and choose Ping host to start monitoring it right away."/>
+                <TextBlock Style="{StaticResource Text.Small}" TextAlignment="Center" Margin="0,5,0,0"
+                           Text="Cannot reach a host from this PC? Choose Ping from: This PC in the header and enter a proxy PC on the same network to run the pings there instead."/>
             </StackPanel>
 
             <!-- Targets -->
@@ -236,6 +263,8 @@
                                                 <TextBlock Text="{Binding AddressText}" Style="{StaticResource Text.Small}" FontFamily="{StaticResource Font.Mono}" VerticalAlignment="Center"
                                                            Margin="7,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="106" ToolTip="{Binding AddressText}"/>
                                             </StackPanel>
+                                            <TextBlock Text="{Binding OriginText}" Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.Accent}" FontSize="10.5" Margin="0,2,0,0"
+                                                       Visibility="{Binding OriginText, Converter={StaticResource NullToVis}}" TextTrimming="CharacterEllipsis" ToolTip="{Binding OriginText}"/>
                                         </StackPanel>
                                     </DockPanel>
 

@@ -39,6 +39,9 @@ public static class AccentPresets
             AppColorScheme.Orchid => new[] { ("Orchid", "#8E44D0"), ("Violet", "#6A56D6"), ("Fuchsia", "#C14BB8"), ("Rose", "#C24B78"), ("Ocean", "#2E86AB"), ("Amber", "#C08A2E") },
             AppColorScheme.Cloud => new[] { ("Steel", "#3F6B8A"), ("Blue", "#2B6CB0"), ("Teal", "#0E8A8A"), ("Violet", "#6A56D6"), ("Rose", "#B24B6C"), ("Amber", "#B07A28") },
             AppColorScheme.Terracotta => new[] { ("Terracotta", "#B5533C"), ("Brick", "#C04A32"), ("Amber", "#C98A2E"), ("Olive", "#6E8B3D"), ("Lagoon", "#2F8F9D"), ("Iris", "#7A5CC7") },
+            AppColorScheme.Monochrome => new[] { ("White", "#FFFFFF"), ("Pearl", "#E6E6E6"), ("Silver", "#CFCFCF"), ("Ash", "#ADADAD"), ("Slate", "#8C8C8C"), ("Graphite", "#6E6E6E") },
+            AppColorScheme.Frost => new[] { ("Light blue", "#3380C4"), ("Sky", "#5FA8E0"), ("Steel", "#4A7FA8"), ("Cool gray", "#6B7C8C"), ("Slate", "#4B5563"), ("Ice", "#7CB8EA") },
+            AppColorScheme.PureWhite => new[] { ("Ink", "#111827"), ("Black", "#000000"), ("Graphite", "#374151"), ("Charcoal", "#4B5563"), ("Steel", "#64748B"), ("Slate", "#0F172A") },
             _ => dark
                 ? new[] { ("Blue", "#4C8DFF"), ("Teal", "#22C1C3"), ("Mint", "#3FC98A"), ("Violet", "#B884FF"), ("Amber", "#FF9A3D"), ("Rose", "#FF6B9A") }
                 : new[] { ("Blue", "#1F74DB"), ("Jade", "#0F8A77"), ("Violet", "#6A56D6"), ("Rose", "#C24B78"), ("Copper", "#B85A26"), ("Lagoon", "#2F8F9D") },

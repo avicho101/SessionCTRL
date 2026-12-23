@@ -25,6 +25,12 @@ public partial class DialogWindow : Window
 
     private void HookCredentialPasswordFields()
     {
+        if (DataContext is PingProxyDialog ping)
+        {
+            var pingBox = Find<PasswordBox>(this).FirstOrDefault(b => b.Name == "PingProxyPassword");
+            if (pingBox != null && !string.IsNullOrEmpty(ping.InitialPassword)) pingBox.Password = ping.InitialPassword;
+            return;
+        }
         if (DataContext is not CredentialDialog dialog) return;
         var secret = Find<PasswordBox>(this).FirstOrDefault(b => b.Name == "Secret");
         var text = Find<TextBox>(this).FirstOrDefault(t => t.Name == "SecretText");
@@ -80,6 +86,7 @@ public partial class DialogWindow : Window
             case CredentialDialog c: c.Accept(Get("Secret")); break;
             case KeePassImportDialog k: k.Accept(Get("KeePassPassword")); break;
             case KeePassSyncDialog k: k.Accept(Get("KeePassSyncPassword")); break;
+            case PingProxyDialog p: p.Accept(Get("PingProxyPassword")); break;
             case KeyboardInteractiveDialog k: k.Accept(k.Echo ? k.Text : Get("Secret")); break;
             case MultiPromptDialog m:
                 m.Accept(boxes.Where(b => b.Tag is PromptField { IsSecret: true }).ToDictionary(b => (PromptField)b.Tag, b => b.Password));

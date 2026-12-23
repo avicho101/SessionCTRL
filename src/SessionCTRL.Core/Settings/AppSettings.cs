@@ -34,6 +34,9 @@ public enum AppColorScheme
     Orchid,
     Cloud,
     Terracotta,
+    Monochrome,
+    Frost,
+    PureWhite,
 }
 public enum UiDensity { Comfortable, Compact }
 public enum StartupBehavior { RestoreWorkspace, ShowWelcome }

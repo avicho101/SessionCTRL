@@ -1,13 +1,17 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SessionCTRL.App.Services;
 using SessionCTRL.Core.Networking;
+using SessionCTRL.Core.Windows;
+using SessionCTRL.Infrastructure.Windows;
 
 namespace SessionCTRL.App.ViewModels;
 
@@ -50,6 +54,7 @@ public sealed partial class PingTargetViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _detailText;
     [ObservableProperty] private IReadOnlyList<PingSample> _history = Array.Empty<PingSample>();
     [ObservableProperty] private bool _isMonitoring;
+    [ObservableProperty] private string? _originText;
 
     public string StatusText => State switch
     {
@@ -123,8 +128,6 @@ public sealed partial class PingTargetViewModel : ObservableObject, IDisposable
         var ct = cts.Token;
         try
         {
-            using var ping = new Ping();
-            var buffer = new byte[32];
             while (!ct.IsCancellationRequested)
             {
                 var interval = _owner.IntervalMs;
@@ -133,19 +136,11 @@ public sealed partial class PingTargetViewModel : ObservableObject, IDisposable
                 PingOutcome outcome;
                 try
                 {
-                    var reply = await ping.SendPingAsync(Host, TimeSpan.FromMilliseconds(timeout), buffer, new PingOptions(64, false), ct).ConfigureAwait(false);
-                    if (reply.Status == IPStatus.Success)
-                        outcome = new PingOutcome(true, (int)Math.Max(0, reply.RoundtripTime), null, FormatAddress(reply.Address));
-                    else
-                        outcome = new PingOutcome(false, 0, DescribeStatus(reply.Status), FormatAddress(reply.Address));
+                    outcome = await _owner.PingOnceAsync(Host, timeout, ct).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
                     break;
-                }
-                catch (PingException ex)
-                {
-                    outcome = new PingOutcome(false, 0, DescribeException(ex), null);
                 }
                 catch (Exception ex)
                 {
@@ -216,7 +211,7 @@ public sealed partial class PingTargetViewModel : ObservableObject, IDisposable
                 : (string.IsNullOrWhiteSpace(outcome.Error) ? "No reply" : outcome.Error!);
     }
 
-    private static string FormatAddress(IPAddress? address)
+    internal static string FormatAddress(IPAddress? address)
     {
         if (address == null) return "";
         if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
@@ -239,7 +234,7 @@ public sealed partial class PingTargetViewModel : ObservableObject, IDisposable
         _ => status.ToString(),
     };
 
-    private static string DescribeException(PingException ex)
+    internal static string DescribeException(PingException ex)
     {
         if (ex.InnerException is SocketException se)
         {
@@ -274,6 +269,13 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
     private readonly MainViewModel _main;
     private readonly Hub _hub;
     private readonly Dictionary<string, PingTargetViewModel> _targetsByHost = new(StringComparer.OrdinalIgnoreCase);
+    private const string ProxyStateKey = "ping.proxy";
+    private string _proxyHost = "";
+    private string _proxyUserName = "";
+    private string _proxyPassword = "";
+    private ServiceTransportPreference _proxyTransport = ServiceTransportPreference.Auto;
+    private bool _proxyRemember = true;
+    private PingProxyClient? _proxyClient;
     private bool _disposed;
 
     public PingViewModel(MainViewModel main, Hub hub)
@@ -288,7 +290,9 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
         };
         _selectedInterval = Intervals[0];
         Title = "Ping monitor";
+        LoadProxyPrefs();
         UpdateSubtitle();
+        UpdateProxyLabels();
     }
 
     public override string IconKey => "Icon.Ping";
@@ -300,6 +304,25 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
     [ObservableProperty] private string _newHost = "";
     [ObservableProperty] private string? _inputError;
     [ObservableProperty] private bool _allPaused;
+    [ObservableProperty] private string? _proxyError;
+    [ObservableProperty] private bool _proxyConnecting;
+    [ObservableProperty] private ServiceTransportUsed? _proxyUsedTransport;
+
+    public bool ProxyEnabled => !string.IsNullOrWhiteSpace(_proxyHost);
+    public string ProxyButtonText => !ProxyEnabled ? "Ping from: This PC"
+        : ProxyConnecting ? $"Ping from: {_proxyHost} (connecting…)" : $"Ping from: {_proxyHost}";
+    public string ProxyBadgeText
+    {
+        get
+        {
+            if (!ProxyEnabled) return "";
+            if (ProxyConnecting) return $"via {_proxyHost} · connecting…";
+            return ProxyUsedTransport is { } used ? $"via {_proxyHost} · {ServiceTransport.Label(used)}" : $"via {_proxyHost}";
+        }
+    }
+    public string ProxyTooltip => !ProxyEnabled
+        ? "Pings run directly from this PC with local ICMP. Click to run them through a proxy Windows computer instead."
+        : $"Pings run from {_proxyHost} ({( _proxyTransport == ServiceTransportPreference.Auto ? "Auto: WinRM, SMB agent fallback" : _proxyTransport == ServiceTransportPreference.WinRm ? "WinRM only" : "SMB agent only")}). Click to change the ping origin.";
 
     public bool HasTargets => Targets.Count > 0;
     public bool IsEmpty => Targets.Count == 0;
@@ -310,9 +333,10 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
         : $"{Targets.Count(t => t.State == PingTargetStatus.Online)} online · {Targets.Count(t => t.State == PingTargetStatus.Offline)} offline"
           + (Targets.Any(t => t.State == PingTargetStatus.Paused) ? $" · {Targets.Count(t => t.State == PingTargetStatus.Paused)} paused" : "")
           + (Targets.Any(t => t.State == PingTargetStatus.Pending) ? $" · {Targets.Count(t => t.State == PingTargetStatus.Pending)} waiting" : "");
-    public string SummaryLine => Targets.Count == 0
+    public string SummaryLine => (Targets.Count == 0
         ? "No targets yet"
-        : $"{Targets.Count} target{(Targets.Count == 1 ? "" : "s")} · ping every {SelectedInterval.Label} in parallel · alerts on drop and recovery";
+        : $"{Targets.Count} target{(Targets.Count == 1 ? "" : "s")} · ping every {SelectedInterval.Label} in parallel · alerts on drop and recovery")
+        + (ProxyEnabled ? $" · via {_proxyHost}" : "");
 
     partial void OnSelectedIntervalChanged(PingIntervalOption value)
     {
@@ -327,6 +351,16 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
     }
 
     partial void OnAllPausedChanged(bool value) => OnPropertyChanged(nameof(ToggleAllText));
+    partial void OnProxyConnectingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ProxyButtonText));
+        OnPropertyChanged(nameof(ProxyBadgeText));
+    }
+    partial void OnProxyUsedTransportChanged(ServiceTransportUsed? value)
+    {
+        OnPropertyChanged(nameof(ProxyBadgeText));
+        OnPropertyChanged(nameof(ProxyTooltip));
+    }
 
     [RelayCommand]
     private void AddHost() => AddHosts(NewHost);
@@ -349,7 +383,7 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
         foreach (var host in hosts)
         {
             if (_targetsByHost.ContainsKey(host)) { duplicates++; continue; }
-            var target = new PingTargetViewModel(host, _hub, this);
+            var target = new PingTargetViewModel(host, _hub, this) { OriginText = ProxyEnabled ? $"via {_proxyHost}" : null };
             target.PropertyChanged += OnTargetPropertyChanged;
             _targetsByHost[host] = target;
             Targets.Add(target);
@@ -421,9 +455,225 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
 
     private void UpdateSubtitle()
     {
-        Subtitle = Targets.Count == 0
+        var proxy = ProxyEnabled ? $" · via {_proxyHost}" : "";
+        Subtitle = (Targets.Count == 0
             ? "Continuous ping to multiple hosts"
-            : $"{Targets.Count} target{(Targets.Count == 1 ? "" : "s")} · {Targets.Count(t => t.State == PingTargetStatus.Online)} online · {Targets.Count(t => t.State == PingTargetStatus.Offline)} offline";
+            : $"{Targets.Count} target{(Targets.Count == 1 ? "" : "s")} · {Targets.Count(t => t.State == PingTargetStatus.Online)} online · {Targets.Count(t => t.State == PingTargetStatus.Offline)} offline") + proxy;
+    }
+
+    /// <summary>Runs one ping attempt from this PC or through the configured proxy session.</summary>
+    public async Task<PingOutcome> PingOnceAsync(string host, int timeoutMs, CancellationToken ct)
+    {
+        if (!ProxyEnabled) return await LocalPingAsync(host, timeoutMs, ct).ConfigureAwait(false);
+        var client = _proxyClient;
+        if (client == null)
+        {
+            var message = string.IsNullOrEmpty(_proxyUserName)
+                ? "The ping proxy is not ready. Open 'Ping from' and check the proxy settings."
+                : $"Enter the proxy password for {_proxyUserName} on {_proxyHost}: open 'Ping from', enter the password and apply.";
+            Hub.OnUi(() => { if (ProxyEnabled) ProxyError = message; });
+            return new PingOutcome(false, 0, message, null);
+        }
+        try
+        {
+            var outcome = await client.PingAsync(host, timeoutMs, ct).ConfigureAwait(false);
+            Hub.OnUi(() =>
+            {
+                if (!ReferenceEquals(_proxyClient, client)) return;
+                ProxyError = null;
+                ProxyUsedTransport = client.UsedTransport;
+            });
+            return outcome;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (PingProxyException ex)
+        {
+            Hub.OnUi(() =>
+            {
+                if (!ReferenceEquals(_proxyClient, client)) return;
+                ProxyError = ex.Message;
+                ProxyUsedTransport = client.UsedTransport;
+            });
+            return new PingOutcome(false, 0, "Proxy: " + ex.Message, null);
+        }
+        catch (Exception ex)
+        {
+            Hub.OnUi(() => { if (ReferenceEquals(_proxyClient, client)) ProxyError = ex.Message; });
+            return new PingOutcome(false, 0, "Proxy: " + ex.Message, null);
+        }
+    }
+
+    private static async Task<PingOutcome> LocalPingAsync(string host, int timeoutMs, CancellationToken ct)
+    {
+        try
+        {
+            using var ping = new Ping();
+            var buffer = new byte[32];
+            var reply = await ping.SendPingAsync(host, TimeSpan.FromMilliseconds(timeoutMs), buffer, new PingOptions(64, false), ct).ConfigureAwait(false);
+            if (reply.Status == IPStatus.Success)
+                return new PingOutcome(true, (int)Math.Max(0, reply.RoundtripTime), null, PingTargetViewModel.FormatAddress(reply.Address));
+            return new PingOutcome(false, 0, PingTargetViewModel.DescribeStatus(reply.Status), PingTargetViewModel.FormatAddress(reply.Address));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (PingException ex) { return new PingOutcome(false, 0, PingTargetViewModel.DescribeException(ex), null); }
+        catch (Exception ex) { return new PingOutcome(false, 0, ex.Message, null); }
+    }
+
+    [RelayCommand]
+    private async Task ChangeProxyAsync()
+    {
+        var request = await _hub.Dialogs.ShowAsync(new PingProxyDialog(CurrentProxyRequest()));
+        if (request != null) await ApplyProxyAsync(request);
+    }
+
+    public PingProxyRequest CurrentProxyRequest()
+        => new(ProxyEnabled, _proxyHost, string.IsNullOrWhiteSpace(_proxyUserName) ? null : _proxyUserName,
+            string.IsNullOrWhiteSpace(_proxyUserName) || string.IsNullOrEmpty(_proxyPassword) ? null : _proxyPassword,
+            _proxyTransport, _proxyRemember);
+
+    private sealed class PingProxyPrefs
+    {
+        public string Host { get; set; } = "";
+        public string? UserName { get; set; }
+        public ServiceTransportPreference Transport { get; set; }
+        public bool Remember { get; set; } = true;
+    }
+
+    private void LoadProxyPrefs()
+    {
+        var json = _hub.Store.GetState(ProxyStateKey);
+        if (string.IsNullOrWhiteSpace(json)) return;
+        try
+        {
+            var prefs = JsonSerializer.Deserialize<PingProxyPrefs>(json);
+            if (prefs == null || !PingAddressParser.IsValidHost(prefs.Host)) return;
+            _proxyHost = prefs.Host.Trim();
+            _proxyUserName = (prefs.UserName ?? "").Trim();
+            _proxyTransport = Enum.IsDefined(typeof(ServiceTransportPreference), prefs.Transport) ? prefs.Transport : ServiceTransportPreference.Auto;
+            _proxyRemember = prefs.Remember;
+            if (string.IsNullOrEmpty(_proxyUserName))
+            {
+                try { _proxyClient = new PingProxyClient(_proxyHost, _proxyUserName, "", _proxyTransport, Path.Combine(_hub.Paths.DataRoot, "temp")); }
+                catch (ArgumentException) { _proxyHost = ""; _proxyUserName = ""; }
+            }
+            // A remembered user name needs its password again after a restart; the dialog asks for it.
+        }
+        catch (JsonException) { /* ignore corrupt preference */ }
+    }
+
+    private void SaveProxyPrefs()
+    {
+        try
+        {
+            if (!ProxyEnabled || !_proxyRemember)
+            {
+                _hub.Store.SetState(ProxyStateKey, "");
+                return;
+            }
+            var prefs = new PingProxyPrefs { Host = _proxyHost, UserName = string.IsNullOrWhiteSpace(_proxyUserName) ? null : _proxyUserName, Transport = _proxyTransport, Remember = true };
+            _hub.Store.SetState(ProxyStateKey, JsonSerializer.Serialize(prefs));
+        }
+        catch (Exception) { /* non-fatal preference save */ }
+    }
+
+    private async Task ApplyProxyAsync(PingProxyRequest request)
+    {
+        var old = _proxyClient;
+        if (request.UseProxy)
+        {
+            _proxyHost = request.Host.Trim();
+            _proxyUserName = (request.UserName ?? "").Trim();
+            _proxyPassword = _proxyUserName.Length > 0 ? (request.Password ?? "") : "";
+        }
+        else
+        {
+            _proxyHost = "";
+            _proxyUserName = "";
+            _proxyPassword = "";
+        }
+        _proxyTransport = request.Transport;
+        _proxyRemember = request.Remember;
+        PingProxyClient? client = null;
+        if (ProxyEnabled && (string.IsNullOrEmpty(_proxyUserName) || !string.IsNullOrEmpty(_proxyPassword)))
+        {
+            try { client = new PingProxyClient(_proxyHost, _proxyUserName, _proxyPassword, _proxyTransport, Path.Combine(_hub.Paths.DataRoot, "temp")); }
+            catch (ArgumentException ex)
+            {
+                ProxyError = ex.Message;
+                _hub.Notify.Error("Invalid ping proxy", ex.Message);
+                return;
+            }
+        }
+        _proxyClient = client;
+        ProxyError = null;
+        ProxyUsedTransport = null;
+        ProxyConnecting = client != null;
+        SaveProxyPrefs();
+        UpdateProxyLabels();
+        foreach (var t in Targets.ToList())
+        {
+            t.OriginText = ProxyEnabled ? $"via {_proxyHost}" : null;
+            t.Restart();
+        }
+        old?.Dispose();
+        if (!ProxyEnabled)
+        {
+            _hub.Notify.Info("Ping origin: this PC", "Pings now run directly from this computer.");
+            return;
+        }
+        if (client == null)
+        {
+            ProxyError = string.IsNullOrEmpty(_proxyUserName)
+                ? "The ping proxy is not ready. Open 'Ping from' and check the proxy settings."
+                : $"Enter the proxy password for {_proxyUserName} on {_proxyHost}.";
+            UpdateProxyLabels();
+            return;
+        }
+        try
+        {
+            await client.ConnectAsync();
+            if (ReferenceEquals(_proxyClient, client))
+            {
+                ProxyUsedTransport = client.UsedTransport;
+                ProxyError = null;
+                _hub.Notify.Success("Ping proxy connected", $"{_proxyHost} via {ServiceTransport.Label(client.UsedTransport ?? ServiceTransportUsed.WinRm)}");
+            }
+        }
+        catch (PingProxyException ex)
+        {
+            if (ReferenceEquals(_proxyClient, client))
+            {
+                ProxyError = ex.Message;
+                _hub.Notify.Error("Ping proxy unavailable", ex.Message);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_proxyClient, client))
+            {
+                ProxyError = ex.Message;
+                _hub.Notify.Error("Ping proxy unavailable", ex.Message);
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_proxyClient, client))
+            {
+                ProxyConnecting = false;
+                ProxyUsedTransport = client.UsedTransport;
+                UpdateProxyLabels();
+            }
+        }
+    }
+
+    private void UpdateProxyLabels()
+    {
+        OnPropertyChanged(nameof(ProxyEnabled));
+        OnPropertyChanged(nameof(ProxyButtonText));
+        OnPropertyChanged(nameof(ProxyBadgeText));
+        OnPropertyChanged(nameof(ProxyTooltip));
+        OnPropertyChanged(nameof(SummaryLine));
+        UpdateSubtitle();
     }
 
     /// <summary>Called on the UI thread after a target records a drop or recovery alert.</summary>
@@ -477,5 +727,95 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
         }
         Targets.Clear();
         _targetsByHost.Clear();
+        var client = _proxyClient;
+        _proxyClient = null;
+        try { client?.Dispose(); } catch (Exception) { }
+    }
+}
+
+public sealed record PingProxyTransportOption(ServiceTransportPreference Value, string Label)
+{
+    public override string ToString() => Label;
+}
+
+public sealed record PingProxyRequest(bool UseProxy, string Host, string? UserName, string? Password, ServiceTransportPreference Transport, bool Remember);
+
+/// <summary>Dialog for choosing whether pings run from this PC or through another Windows computer (proxy).</summary>
+public sealed partial class PingProxyDialog : DialogBase<PingProxyRequest>
+{
+    public PingProxyDialog(PingProxyRequest? current = null)
+    {
+        Title = "Ping origin (proxy)";
+        Width = 600;
+        TransportOptions = new[]
+        {
+            new PingProxyTransportOption(ServiceTransportPreference.Auto, "Auto: WinRM first, fall back to SMB agent"),
+            new PingProxyTransportOption(ServiceTransportPreference.WinRm, "WinRM only (PowerShell remoting)"),
+            new PingProxyTransportOption(ServiceTransportPreference.SmbAgent, "SMB agent only (TCP 445 + administrator credentials)"),
+        };
+        _transport = TransportOptions.FirstOrDefault(o => o.Value == (current?.Transport ?? ServiceTransportPreference.Auto)) ?? TransportOptions[0];
+        _useProxy = current?.UseProxy ?? true;
+        _proxyHost = current?.Host ?? "";
+        _proxyUserName = current?.UserName ?? "";
+        InitialPassword = current?.Password ?? "";
+        _remember = current?.Remember ?? true;
+    }
+
+    public IReadOnlyList<PingProxyTransportOption> TransportOptions { get; }
+    public string InitialPassword { get; }
+
+    [ObservableProperty] private bool _useProxy;
+    [ObservableProperty] private string _proxyHost;
+    [ObservableProperty] private string _proxyUserName;
+    [ObservableProperty] private PingProxyTransportOption _transport;
+    [ObservableProperty] private bool _remember;
+    [ObservableProperty] private string? _error;
+
+    public bool UseDirect
+    {
+        get => !UseProxy;
+        set { if (value) UseProxy = false; }
+    }
+
+    partial void OnUseProxyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(UseDirect));
+        Error = null;
+    }
+
+    partial void OnProxyHostChanged(string value) => Error = null;
+
+    internal void Accept(string password)
+    {
+        Error = null;
+        if (!UseProxy)
+        {
+            Complete(new PingProxyRequest(false, "", null, null, Transport?.Value ?? ServiceTransportPreference.Auto, Remember));
+            return;
+        }
+        var host = (ProxyHost ?? "").Trim().Trim('"');
+        if (host.Length == 0 || !PingAddressParser.IsValidHost(host))
+        {
+            Error = "Enter a valid proxy computer name or IP address (no spaces, scheme or path), for example 10.0.0.25 or PROXY-PC.";
+            return;
+        }
+        var user = (ProxyUserName ?? "").Trim();
+        if (user.Length > 0 && string.IsNullOrEmpty(password))
+        {
+            Error = "Enter the password for the proxy user, or clear the user name to use your current Windows user (WinRM only).";
+            return;
+        }
+        if (user.Length == 0 && string.IsNullOrEmpty(password))
+        {
+            // Current Windows user over WinRM. The SMB agent needs explicit credentials.
+            if ((Transport?.Value ?? ServiceTransportPreference.Auto) == ServiceTransportPreference.SmbAgent)
+            {
+                Error = "The SMB agent proxy needs a user name and password for a local administrator on the proxy computer. WinRM can use your current Windows user.";
+                return;
+            }
+            Complete(new PingProxyRequest(true, host, null, null, Transport?.Value ?? ServiceTransportPreference.Auto, Remember));
+            return;
+        }
+        Complete(new PingProxyRequest(true, host, user.Length > 0 ? user : null, user.Length > 0 ? password : null, Transport?.Value ?? ServiceTransportPreference.Auto, Remember));
     }
 }

@@ -62,6 +62,9 @@ public class ToolsSecurityPolishTests
     [InlineData(AppColorScheme.Orchid)]
     [InlineData(AppColorScheme.Cloud)]
     [InlineData(AppColorScheme.Terracotta)]
+    [InlineData(AppColorScheme.Monochrome)]
+    [InlineData(AppColorScheme.Frost)]
+    [InlineData(AppColorScheme.PureWhite)]
     public void AccentPresetsProvideCuratedSwatchesPerScheme(AppColorScheme scheme)
     {
         var presets = AccentPresets.For(scheme, dark: scheme is AppColorScheme.MidnightBlue);

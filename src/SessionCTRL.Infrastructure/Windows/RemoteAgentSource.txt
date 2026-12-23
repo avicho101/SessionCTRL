@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.IO.Pipes;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -429,6 +430,7 @@ internal static class ServiceProtocol
                 sb.Append("]}");
                 return sb.ToString();
             }
+            if (op == "ping") return PingOperations.Handle(request, id);
             if (op == "start" || op == "stop" || op == "restart")
             {
                 if (string.IsNullOrEmpty(name)) throw new ServiceOperationException("No service name was specified.", 87);
@@ -449,6 +451,54 @@ internal static class ServiceProtocol
         {
             return "{\"id\":" + id + ",\"ok\":false,\"error\":" + JsonText.Quote(ex.Message) + ",\"code\":0}";
         }
+    }
+}
+
+// ====================================================================== Ping proxy operation
+// Served by the same "--mode services" agent: one ICMP echo per request, executed on the proxy PC as
+// LocalSystem so firewall rules / routes that block the workstation still allow the proxy to reach the target.
+
+internal static class PingOperations
+{
+    public static string Handle(string request, long id)
+    {
+        string host = JsonText.GetString(request, "host");
+        long timeout = JsonText.GetLong(request, "timeoutMs");
+        if (string.IsNullOrEmpty(host) || host.Length > 255 || !IsHost(host))
+            return "{\"id\":" + id + ",\"ok\":false,\"error\":\"Invalid host name or IP address.\",\"code\":87}";
+        if (timeout <= 0) timeout = 2000;
+        if (timeout > 60000) timeout = 60000;
+        try
+        {
+            using (Ping ping = new Ping())
+            {
+                byte[] buffer = new byte[32];
+                for (int i = 0; i < buffer.Length; i++) buffer[i] = (byte)i;
+                PingOptions options = new PingOptions(64, false);
+                PingReply reply = ping.Send(host, (int)timeout, buffer, options);
+                string address = reply.Address == null ? null : reply.Address.ToString();
+                bool success = reply.Status == IPStatus.Success;
+                long latency = success ? reply.RoundtripTime : 0;
+                return "{\"id\":" + id + ",\"ok\":true,\"success\":" + (success ? "true" : "false") + ",\"latencyMs\":" + latency
+                    + ",\"address\":" + JsonText.Quote(address) + ",\"status\":" + JsonText.Quote(reply.Status.ToString()) + ",\"error\":null}";
+            }
+        }
+        catch (Exception ex)
+        {
+            return "{\"id\":" + id + ",\"ok\":true,\"success\":false,\"latencyMs\":0,\"address\":null,\"status\":\"Error\",\"error\":" + JsonText.Quote(ex.Message) + "}";
+        }
+    }
+
+    private static bool IsHost(string host)
+    {
+        string h = host.Trim();
+        if (h.Length == 0) return false;
+        foreach (char c in h)
+        {
+            bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_' || c == ':';
+            if (!ok) return false;
+        }
+        return true;
     }
 }
 

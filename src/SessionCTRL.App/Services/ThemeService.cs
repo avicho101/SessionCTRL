@@ -66,7 +66,8 @@ public sealed class ThemeService
         var accentText = def != null && string.IsNullOrWhiteSpace(accent) ? def.Accent : accent;
         var accentColor = ResolveAccent(accentText, dark);
         var baseWindow = def?.Window ?? StandardWindowColor(dark);
-        var palette = IsHighContrast ? BuildHighContrast() : BuildPalette(baseWindow, dark, accentColor);
+        var palette = IsHighContrast ? BuildHighContrast() : BuildPalette(baseWindow, dark, accentColor, def?.PureWhite == true);
+        if (def?.Monochrome == true) ApplyMonochrome(palette);
         SidePalette = def?.Side is { } side ? BuildPalette(side.Window, side.Dark, accentColor) : null;
         if (_palette != null) res.MergedDictionaries.Remove(_palette);
         else if (res.MergedDictionaries.Count > 0) res.MergedDictionaries.RemoveAt(0); // the design-time palette from App.xaml
@@ -97,7 +98,7 @@ public sealed class ThemeService
     /// and the main workspace clearly follow the chosen color scheme. Status and protocol colors come from the
     /// matching built-in palette.
     /// </summary>
-    public static ResourceDictionary BuildPalette(Color window, bool dark, Color? accent = null)
+    public static ResourceDictionary BuildPalette(Color window, bool dark, Color? accent = null, bool pureWhite = false)
     {
         var d = new ResourceDictionary();
         var baseline = LoadBase(dark);
@@ -106,7 +107,7 @@ public sealed class ThemeService
         var black = Colors.Black;
         void B(string key, Color c) => d[key] = Freeze(new SolidColorBrush(c));
         LinearGradientBrush Grad(Color a, Color b) { var g = new LinearGradientBrush(a, b, 90); g.Freeze(); return g; }
-        var tinted = accent is { } a ? Mix(window, a, dark ? 0.045 : 0.055) : window;
+        var tinted = pureWhite ? window : accent is { } a ? Mix(window, a, dark ? 0.045 : 0.055) : window;
         if (dark)
         {
             var ink = Color.FromRgb(0xF2, 0xF4, 0xF8);
@@ -151,7 +152,22 @@ public sealed class ThemeService
             B("Brush.TextMuted", Mix(ink, tinted, 0.36));
             B("Brush.TextFaint", Mix(ink, tinted, 0.55));
             B("Brush.Input", Mix(tinted, white, 0.9));
-            if (accent is { } la)
+            if (pureWhite)
+            {
+                // Pure White: truly white workspace and cards; greys only for borders, hover and the light sidebar.
+                B("Brush.Chrome", Mix(window, black, 0.025));
+                B("Brush.Surface", white);
+                B("Brush.SurfaceAlt", Mix(window, black, 0.04));
+                B("Brush.SurfaceRaised", white);
+                B("Brush.Hover", Mix(window, black, 0.055));
+                B("Brush.Pressed", Mix(window, black, 0.105));
+                B("Brush.Border", Mix(window, black, 0.115));
+                B("Brush.BorderStrong", Mix(window, black, 0.25));
+                B("Brush.Input", white);
+                d["Brush.TitleBar"] = Grad(white, Mix(window, black, 0.035));
+                d["Brush.Sidebar"] = Grad(Mix(window, black, 0.05), Mix(window, black, 0.015));
+            }
+            else if (accent is { } la)
             {
                 d["Brush.TitleBar"] = Grad(Mix(Mix(tinted, la, 0.12), white, 0.62), Mix(Mix(tinted, la, 0.05), black, 0.05));
                 d["Brush.Sidebar"] = Grad(Mix(Mix(tinted, la, 0.20), white, 0.28), Mix(Mix(tinted, la, 0.12), white, 0.10));
@@ -163,6 +179,22 @@ public sealed class ThemeService
             }
         }
         return d;
+    }
+
+    /// <summary>Black &amp; white dark scheme: status and protocol colours use readable grayscale shades instead of hues.</summary>
+    private static void ApplyMonochrome(ResourceDictionary d)
+    {
+        void B(string key, Color c) => d[key] = Freeze(new SolidColorBrush(c));
+        B("Brush.Success", Color.FromRgb(0xF2, 0xF2, 0xF2));
+        B("Brush.SuccessSoft", Color.FromArgb(0x2E, 0xF2, 0xF2, 0xF2));
+        B("Brush.Warning", Color.FromRgb(0xCF, 0xCF, 0xCF));
+        B("Brush.WarningSoft", Color.FromArgb(0x2B, 0xCF, 0xCF, 0xCF));
+        B("Brush.Danger", Color.FromRgb(0xAC, 0xAC, 0xAC));
+        B("Brush.DangerSoft", Color.FromArgb(0x30, 0xAC, 0xAC, 0xAC));
+        B("Brush.Info", Color.FromRgb(0xD8, 0xD8, 0xD8));
+        B("Brush.Protocol.Ssh", Color.FromRgb(0xEC, 0xEC, 0xEC));
+        B("Brush.Protocol.Rdp", Color.FromRgb(0xC8, 0xC8, 0xC8));
+        B("Brush.Protocol.Sftp", Color.FromRgb(0xA6, 0xA6, 0xA6));
     }
 
     private static Color ResolveAccent(string accent, bool dark)
@@ -260,7 +292,7 @@ public sealed class ThemeService
 }
 
 /// <summary>A named color scheme: the workspace palette, an optional different sidebar palette, and a default accent.</summary>
-public sealed record SchemeDefinition(Color Window, bool Dark, string Accent, SchemePart? Side = null)
+public sealed record SchemeDefinition(Color Window, bool Dark, string Accent, SchemePart? Side = null, bool Monochrome = false, bool PureWhite = false)
 {
     private static Color C(string hex) => (Color)ColorConverter.ConvertFromString(hex);
 
@@ -289,6 +321,9 @@ public sealed record SchemeDefinition(Color Window, bool Dark, string Accent, Sc
         AppColorScheme.Orchid => new(C("#F8F0FF"), false, "#8E44D0"),
         AppColorScheme.Cloud => new(C("#F2F4F7"), false, "#3F6B8A"),
         AppColorScheme.Terracotta => new(C("#FBF1EB"), false, "#B5533C"),
+        AppColorScheme.Monochrome => new(C("#070707"), true, "#F2F2F2", Monochrome: true),
+        AppColorScheme.Frost => new(C("#F5F7FA"), false, "#3380C4"),
+        AppColorScheme.PureWhite => new(C("#FFFFFF"), false, "#111827", PureWhite: true),
         _ => null,
     };
 }

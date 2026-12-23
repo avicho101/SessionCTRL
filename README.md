@@ -26,8 +26,8 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
 - **Services section**: lists and controls Windows services on this PC or a saved remote PC over **WinRM** or the **SMB remote agent** (TCP 445 + saved administrator password, no WinRM needed; Auto falls back from WinRM to the SMB agent), with an explicit LOCAL/REMOTE computer-name badge plus the transport used (*via WinRM* / *via SMB agent*) and search, status filters, details and Start/Stop/Restart
 - **AD-UserStatus** (the Active Directory account inspector, built in as a workspace tab): account lookup with lockout/disabled/password state, who disabled it and when, lockout source computer, per-DC non-replicated values, signed-in console/RDP/SMB sessions and safe actions (unlock, enable, reset password, sign off); a domain-wide **Users with issues** scan (locked, expired passwords, disabled, long-idle sessions) with filtering, sorting and CSV export; an audit log and connection settings. The header has a live **English / עברית** switch with full right-to-left layout; self-test/demo modes are not included.
 - **Background notifications**: toasts (and an optional sound, on by default) when a background session drops, disconnects, reconnects or fails, and when a long transfer (15 s or more) finishes or fails
-- **Color schemes with scheme-aware panes**: the chosen scheme tints the session library sidebar, title bar, Start page hero banner and workspace together; eight added light schemes (Sunrise, Rosewater, Glacier, Seafoam, Buttercream, Orchid, Cloud and Terracotta) join Arctic, Sandstone, Mint, Pearl, Blossom, Lavender, Ocean and Sage, each with a matching accent and six curated swatches; *Use scheme accent* returns to the scheme default
-- **Ping monitor**: continuously ping several hosts or IP addresses in parallel (like many ping -t windows in one list), with live reply time, packet loss, min/max/average latency, consecutive-reply streak and a history strip per target, plus notifications when a host that was replying drops and when it recovers
+- **Color schemes with scheme-aware panes**: the chosen scheme tints the session library sidebar, title bar, Start page hero banner and workspace together; eleven added schemes - the light schemes Sunrise, Rosewater, Glacier, Seafoam, Buttercream, Orchid, Cloud, Terracotta, Frost (white, grey & light blue, with blue accents) and **Pure White** (a crisp white workspace with near-white surfaces, light grey sidebar and ink-black accent) plus the dark **Monochrome** (black & white, all status and protocol colors in grayscale) - join Arctic, Sandstone, Mint, Pearl, Blossom, Lavender, Ocean and Sage as well as the built-in dark schemes, each with a matching accent and six curated swatches; *Use scheme accent* returns to the scheme default
+- **Ping monitor**: continuously ping several hosts or IP addresses in parallel (like many ping -t windows in one list), with live reply time, packet loss, min/max/average latency, consecutive-reply streak and a history strip per target, plus notifications when a host that was replying drops and when it recovers. **Ping from a proxy PC**: when this computer cannot reach a target over ICMP, choose *Ping from* in the header and enter another Windows PC on the network; pings run there over WinRM, or over the SessionCTRL SMB agent (TCP 445 + administrator credentials), with automatic WinRM -> SMB agent fallback, and reply times, loss, history and drop/recovery alerts still appear here
 - **SSH Quick commands & pinned snippets**: a foldable, category-grouped command pane in every SSH terminal tab with a Hide button (and toolbar toggle); pinned snippets appear as one-click chips at the bottom of every SSH tab, and dropping local files onto a terminal uploads them over SFTP and inserts the remote path
 - **Shortcuts manager**: visual card deck for URL, file, folder and PowerShell-command shortcuts with captured page screenshots and favicons; drag a URL straight from a browser's address bar onto the page to add it
 - Optional **Stay signed in while a session is connected** (Settings → General): keeps Windows from locking or signing out for inactivity mid-session, even under a domain inactivity policy
@@ -267,6 +267,18 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
   average latency and failure reason), a tray balloon if the tray icon is shown, and logs it; when the
   host replies again a **Ping restored** notification reports how long it was down and the new reply
   time. Targets that never answered stay offline without a drop alert until they answer first.
+  **Proxy ping:** click **Ping from: This PC** in the header and choose *Proxy computer* to run the pings
+  from another Windows PC on the network when this computer cannot reach the target. Enter the proxy
+  hostname or IP, pick a transport (*Auto: WinRM first, fall back to SMB agent*, *WinRM only* or *SMB agent
+  only*) and optionally a user name and password; leave both empty to use your current Windows user over
+  WinRM. The SMB agent uses TCP 445 and a local administrator account, copies a temporary agent that
+  serves ping requests as LocalSystem and removes it when the proxy is changed or the tab closes; WinRM
+  needs PowerShell Remoting on the proxy (TCP 5985, `Enable-PSRemoting -Force`). One live proxy session
+  serves every target, each target card shows *via <proxy>* and the header badge shows the active
+  transport, credentials stay in memory only (the password is never saved), and if the proxy cannot be
+  reached a red banner shows the reason while targets stay offline with *Proxy:* in the last reply detail.
+  Connection settings (address, user name, transport) can be remembered across restarts; switching the
+  origin restarts the target loops.
 - **Remote PowerShell from the explorer.** Right-click a saved session in the Sessions pane and choose
   *Open remote PowerShell*. *Elevated — saved credential* opens a real console on the remote computer through
   the SessionCTRL **SMB remote agent**: the session's saved username/password (a saved Password credential is
@@ -956,6 +968,14 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       (or stop the server): a toast reports the drop/reconnect with *Show*; with *Notification sounds*
       on a beep plays; turning the setting off keeps the toasts but silences the sound. A transfer that
       takes 15 s or more produces a *Long upload/download finished* toast with *Show transfers*.
+- [ ] Proxy ping: open Ping monitor and click *Ping from: This PC* in the header. Choose *Proxy
+      computer*, enter a proxy (for example a Windows PC running PowerShell Remoting), leave the user
+      name and password empty for the current Windows user or enter a local administrator and password
+      for the SMB agent, and press *Apply*. The header button and badge show *Ping from: <proxy>*; add a
+      target the proxy can reach - its card shows *via <proxy>* with live reply time/loss/history and
+      drop/recovery alerts as usual. With an unreachable proxy or wrong credentials a red error banner
+      explains the failure and targets stay offline. Switch back to *This PC (direct ping)* and apply:
+      the proxy cleanup runs and ping loops return to local ICMP.
 - [ ] Accent presets: open Settings › Appearance — the Accent color row shows six swatches for the
       current color scheme plus *Use scheme accent*. Clicking one changes the accent immediately, shows
       the selection ring/check and saves it; switching to another color scheme refreshes the swatches to
@@ -966,7 +986,10 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       background, quick-action/tool tiles and Start page hero banner tint immediately to the chosen
       scheme; the Accent color swatches refresh to that scheme's curated six. Text stays readable in
       every light scheme, and the separate light sidebar / dark workspace mix keeps the sidebar and
-      workspace on their own colors.
+      workspace on their own colors. Also switch to **Monochrome (black & white, dark)** - the whole
+      window is black/white/grey with grayscale status and protocol colors - and **Frost (white, grey &
+      light blue)** - white/grey surfaces with light-blue tinted sidebar, title bar, buttons and accents. Finally switch to **Pure White** - a pure white
+      workspace and cards with light grey borders/sidebar and an ink-black accent (with six neutral swatches).
 
 **UI and accessibility**
 - [ ] Light, dark, follow-Windows and Windows high-contrast themes all stay readable; a custom
