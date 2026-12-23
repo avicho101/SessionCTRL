@@ -285,8 +285,9 @@ internal sealed class AgentHost
 
 // ====================================================================== Services mode (remote Services agent)
 // The same executable can be started with "--mode services" to answer JSON service requests over the framed
-// pipes above: list services and start/stop/restart them as LocalSystem. Requests and responses are UTF-8 JSON
-// frames: {"id":1,"op":"list"} or {"id":2,"op":"start|stop|restart","name":"Spooler"}.
+// pipes above: list services, start/stop/restart them, ping, or sign out an RDP user ("logoff") as LocalSystem.
+// Requests and responses are UTF-8 JSON frames: {"id":1,"op":"list"}, {"id":2,"op":"start|stop|restart","name":"Spooler"},
+// {"id":3,"op":"logoff","user":"PC\\alice"}.
 
 internal static class JsonText
 {
@@ -431,6 +432,13 @@ internal static class ServiceProtocol
                 return sb.ToString();
             }
             if (op == "ping") return PingOperations.Handle(request, id);
+            if (op == "logoff")
+            {
+                string user = JsonText.GetString(request, "user");
+                if (string.IsNullOrEmpty(user)) throw new ServiceOperationException("No user name was specified for sign out.", 87);
+                string signOutStatus = SessionOperations.SignOutRdpUser(user);
+                return "{\"id\":" + id + ",\"ok\":true,\"status\":" + JsonText.Quote(signOutStatus) + "}";
+            }
             if (op == "start" || op == "stop" || op == "restart")
             {
                 if (string.IsNullOrEmpty(name)) throw new ServiceOperationException("No service name was specified.", 87);
@@ -876,6 +884,92 @@ internal static class SvcNative
         }
         catch { return null; }
         finally { Marshal.FreeHGlobal(buffer); }
+    }
+}
+
+// ====================================================================== Remote Desktop sign out (logoff)
+// The services-mode agent runs as LocalSystem, so it can end a remote user's RDP session with WTSLogoffSession.
+// Only sessions whose window station starts with "RDP" are touched; the console session is never signed out.
+
+internal static class SessionOperations
+{
+    public static string SignOutRdpUser(string target)
+    {
+        string text = (target ?? "").Trim();
+        if (text.Length == 0) throw new ServiceOperationException("No user name was specified for sign out.", 87);
+        string targetUser = text;
+        string targetDomain = "";
+        int slash = text.IndexOf('\\');
+        if (slash >= 0) { targetDomain = text.Substring(0, slash).Trim(); targetUser = text.Substring(slash + 1).Trim(); }
+        else { int at = text.IndexOf('@'); if (at > 0) { targetUser = text.Substring(0, at).Trim(); targetDomain = text.Substring(at + 1).Trim(); } }
+        IntPtr info = IntPtr.Zero;
+        int count = 0;
+        try
+        {
+            if (!WtsNative.WTSEnumerateSessionsW(IntPtr.Zero, 0, 1, out info, out count))
+                throw new ServiceOperationException("Windows could not enumerate sessions on the remote computer (" + Marshal.GetLastWin32Error() + ").", 0);
+            int size = Marshal.SizeOf(typeof(WtsNative.WTS_SESSION_INFO));
+            var signedOut = new List<string>();
+            for (int i = 0; i < count; i++)
+            {
+                WtsNative.WTS_SESSION_INFO s = (WtsNative.WTS_SESSION_INFO)Marshal.PtrToStructure(new IntPtr(info.ToInt64() + (long)i * size), typeof(WtsNative.WTS_SESSION_INFO));
+                if (s.State != 0 && s.State != 1 && s.State != 4) continue;
+                string station = WtsNative.QueryString(s.SessionId, 6);
+                if (station.Length == 0 && s.pWinStationName != IntPtr.Zero) station = Marshal.PtrToStringUni(s.pWinStationName) ?? "";
+                if (!station.StartsWith("RDP", StringComparison.OrdinalIgnoreCase)) continue;
+                string user = WtsNative.QueryString(s.SessionId, 5);
+                if (!string.Equals(user, targetUser, StringComparison.OrdinalIgnoreCase)) continue;
+                string domain = WtsNative.QueryString(s.SessionId, 7);
+                if (targetDomain.Length > 0 && targetDomain != "." && domain.Length > 0
+                    && !string.Equals(targetDomain, domain, StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(targetDomain, domain.Split('.')[0], StringComparison.OrdinalIgnoreCase)) continue;
+                if (!WtsNative.WTSLogoffSession(IntPtr.Zero, s.SessionId, false))
+                {
+                    int err = Marshal.GetLastWin32Error();
+                    throw new ServiceOperationException("Windows could not sign out session " + s.SessionId + " (" + user + ") on the remote computer (error " + err + ").", (uint)err);
+                }
+                signedOut.Add(user + " on " + station + " (session " + s.SessionId + ")");
+            }
+            if (signedOut.Count == 0)
+                throw new ServiceOperationException("No signed-in Remote Desktop session for user \"" + text + "\" was found on the remote computer. It may already be signed out, or the account name is different there.", 2);
+            return "Signed out " + signedOut.Count + " Remote Desktop session" + (signedOut.Count == 1 ? "" : "s") + " (" + string.Join(", ", signedOut.ToArray()) + ").";
+        }
+        finally
+        {
+            if (info != IntPtr.Zero) WtsNative.WTSFreeMemory(info);
+        }
+    }
+}
+
+internal static class WtsNative
+{
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WTS_SESSION_INFO
+    {
+        public int SessionId;
+        public IntPtr pWinStationName;
+        public int State;
+    }
+
+    [DllImport("wtsapi32.dll", SetLastError = true)]
+    public static extern bool WTSEnumerateSessionsW(IntPtr hServer, int Reserved, int Version, out IntPtr ppSessionInfo, out int pCount);
+
+    [DllImport("wtsapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool WTSQuerySessionInformationW(IntPtr hServer, int sessionId, int wtsInfoClass, out IntPtr ppBuffer, out int pBytes);
+
+    [DllImport("wtsapi32.dll", SetLastError = true)]
+    public static extern bool WTSLogoffSession(IntPtr hServer, int sessionId, bool bWait);
+
+    [DllImport("wtsapi32.dll")]
+    public static extern void WTSFreeMemory(IntPtr pMemory);
+
+    public static string QueryString(int sessionId, int infoClass)
+    {
+        IntPtr buffer;
+        int bytes;
+        if (!WTSQuerySessionInformationW(IntPtr.Zero, sessionId, infoClass, out buffer, out bytes) || buffer == IntPtr.Zero) return "";
+        try { return Marshal.PtrToStringUni(buffer) ?? ""; }
+        finally { WTSFreeMemory(buffer); }
     }
 }
 

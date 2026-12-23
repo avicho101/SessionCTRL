@@ -38,10 +38,11 @@ public static class RemoteSmbServiceProtocol
         public uint? Code { get; set; }
     }
 
-    public static string BuildRequest(long id, string operation, string? serviceName = null)
+    public static string BuildRequest(long id, string operation, string? serviceName = null, string? userName = null)
     {
         var payload = new Dictionary<string, object?> { ["id"] = id, ["op"] = operation };
         if (serviceName != null) payload["name"] = serviceName;
+        if (userName != null) payload["user"] = userName;
         return JsonSerializer.Serialize(payload);
     }
 

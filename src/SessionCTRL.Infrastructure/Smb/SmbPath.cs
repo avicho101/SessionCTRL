@@ -45,31 +45,51 @@ public sealed record SmbPath(SmbPathKind Kind, string FullPath, string? Server, 
 
         if (normalized.StartsWith(@"\\", StringComparison.Ordinal))
         {
-            var segments = normalized[2..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
-            if (segments.Length < 2)
+            return TryParseUncSegments(normalized, normalized[2..], out path, out error);
+        }
+
+        // Short network form accepted by the destination box: 10.5.45.7/c$/Backups or host.domain/share.
+        // Only dotted/IP/localhost hosts are treated this way so a bare relative path such as "folder\sub" is still rejected.
+        if (!Path.IsPathFullyQualified(normalized))
+        {
+            var slash = normalized.IndexOf('\\');
+            if (slash > 0)
             {
-                error = @"Enter the full network share path, for example \\PC\Share or \\PC\C$\folder.";
-                return false;
+                var host = normalized[..slash];
+                if ((host.Contains('.') || host.Equals("localhost", StringComparison.OrdinalIgnoreCase)) && IsValidSegment(host))
+                    return TryParseUncSegments(normalized, normalized, out path, out error);
             }
-            if (!IsValidSegment(segments[0]) || !IsValidSegment(segments[1]))
-            {
-                error = "The computer or share name in the network path is not valid.";
-                return false;
-            }
-            for (var i = 2; i < segments.Length; i++)
-            {
-                if (!IsValidSegment(segments[i]))
-                {
-                    error = $"“{segments[i]}” is not a valid folder or file name.";
-                    return false;
-                }
-            }
-            var full = $@"\\{segments[0]}\{segments[1]}" + (segments.Length > 2 ? "\\" + string.Join('\\', segments[2..]) : "");
-            path = new SmbPath(SmbPathKind.Unc, full, segments[0], segments[1]);
-            return true;
         }
 
         return TryParseLocal(normalized, out path, out error);
+    }
+
+    private static bool TryParseUncSegments(string normalized, string afterSlashes, out SmbPath path, out string? error)
+    {
+        path = null!;
+        error = null;
+        var segments = afterSlashes.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length < 2)
+        {
+            error = @"Enter the full network share path, for example \\PC\Share or \\PC\C$\folder.";
+            return false;
+        }
+        if (!IsValidSegment(segments[0]) || !IsValidSegment(segments[1]))
+        {
+            error = "The computer or share name in the network path is not valid.";
+            return false;
+        }
+        for (var i = 2; i < segments.Length; i++)
+        {
+            if (!IsValidSegment(segments[i]))
+            {
+                error = $"“{segments[i]}” is not a valid folder or file name.";
+                return false;
+            }
+        }
+        var full = $@"\\{segments[0]}\{segments[1]}" + (segments.Length > 2 ? "\\" + string.Join('\\', segments[2..]) : "");
+        path = new SmbPath(SmbPathKind.Unc, full, segments[0], segments[1]);
+        return true;
     }
 
     private static bool TryParseLocal(string text, out SmbPath path, out string? error)

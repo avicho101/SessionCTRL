@@ -83,22 +83,60 @@
 
                     <!-- Destination -->
                     <TextBlock Grid.Row="2" Text="To" Style="{StaticResource Text.Label}" VerticalAlignment="Center" Margin="0,16,0,0"/>
-                    <DockPanel Grid.Row="2" Grid.Column="1" Margin="0,16,0,0">
-                        <c:IconButton DockPanel.Dock="Right" Icon="{StaticResource Icon.File}" Command="{Binding BrowseDestinationFileCommand}" Margin="4,0,0,0"
-                                      ToolTip="Choose a destination file name" AutomationProperties.Name="Choose destination file"/>
-                        <c:IconButton DockPanel.Dock="Right" Icon="{StaticResource Icon.Folder}" Command="{Binding BrowseDestinationFolderCommand}" Margin="4,0,0,0"
-                                      ToolTip="Choose a destination folder" AutomationProperties.Name="Choose destination folder"/>
-                        <Button DockPanel.Dock="Right" Content="Recent" Tag="destination" Click="OnRecentMenu" Margin="6,0,0,0" Padding="10,4" MinHeight="30"
-                                ToolTip="Pick a recently used destination path" AutomationProperties.Name="Recent destination paths">
-                            <Button.ContextMenu><ContextMenu/></Button.ContextMenu>
-                        </Button>
-                        <Button DockPanel.Dock="Right" Content="This PC" Tag="destination" Click="OnThisPcMenu" Margin="6,0,0,0" Padding="10,4" MinHeight="30"
-                                ToolTip="Pick a drive or folder on this PC" AutomationProperties.Name="Choose this PC path for the destination">
-                            <Button.ContextMenu><ContextMenu/></Button.ContextMenu>
-                        </Button>
-                        <TextBox Text="{Binding DestinationPath, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="\\PC\Share\folder  or  D:\folder  or  \\PC\C$\Backups"
-                                 AutomationProperties.Name="Destination path"/>
-                    </DockPanel>
+                    <Grid Grid.Row="2" Grid.Column="1" Margin="0,16,0,0">
+                        <DockPanel>
+                            <c:IconButton DockPanel.Dock="Right" Icon="{StaticResource Icon.File}" Command="{Binding BrowseDestinationFileCommand}" Margin="4,0,0,0"
+                                          ToolTip="Choose a destination file name" AutomationProperties.Name="Choose destination file"/>
+                            <c:IconButton DockPanel.Dock="Right" Icon="{StaticResource Icon.Folder}" Command="{Binding BrowseDestinationFolderCommand}" Margin="4,0,0,0"
+                                          ToolTip="Choose a destination folder" AutomationProperties.Name="Choose destination folder"/>
+                            <Button DockPanel.Dock="Right" Content="Recent" Tag="destination" Click="OnRecentMenu" Margin="6,0,0,0" Padding="10,4" MinHeight="30"
+                                    ToolTip="Pick a recently used destination path" AutomationProperties.Name="Recent destination paths">
+                                <Button.ContextMenu><ContextMenu/></Button.ContextMenu>
+                            </Button>
+                            <Button DockPanel.Dock="Right" Content="This PC" Tag="destination" Click="OnThisPcMenu" Margin="6,0,0,0" Padding="10,4" MinHeight="30"
+                                    ToolTip="Pick a drive or folder on this PC" AutomationProperties.Name="Choose this PC path for the destination">
+                                <Button.ContextMenu><ContextMenu/></Button.ContextMenu>
+                            </Button>
+                            <TextBox x:Name="DestinationPathBox" Text="{Binding DestinationPath, UpdateSourceTrigger=PropertyChanged}"
+                                     c:Ui.Placeholder="\\PC\Share\folder  or  10.5.45.7/c$/  or  D:\folder"
+                                     AutomationProperties.Name="Destination path" AutomationProperties.HelpText="Type a server, share or folder path; matching shares and folders appear below. Use Up and Down to select, Enter or Tab to accept, Esc to close."
+                                     GotKeyboardFocus="OnDestinationGotFocus" LostKeyboardFocus="OnDestinationLostFocus" PreviewKeyDown="OnDestinationKeyDown"/>
+                        </DockPanel>
+                        <!-- Live folder/share suggestions for the destination path (asynchronous; never blocks typing). -->
+                        <Popup x:Name="DestinationSuggestionPopup" PlacementTarget="{Binding ElementName=DestinationPathBox}" Placement="Bottom" StaysOpen="True"
+                               AllowsTransparency="True" Focusable="False" IsOpen="{Binding IsDestinationSuggestionsOpen, Mode=OneWay}" VerticalOffset="2"
+                               Width="{Binding ActualWidth, ElementName=DestinationPathBox}" AutomationProperties.Name="Destination path suggestions">
+                            <Border Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="10" Padding="5" Margin="0,0,0,8">
+                                <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.24" Color="{DynamicResource Color.Shadow}"/></Border.Effect>
+                                <StackPanel>
+                                    <ListBox x:Name="DestinationSuggestionList" ItemsSource="{Binding DestinationSuggestions}" MaxHeight="236" BorderThickness="0" Background="Transparent"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" Focusable="False" IsTabStop="False"
+                                             PreviewMouseLeftButtonDown="OnDestinationSuggestionMouseDown" AutomationProperties.Name="Destination folder suggestions">
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                                <Setter Property="Focusable" Value="False"/>
+                                                <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Margin="2,3" ToolTip="{Binding DisplayPath}">
+                                                    <c:IconView DockPanel.Dock="Left" Data="{Binding IconKey, Converter={StaticResource ResKey}}" Width="15" Height="15" Margin="0,0,9,0"
+                                                                Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center"/>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding DisplayPath}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <TextBlock Text="{Binding DestinationSuggestionNote}" Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="8,5,8,6"
+                                               Visibility="{Binding DestinationSuggestionNote, Converter={StaticResource NullToVis}}" AutomationProperties.Name="{Binding DestinationSuggestionNote}"/>
+                                </StackPanel>
+                            </Border>
+                        </Popup>
+                    </Grid>
                     <Expander Grid.Row="3" Grid.Column="1" Header="Sign in to the destination PC (optional)" Margin="0,8,0,0">
                         <StackPanel Margin="0,8,0,2">
                             <Grid>

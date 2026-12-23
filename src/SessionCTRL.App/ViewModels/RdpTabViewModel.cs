@@ -150,6 +150,61 @@ public sealed partial class RdpTabViewModel : TabViewModel
     [RelayCommand]
     private void Disconnect() => Controller.Disconnect();
 
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SignOutCommand))]
+    private bool _isSigningOut;
+
+    private bool CanSignOut() => !IsSigningOut;
+
+    /// <summary>
+    /// Sign out logs the user off the remote computer (closing remote apps). It always confirms first, and when it
+    /// is not possible right now (not connected, external client, missing credentials) it explains why in a dialog.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanSignOut))]
+    private async Task SignOutAsync()
+    {
+        var availability = Controller.GetSignOutAvailability();
+        if (!availability.CanSignOut)
+        {
+            await _hub.Dialogs.ShowMessageAsync("Sign out unavailable", availability.Reason ?? "Sign out is not available for this Remote Desktop session right now.",
+                "Disconnect only closes the Remote Desktop window and leaves you signed in on the remote computer. Sign out ends your Windows session there and closes its apps.");
+            return;
+        }
+
+        var account = RdpSessionAccount.Format(Controller.SignOutUserName, Controller.SignOutDomain);
+        var who = string.IsNullOrWhiteSpace(account) ? "the remote user" : account;
+        var confirmed = await _hub.Dialogs.ConfirmAsync(
+            "Sign out of the remote computer?",
+            $"Sign out of “{SessionModel.Name}” ({SessionModel.Host})?\n\nThis logs {who} off and closes every app and open file in that remote session. Unsaved work will be lost.",
+            "Sign out", danger: true,
+            detail: "Disconnect is different: it only closes the Remote Desktop window and leaves you signed in on the remote computer. Sign out ends the session completely.");
+        if (!confirmed) return;
+
+        IsSigningOut = true;
+        try
+        {
+            Status = new ConnectionStatus(ConnectionState.Connected, "Signing out…");
+            var result = await Controller.SignOutAsync();
+            if (!result.Ok)
+            {
+                Status = Controller.Status;
+                await _hub.Dialogs.ShowMessageAsync("Could not sign out the remote session", result.Error ?? "Windows did not end the remote session.",
+                    "The Remote Desktop connection is still open. You can try again, check the credential saved on this session, or choose Disconnect to leave the session signed in.");
+                return;
+            }
+            _hub.Notify.Success("Signed out of the remote computer", result.Status ?? $"The Remote Desktop session for {who} ended.");
+        }
+        catch (Exception ex)
+        {
+            _hub.Log.Error("rdp", "Sign out failed", ex);
+            await _hub.Dialogs.ShowMessageAsync("Could not sign out the remote session", Core.Security.Redactor.Redact(ex.Message));
+        }
+        finally
+        {
+            IsSigningOut = false;
+        }
+    }
+
     /// <summary>Full screen on the monitor that shows the tab (null) or on a chosen monitor.</summary>
     [RelayCommand]
     private void FullScreen(MonitorInfo? monitor) => _main.ShowSessionFullScreen(this, monitor);

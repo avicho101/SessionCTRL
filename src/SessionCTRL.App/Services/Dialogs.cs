@@ -60,6 +60,10 @@ public sealed class DialogService
 
     public async Task<bool> ConfirmAsync(string title, string message, string primary = "OK", bool danger = false, string? detail = null)
         => (await ShowAsync(new ConfirmDialog { Title = title, Message = message, PrimaryText = primary, IsDanger = danger, Detail = detail }))?.Confirmed == true;
+
+    /// <summary>Single-button information dialog used for clear explanations when an action is unavailable or fails.</summary>
+    public async Task ShowMessageAsync(string title, string message, string? detail = null)
+        => await ShowAsync(new ConfirmDialog { Title = title, Message = message, Detail = detail, PrimaryText = "OK", CancelText = "" });
 }
 
 public sealed record ConfirmResult(bool Confirmed, bool Checked, bool Secondary);

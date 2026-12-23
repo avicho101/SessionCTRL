@@ -148,6 +148,120 @@ public static class RemoteWindowsScripts
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Script that signs the Remote Desktop user out of <paramref name="host"/> over WinRM: it enumerates the remote
+    /// computer's Windows sessions and logs off the matching RDP session (never a console session). Credentials are
+    /// passed through the same DPAPI blob as the Services scripts, never embedded in the script.
+    /// </summary>
+    public static string BuildSignOutScript(string host, string? credentialBlobPath, string targetUser)
+    {
+        if (string.IsNullOrWhiteSpace(host)) throw new ArgumentException("A host is required.", nameof(host));
+        if (string.IsNullOrWhiteSpace(targetUser)) throw new ArgumentException("A target user is required.", nameof(targetUser));
+        var sb = new StringBuilder();
+        sb.AppendLine("$ErrorActionPreference = 'Stop'");
+        sb.AppendLine("try {");
+        sb.AppendLine("$__scRemote = $null");
+        if (!string.IsNullOrWhiteSpace(credentialBlobPath)) AppendCredentialBootstrap(sb, credentialBlobPath!, "__scRemote", host);
+        else sb.AppendLine($"$__scRemote = New-PSSession -ComputerName {PsQuote(host)} -ErrorAction Stop");
+        sb.AppendLine("try {");
+        sb.AppendLine($"$__scOut = Invoke-Command -Session $__scRemote -ArgumentList {PsQuote(targetUser)} -ScriptBlock {{");
+        sb.AppendLine("param($__scTarget)");
+        sb.AppendLine("Add-Type -TypeDefinition @'");
+        sb.AppendLine(RdpLogoffType);
+        sb.AppendLine("'@");
+        sb.AppendLine("[ScWtsLogoff]::SignOutRdpUser([string]$__scTarget)");
+        sb.AppendLine("} -ErrorAction Stop");
+        sb.AppendLine("$__scText = [string]($__scOut)");
+        sb.AppendLine("if ($__scText.StartsWith('ERROR:')) { [Console]::Error.WriteLine($__scText.Substring(6)); exit 1 }");
+        sb.AppendLine("Write-Output $__scText");
+        sb.AppendLine("} finally { Remove-PSSession -Session $__scRemote -ErrorAction SilentlyContinue }");
+        sb.AppendLine("} catch {");
+        sb.AppendLine("[Console]::Error.WriteLine($_.Exception.Message)");
+        sb.AppendLine("exit 1");
+        sb.AppendLine("}");
+        return sb.ToString();
+    }
+
+    private const string RdpLogoffType = """
+        using System;
+        using System.Collections.Generic;
+        using System.Runtime.InteropServices;
+
+        public static class ScWtsLogoff
+        {
+            [StructLayout(LayoutKind.Sequential)]
+            private struct WTS_SESSION_INFO { public int SessionId; public IntPtr pWinStationName; public int State; }
+
+            [DllImport("wtsapi32.dll", SetLastError = true)]
+            private static extern bool WTSEnumerateSessionsW(IntPtr hServer, int Reserved, int Version, out IntPtr ppSessionInfo, out int pCount);
+
+            [DllImport("wtsapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+            private static extern bool WTSQuerySessionInformationW(IntPtr hServer, int sessionId, int wtsInfoClass, out IntPtr ppBuffer, out int pBytes);
+
+            [DllImport("wtsapi32.dll", SetLastError = true)]
+            private static extern bool WTSLogoffSession(IntPtr hServer, int sessionId, bool bWait);
+
+            [DllImport("wtsapi32.dll")]
+            private static extern void WTSFreeMemory(IntPtr pMemory);
+
+            private static string QueryString(int sessionId, int infoClass)
+            {
+                IntPtr buffer;
+                int bytes;
+                if (!WTSQuerySessionInformationW(IntPtr.Zero, sessionId, infoClass, out buffer, out bytes) || buffer == IntPtr.Zero) return "";
+                try { return Marshal.PtrToStringUni(buffer) ?? ""; }
+                finally { WTSFreeMemory(buffer); }
+            }
+
+            public static string SignOutRdpUser(string target)
+            {
+                string text = (target ?? "").Trim();
+                if (text.Length == 0) return "ERROR:No user name was specified for sign out.";
+                string targetUser = text;
+                string targetDomain = "";
+                int slash = text.IndexOf('\\');
+                if (slash >= 0) { targetDomain = text.Substring(0, slash).Trim(); targetUser = text.Substring(slash + 1).Trim(); }
+                else { int at = text.IndexOf('@'); if (at > 0) { targetUser = text.Substring(0, at).Trim(); targetDomain = text.Substring(at + 1).Trim(); } }
+                IntPtr info = IntPtr.Zero;
+                int count = 0;
+                try
+                {
+                    if (!WTSEnumerateSessionsW(IntPtr.Zero, 0, 1, out info, out count))
+                        return "ERROR:Windows could not enumerate sessions on the remote computer (" + Marshal.GetLastWin32Error() + ").";
+                    int size = Marshal.SizeOf(typeof(WTS_SESSION_INFO));
+                    var signedOut = new List<string>();
+                    for (int i = 0; i < count; i++)
+                    {
+                        WTS_SESSION_INFO s = (WTS_SESSION_INFO)Marshal.PtrToStructure(new IntPtr(info.ToInt64() + (long)i * size), typeof(WTS_SESSION_INFO));
+                        if (s.State != 0 && s.State != 1 && s.State != 4) continue;
+                        string station = QueryString(s.SessionId, 6);
+                        if (station.Length == 0 && s.pWinStationName != IntPtr.Zero) station = Marshal.PtrToStringUni(s.pWinStationName) ?? "";
+                        if (!station.StartsWith("RDP", StringComparison.OrdinalIgnoreCase)) continue;
+                        string user = QueryString(s.SessionId, 5);
+                        if (!string.Equals(user, targetUser, StringComparison.OrdinalIgnoreCase)) continue;
+                        string domain = QueryString(s.SessionId, 7);
+                        if (targetDomain.Length > 0 && targetDomain != "." && domain.Length > 0
+                            && !string.Equals(targetDomain, domain, StringComparison.OrdinalIgnoreCase)
+                            && !string.Equals(targetDomain, domain.Split('.')[0], StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!WTSLogoffSession(IntPtr.Zero, s.SessionId, false))
+                        {
+                            int err = Marshal.GetLastWin32Error();
+                            return "ERROR:Windows could not sign out session " + s.SessionId + " (" + user + ") on the remote computer (error " + err + ").";
+                        }
+                        signedOut.Add(user + " on " + station + " (session " + s.SessionId + ")");
+                    }
+                    if (signedOut.Count == 0)
+                        return "ERROR:No signed-in Remote Desktop session for user \"" + text + "\" was found on the remote computer. It may already be signed out, or the account name is different there.";
+                    return "Signed out " + signedOut.Count + " Remote Desktop session" + (signedOut.Count == 1 ? "" : "s") + " (" + string.Join(", ", signedOut.ToArray()) + ").";
+                }
+                finally
+                {
+                    if (info != IntPtr.Zero) WTSFreeMemory(info);
+                }
+            }
+        }
+        """;
+
     /// <summary>Parses the JSON produced by Get-CimInstance Win32_Service (single object or array).</summary>
     public static bool TryParseServices(string? output, out List<WindowsServiceInfo> services, out string? error)
     {

@@ -77,8 +77,12 @@ public sealed partial class SmbCopyViewModel : TabViewModel
 {
     private readonly Hub _hub;
     private readonly SmbCopyEngine _engine = new();
+    private readonly SmbPathSuggester _suggester = new();
     private readonly Dictionary<SmbCopyItem, SmbCopyRow> _rows = new();
     private CancellationTokenSource? _cts;
+    private CancellationTokenSource? _destinationSuggestCts;
+    private int _destinationSuggestionGeneration;
+    private bool _destinationFocused;
     private bool _closed;
     private SmbCopyRequest? _lastRequest;
     private SmbCopyResult? _lastResult;
@@ -110,6 +114,10 @@ public sealed partial class SmbCopyViewModel : TabViewModel
     public ObservableCollection<SmbCopyRow> Items { get; } = new();
     public ObservableCollection<string> RecentSources { get; } = new();
     public ObservableCollection<string> RecentDestinations { get; } = new();
+    public ObservableCollection<SmbSuggestion> DestinationSuggestions { get; } = new();
+
+    [ObservableProperty] private bool _isDestinationSuggestionsOpen;
+    [ObservableProperty] private string? _destinationSuggestionNote;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartCopyCommand))]
@@ -163,13 +171,129 @@ public sealed partial class SmbCopyViewModel : TabViewModel
     public bool HasItems => Items.Count > 0;
 
     partial void OnSourcePathChanged(string value) => Error = null;
-    partial void OnDestinationPathChanged(string value) => Error = null;
+
+    partial void OnDestinationPathChanged(string value)
+    {
+        Error = null;
+        ScheduleDestinationSuggestions(immediate: false);
+    }
+
+    partial void OnDestinationUserChanged(string value)
+    {
+        if (_destinationFocused && !IsCopying) ScheduleDestinationSuggestions(immediate: true);
+    }
+
+    /// <summary>Called by the view when the destination PasswordBox changes (passwords never go through bindings).</summary>
+    public void SetDestinationPassword(string value)
+    {
+        if (DestinationPassword == value) return;
+        DestinationPassword = value;
+        if (_destinationFocused && !IsCopying) ScheduleDestinationSuggestions(immediate: true);
+    }
 
     public void ClearSecrets()
     {
         SourcePassword = "";
         DestinationPassword = "";
         PasswordsCleared?.Invoke(this, EventArgs.Empty);
+    }
+
+    // ------------------------------------------------------------------ destination path completion
+
+    /// <summary>True while the destination box has keyboard focus so suggestions know whether to show a popup.</summary>
+    public void SetDestinationFocus(bool focused)
+    {
+        if (_destinationFocused == focused) return;
+        _destinationFocused = focused;
+        if (!focused)
+        {
+            CancelDestinationSuggestions();
+            DestinationSuggestions.Clear();
+            DestinationSuggestionNote = null;
+            IsDestinationSuggestionsOpen = false;
+        }
+        else if (!IsCopying && !string.IsNullOrWhiteSpace(DestinationPath))
+        {
+            ScheduleDestinationSuggestions(immediate: true);
+        }
+    }
+
+    public void AcceptDestinationSuggestion(SmbSuggestion? suggestion)
+    {
+        if (suggestion == null) return;
+        var previous = DestinationPath;
+        DestinationPath = suggestion.Path;
+        if (string.Equals(previous, suggestion.Path, StringComparison.Ordinal))
+            ScheduleDestinationSuggestions(immediate: true);
+    }
+
+    public void DismissDestinationSuggestions()
+    {
+        CancelDestinationSuggestions();
+        DestinationSuggestions.Clear();
+        DestinationSuggestionNote = null;
+        IsDestinationSuggestionsOpen = false;
+    }
+
+    private void CancelDestinationSuggestions()
+    {
+        _destinationSuggestionGeneration++;
+        var cts = _destinationSuggestCts;
+        _destinationSuggestCts = null;
+        if (cts != null)
+        {
+            try { cts.Cancel(); } catch (ObjectDisposedException) { }
+            cts.Dispose();
+        }
+    }
+
+    private void ScheduleDestinationSuggestions(bool immediate)
+    {
+        if (_closed) return;
+        CancelDestinationSuggestions();
+        var text = (DestinationPath ?? "").Trim();
+        if (!_destinationFocused || IsCopying || text.Length == 0 || !SmbDestinationCompletion.TryParseQuery(text, out _))
+        {
+            DestinationSuggestions.Clear();
+            DestinationSuggestionNote = null;
+            IsDestinationSuggestionsOpen = false;
+            return;
+        }
+        var generation = _destinationSuggestionGeneration;
+        var cts = new CancellationTokenSource();
+        _destinationSuggestCts = cts;
+        DestinationSuggestions.Clear();
+        DestinationSuggestionNote = "Looking for folders…";
+        IsDestinationSuggestionsOpen = true;
+        _ = LoadDestinationSuggestionsAsync(text, generation, immediate, cts.Token);
+    }
+
+    private async Task LoadDestinationSuggestionsAsync(string text, int generation, bool immediate, CancellationToken ct)
+    {
+        try
+        {
+            if (!immediate) await Task.Delay(220, ct);
+            var credentials = new SmbCredentials(DestinationUser.Trim(), DestinationPassword);
+            var result = await _suggester.GetSuggestionsAsync(text, credentials, ct);
+            ct.ThrowIfCancellationRequested();
+            if (_closed || generation != _destinationSuggestionGeneration) return;
+            DestinationSuggestions.Clear();
+            foreach (var suggestion in result.Suggestions) DestinationSuggestions.Add(suggestion);
+            if (result.Suggestions.Count > 0) DestinationSuggestionNote = null;
+            else DestinationSuggestionNote = result.Unavailable
+                ? "No suggestions — the folder is not reachable or did not respond"
+                : "No matching folders";
+            IsDestinationSuggestionsOpen = _destinationFocused && !IsCopying;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (_closed || generation != _destinationSuggestionGeneration) return;
+            DestinationSuggestions.Clear();
+            DestinationSuggestionNote = "No suggestions";
+            IsDestinationSuggestionsOpen = _destinationFocused && !IsCopying;
+            _hub.Log.Debug("smb", "Destination suggestions failed: " + Core.Security.Redactor.Redact(ex.Message));
+        }
     }
 
     // ------------------------------------------------------------------ commands
@@ -180,6 +304,7 @@ public sealed partial class SmbCopyViewModel : TabViewModel
     private async Task StartCopyAsync()
     {
         Error = null;
+        DismissDestinationSuggestions();
         _rows.Clear();
         Items.Clear();
         OnPropertyChanged(nameof(HasItems));
@@ -579,6 +704,7 @@ public sealed partial class SmbCopyViewModel : TabViewModel
         {
             _closed = true;
         }
+        CancelDestinationSuggestions();
         ClearSecrets();
         return true;
     }

@@ -27,12 +27,20 @@ public static class RemoteSmbServiceClient
         return string.IsNullOrWhiteSpace(response.Status) ? "OK" : response.Status!;
     }
 
-    private static async Task<RemoteServiceResponse> SendAsync(RemoteSmbTarget target, string operation, string? serviceName, TimeSpan timeout, CancellationToken ct)
+    /// <summary>Logs the matching Remote Desktop session off the remote computer through the LocalSystem SMB agent.</summary>
+    public static async Task<string> SignOutAsync(RemoteSmbTarget target, string targetUser, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(targetUser)) throw new RemoteSmbServiceException("No user name was specified for sign out.");
+        var response = await SendAsync(target, "logoff", null, TimeSpan.FromSeconds(90), ct, targetUser.Trim()).ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(response.Status) ? "Signed out." : response.Status!;
+    }
+
+    private static async Task<RemoteServiceResponse> SendAsync(RemoteSmbTarget target, string operation, string? serviceName, TimeSpan timeout, CancellationToken ct, string? userName = null)
     {
         var connection = await Task.Run(() => RemoteAgentConnection.Connect(target, "--mode services", ServiceDisplayName, ct), ct).ConfigureAwait(false);
         try
         {
-            var payload = Encoding.UTF8.GetBytes(RemoteSmbServiceProtocol.BuildRequest(1, operation, serviceName));
+            var payload = Encoding.UTF8.GetBytes(RemoteSmbServiceProtocol.BuildRequest(1, operation, serviceName, userName));
             await RemoteSmbServiceProtocol.WriteFrameAsync(connection.Input, RemoteSmbServiceProtocol.FrameJson, payload, ct).ConfigureAwait(false);
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);

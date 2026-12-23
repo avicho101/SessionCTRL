@@ -3,7 +3,9 @@
 SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**, **SSH** and **SFTP/SCP** sessions in one tabbed workspace, with built-in **PowerShell consoles**, **network and Windows administration tools**, a **professional password vault** and visual **shortcuts**. Everything stays on your PC: no account, cloud service or telemetry, and secrets stay encrypted.
 
 **Website:** [sessionctrl.pages.dev](https://sessionctrl.pages.dev) — what SessionCTRL does, screenshots and feature tour.  
-**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.108.0**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.109.0**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+
+**New in 0.109.0:** **RDP Sign out in addition to Disconnect** — connected Remote Desktop tabs now show both **Disconnect** (leaves you signed in with your apps running on the remote computer) and **Sign out** (ends the session completely and logs you off, after a confirmation prompt explaining the difference, with a clear explanation whenever Sign out is unavailable). **SMB copy destination path suggestions** — while typing a destination such as `10.5.45.7/c$/`, matching shares and existing folders appear asynchronously in a selectable list (mouse or keyboard, updating at every slash and hiding quietly when the path is unreachable), without ever blocking typing.
 
 **New in 0.108.0:** **per-task ping routing** in the Ping monitor: every task card now shows and chooses its own route — **Direct · this PC** (local ICMP) or **Proxy · via &lt;proxy PC&gt;** — so proxied and direct ping tasks can run side by side, fully isolated with their own session. Each task's route is saved with the task across restarts; existing proxy configurations and newly added tasks keep the previous default (Proxy when a proxy PC is configured, otherwise Direct).
 
@@ -23,7 +25,7 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
 - **Refined session library sidebar:** compact header with live session/folder/activity overview and saved count, a prominent **New session** action, search with a Ctrl+F hint, grouped protocol chips plus favorite/connected/tag filters, collapsible **Favorites** and **Recent** cards with counts, and a carded **Workspace** folder tree with richer two-line session rows, protocol tiles, favorite stars and live status dots; polished empty, no-results and search-results states with a one-click **Clear filters** action, plus larger rounded top-right minimize/maximize/restore/close buttons with crisp custom glyphs
 - Folder defaults that sessions inherit, with every inherited and overridden value labelled
 - **Cisco device icons in the Sessions panel**: when a saved session is identified as a Cisco router or switch, its row in the Sessions library (Workspace tree, Favorites and Recent lists) shows a Cisco bridge icon and its tooltip names the device. Cisco IOS / IOS-XE / ASA devices are detected automatically from the SSH server banner (for example `SSH-2.0-Cisco-1.25`) when a session connects and the result is cached on the session; the session editor's **Device type** selector (Auto-detect, Cisco router, Cisco switch, No device icon) overrides or hides it.
-- Embedded RDP tabs that use the Windows Remote Desktop control
+- Embedded RDP tabs that use the Windows Remote Desktop control, with clear **Disconnect** (leave the remote session signed in) and **Sign out** (end the remote session and close its apps after confirmation) actions
 - SSH terminal (xterm.js in WebView2) with split panes, search, logging, snippets, **foldable Quick commands** (the whole menu can be hidden), a **pinned snippets bar**, **drag & drop SFTP upload** and a **quick-connect dropdown** of saved sessions and recent hosts, broadcast input, color schemes and **Save output**
 - **SSH Quick commands & pinned snippets**: a foldable, category-grouped command pane in every SSH terminal tab with a Hide button (and toolbar toggle); pinned snippets appear as one-click chips at the bottom of every SSH tab, and dropping local files onto a terminal uploads them over SFTP and inserts the remote path
 - Dual-pane SFTP browser with a persistent transfer queue (SCP fallback), optional **SHA-256 verification after every upload/download**, **folder sync / mirror jobs** with preview and optional deletion of extras, a **built-in remote text editor** with syntax highlighting and automatic `.bak` backups, **recursive remote file search** and **Open with default app** with change detection and upload-back
@@ -34,10 +36,11 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
 - **Tear-off tabs and saved detached windows**: drag a session tab out of the tab strip to detach it at the pointer; drag the detached window's header back onto the main window to reattach it. Detached windows remember their position, size and session across restarts
 - **Two-screen extended mode for RDP**: true multi-monitor RDP inside SessionCTRL's full screen, where each connected display becomes its own extended remote monitor (toolbar button when 2+ displays are attached, display menus, and a per-session *Open on all displays (extended)* setting). Using two-screen mode remembers it for that session, so the next connect opens on both displays directly
 - **RDP “Send keys” menu**: one-click Ctrl+Alt+Del, Ctrl+Esc, Alt+Tab, Alt+Shift+Tab, Windows key, Win+D, Win+E, Win+R and Print Screen sent straight to the remote session
+- **RDP Sign out:** choose **Disconnect** to leave the session active and signed in on the remote computer, or **Sign out** to log the remote user off completely (with a confirmation dialog first); unavailable states explain why
 - Import and export: SessionCTRL JSON (optionally encrypted, with secrets), `.rdp` files, OpenSSH `config`, plus import from **PuTTY** (Windows registry), **mRemoteNG** XML exports and **MobaXterm** session exports / `MobaXterm.ini`
 
 ### Built-in tools and remote administration
-- Built-in tools: **Network tools** (ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN in one diagnostics page), a **TFTP server with a built-in GET/PUT client**, and **fast SMB file copy** to, from or between Windows PCs with SHA-256 verification, retry of failed files, recent path history and a Sync/mirror mode
+- Built-in tools: **Network tools** (ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN in one diagnostics page), a **TFTP server with a built-in GET/PUT client**, and **fast SMB file copy** to, from or between Windows PCs with live destination path folder/share suggestions, SHA-256 verification, retry of failed files, recent path history and a Sync/mirror mode
 - **Ping monitor**: continuously ping several hosts or IP addresses in parallel (like many ping -t windows in one list), with live reply time, packet loss, min/max/average latency, consecutive-reply streak and a history strip per target, plus notifications when a host that was replying drops and when it recovers. **Per-task Direct or Proxy routing**: each target card shows and chooses its own route — **Direct · this PC** or **Proxy · via <proxy PC>** — so proxied and direct tasks can run concurrently without affecting each other, and each task's route is saved across restarts. A proxy PC runs pings over WinRM or over the SessionCTRL SMB agent (TCP 445 + administrator credentials), with automatic WinRM -> SMB agent fallback, and reply times, loss, history and drop/recovery alerts still appear here
 - **Services section**: lists and controls Windows services on this PC or a saved remote PC over **WinRM** or the **SMB remote agent** (TCP 445 + saved administrator password, no WinRM needed; Auto falls back from WinRM to the SMB agent), with an explicit LOCAL/REMOTE computer-name badge plus the transport used (*via WinRM* / *via SMB agent*) and search, status filters, details and Start/Stop/Restart
 - **PowerShell sessions section**: interactive ConPTY PowerShell consoles rendered with xterm.js and PSReadLine (colours, history, Tab completion menu, inline suggestions, Ctrl+C) plus an ISE-style script editor with PowerShell syntax highlighting, word completion (Ctrl+Space / Tab) and F5/F8 run; foldable quick-command categories, saved scripts, working-folder picker, embedded elevated sessions through UAC with no external PowerShell window, clear LOCAL/REMOTE location badges, and remote PowerShell from any session's context menu (elevated saved credential via the SessionCTRL SMB remote agent, non-elevated current user over WinRM)
@@ -69,6 +72,13 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
   <img src="docs/screenshots/ping-proxy-dialog.png" alt="Ping proxy PC dialog — run Proxy-routed ping tasks through another Windows PC over WinRM or the SMB agent" width="33%">
   <br>
   <em>Ping monitor — parallel pings with live latency, loss and history</em> &nbsp;·&nbsp; <em>Ping proxy PC (WinRM or SMB agent)</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/rdp-signout.png" alt="RDP toolbar with labelled Disconnect and Sign out actions and the Sign out unavailable explanation dialog" width="49%">
+  <img src="docs/screenshots/smb-copy-suggestions.png" alt="SMB copy destination path suggestions listing real folders under a share" width="49%">
+  <br>
+  <em>RDP — Disconnect vs Sign out with a clear unavailable explanation</em> &nbsp;·&nbsp; <em>SMB copy — live destination folder suggestions</em>
 </p>
 
 <p align="center">
@@ -267,6 +277,19 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
   Ctrl+Esc, Alt+Tab, Alt+Shift+Tab, Windows key, Win+D, Win+E, Win+R and Print Screen. They are sent
   with the control's `IMsRdpClientNonScriptable::SendKeys` as scan-code sequences (up to 20 keys,
   one atomic call), so nothing is sent to the local desktop.
+- **Disconnect vs Sign out (RDP).** The RDP toolbar shows two clearly labelled actions while a
+  session is open: **Disconnect** closes the Remote Desktop window but leaves the user signed in and
+  apps running on the remote computer (reconnect later to resume); **Sign out** ends the Windows
+  session completely and closes its apps. Sign out always asks for confirmation in a dialog that
+  explains the difference and names the account that will be logged off; cancelling keeps the
+  connection as it is. When Sign out cannot run (not connected yet, external Windows Remote Desktop
+  client / missing control, or a connection without a user name or password) clicking it shows a
+  clear explanation instead of failing silently. Execution uses the RDP connection's own saved (or
+  prompted, in-memory) credentials: on the remote computer it enumerates Windows sessions and calls
+  `WTSLogoffSession` only for the matching RDP session (never a console session), through WinRM with
+  automatic fallback to the SessionCTRL SMB agent (or directly with the local WTS API when the host is
+  this PC). The password is kept only in memory for the active connection and cleared on disconnect,
+  discard and dispose.
 - **Wake-on-LAN.** Each session can store an optional MAC address (Edit session → Wake-on-LAN MAC
   address; formats like `AA:BB:CC:DD:EE:FF`, `AA-BB-CC-DD-EE-FF`, `AABB.CCDD.EEFF` or plain hex
   are accepted and normalized). The explorer context menu, the command palette
@@ -393,7 +416,8 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
 | Risky actions | Deleting sessions or folders, deleting remote files, overwriting files, multi-line pastes, broadcast input and resetting the vault all ask first and say exactly what will happen. Agent forwarding is not offered (see limitations). |
 | Untrusted input | Imported files are size-limited, schema-checked and length-truncated, and unknown enum values are skipped. Server-supplied file names are sanitized before any local path is built (no `..`, no device names, no path separators), and downloads are confined to the chosen folder. The terminal page is local-only: navigation away from it is blocked, and links open only after you confirm. |
 | App lock | Optional lock after idle time and when Windows locks or resumes. Unlocking requires **Windows Hello** (PIN, face or fingerprint). The lock screen disables the main window and every embedded surface. |
-| SMB copy credentials | Optional per-side user names and passwords are used for one copy only. They go straight from the password boxes to Windows (`WNetAddConnection2` with `CONNECT_TEMPORARY`), are never bound, logged or saved, and the boxes are cleared when the copy ends or the tab closes. Connections that Windows already has to a share are reused and left untouched. |
+| SMB copy credentials | Optional per-side user names and passwords are used for one copy only. They go straight from the password boxes to Windows (`WNetAddConnection2` with `CONNECT_TEMPORARY`), are never bound, logged or saved, and the boxes are cleared when the copy ends or the tab closes. Connections that Windows already has to a share are reused and left untouched. Destination path suggestions use the same temporary connection per lookup and release it afterwards; they never open dialogs or log the path contents. |
+| RDP Sign out | Sign out needs the account and password that opened the Remote Desktop connection; a saved Password credential is read from the vault, or a password typed at the sign-in prompt is kept in memory only for the active connection and cleared on disconnect, discard and dispose. It is passed to the remote logoff through the same DPAPI-protected short-lived credential file as Services (deleted immediately), or through the temporary SMB agent; only the matching RDP session (`RDP-…` window station) is logged off, never the console session, and only after the confirmation dialog. |
 | Built-in tools | The TFTP server has no authentication or encryption by design (the tab warns about this); uploads and overwriting are off by default and clients can only reach files inside the chosen folder. Saved terminal output and SMB copies are user-initiated local actions recorded in the activity history without file contents. |
 | Staying signed in | Off by default (*Settings → General → Stay signed in while a session is connected*). While enabled and at least one session is connected, SessionCTRL holds the display/system execution state and resets Windows' last-input timer every 25 seconds with a two-step ±1 px mouse nudge (skipped while a mouse button is held; never sends keystrokes). This can defeat screensaver, idle-lock and domain machine-inactivity sign-out policies, so enable it only where that is acceptable. The status bar shows *Staying signed in* while it is active. |
 
@@ -470,6 +494,18 @@ A self-contained TFTP server (RFC 1350) for switches, phones, routers and boot l
 
 Fast file copy over Windows file sharing (SMB), for moving files between Windows PCs without SSH.
 
+- **Destination path suggestions:** while typing in the *To* box, SessionCTRL lists matching shares
+  or existing folders for the typed path — for example `10.5.45.7/` lists the server's shares,
+  `10.5.45.7/c$/` lists folders in that share, and deeper folders continue to update as each slash is
+  added or letters are typed. Both the shorter `10.5.45.7/c$/folder` form and full UNC paths
+  (`\\PC\Share\folder`) work, as do local drive paths (`D:\folder`); the destination copies accept the
+  shorter network form too. Pick a suggestion with the mouse or with Up/Down and Enter/Tab (Esc
+  hides the list); clicking a folder fills its path and immediately offers its subfolders. Lookups run
+  asynchronously on a worker thread with debouncing and cancellation, so the UI and manual typing
+  never freeze, and the optional destination sign-in credentials are used only for that lookup and
+  released afterwards. If a path is inaccessible or the server does not respond, no error
+  dialog appears: the list quietly shows *No suggestions — the folder is not reachable or did not
+  respond* (or *No matching folders*).
 - **Paths:** *From* and *To* accept UNC paths (`\\PC\Share\folder`, administrative shares such as
   `\\PC\C$`, or `//PC/Share/folder`) and ordinary local paths (`D:\folder`, mapped drives). The
   **This PC** button beside each path opens a menu of this PC's ready drives, User folder, Desktop,
@@ -927,6 +963,23 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
 - [ ] `.rdp` import keeps host, port, user, gateway and display settings; `.rdp` export contains no
       password.
 - [ ] Disconnect from inside the remote session: the tab shows *Disconnected* with Reconnect.
+- [ ] Disconnect vs Sign out: connect a saved RDP session. The toolbar shows labelled **Disconnect**
+      and **Sign out** buttons. Click **Disconnect**: the tab shows *Disconnected* and the remote
+      user is still signed in with apps running (reconnect resumes them). Reconnect, click **Sign out**:
+      a confirmation dialog explains that Sign out logs the user off and closes remote apps while
+      Disconnect only closes the window; **Cancel** leaves the session connected, **Sign out** ends
+      the remote session, shows *Signed out. The remote session ended and its apps were closed.*, and
+      the remote computer no longer lists that RDP session. With a disconnected/failed tab, an external
+      client session, or a connection without a password, clicking **Sign out** shows a clear
+      explanation dialog instead of failing silently.
+- [ ] SMB copy destination suggestions: open SMB copy and type `10.5.45.7/` in *To*: the remote
+      server's shares (for example `C$`, `ADMIN$` and custom shares) appear; add the share slash
+      (`10.5.45.7/c$/`): its folders appear with the typed prefix preserved; type more letters to
+      filter and add a slash inside a folder to see its subfolders update. Pick one with the mouse,
+      and with Up/Down then Enter or Tab (Esc closes). Type an unreachable or nonexistent path: the
+      list quietly shows *No suggestions — the folder is not reachable or did not respond* (never an
+      error dialog) and you can keep typing immediately; rapid typing updates the final folder list
+      without freezing the window.
 
 **Tools**
 

@@ -7,7 +7,9 @@ using SessionCTRL.Core.Abstractions;
 using SessionCTRL.Core.Connections;
 using SessionCTRL.Core.ImportExport;
 using SessionCTRL.Core.Models;
+using SessionCTRL.Core.Windows;
 using SessionCTRL.Infrastructure.Connections;
+using SessionCTRL.Infrastructure.Windows;
 
 namespace SessionCTRL.App.Rdp;
 
@@ -42,6 +44,13 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
     private bool _multimonRequested;
     private bool _connectedMultiMonitor;
     private TaskCompletionSource<bool>? _disconnectWait;
+    private TaskCompletionSource<bool>? _signOutWait;
+    private string? _signInUser;
+    private string? _signInDomain;
+    private string? _signInPassword;
+    private bool _signOutPending;
+    private bool _signedOutRecorded;
+    private bool _signOutWasLoggedIn;
 
     public RdpSessionController(Session session, Hub hub) : base(session, ConnectionKind.RemoteDesktop)
     {
@@ -59,6 +68,9 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
     public (int Width, int Height) RemoteSize => _remoteSize;
     public string? ControlName => _host?.ControlName;
     public bool IsLoggedIn => _loggedIn;
+
+    /// <summary>True while a Sign out request is running (prevents starting a second one).</summary>
+    public bool IsSigningOut => _signOutPending;
 
     /// <summary>True when the current connection was established with multi-monitor mode enabled.</summary>
     public bool IsMultiMonitorConnection => _connectedMultiMonitor;
@@ -140,6 +152,8 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
         _rdp = null;
         _loggedIn = false;
         _connectedMultiMonitor = false;
+        _signOutPending = false;
+        ClearSignInSecret();
         _pendingResize = null;
         _resizeCheck?.Stop();
         try { _host?.Dispose(); } catch (Exception) { }
@@ -193,6 +207,9 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
         _resolved = _hub.Settings.Resolve(session);
         _userDisconnect = false;
         _loggedIn = false;
+        _signOutPending = false;
+        _signedOutRecorded = false;
+        ClearSignInSecret();
 
         SetStatus(new ConnectionStatus(ConnectionState.Connecting, $"Connecting to {session.Host}…"));
 
@@ -245,6 +262,11 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
             _rdp ??= _host.Ocx ?? throw new InvalidOperationException("The Remote Desktop control could not be created.");
             Attach();
             Configure(session, user, domain, password);
+            // Kept in memory only while the connection is active so Sign out can log the remote session off with
+            // the same account; cleared on disconnect, discard and dispose (never logged or persisted).
+            _signInUser = user;
+            _signInDomain = domain;
+            _signInPassword = password;
             password = null;
             _rdp!.Connect();
         }
@@ -482,10 +504,20 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
     private void OnDisconnected(int reason)
     {
         var wasLoggedIn = _loggedIn;
+        var signedOut = _signOutPending || _signedOutRecorded;
         _loggedIn = false;
         _connectedMultiMonitor = false;
         _pendingResize = null;
         _resizeCheck?.Stop();
+        if (signedOut)
+        {
+            RecordSignedOut(wasLoggedIn || _signOutWasLoggedIn);
+            _signOutPending = false;
+            ClearSignInSecret();
+            _disconnectWait?.TrySetResult(true);
+            _signOutWait?.TrySetResult(true);
+            return;
+        }
         string text;
         try
         {
@@ -508,7 +540,114 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
             SetStatus(new ConnectionStatus(wasLoggedIn ? ConnectionState.Disconnected : ConnectionState.Failed, text, kind));
             _hub.Audit.Record(wasLoggedIn ? AuditKind.Disconnect : AuditKind.ConnectFailed, $"Remote Desktop: {text}", Session);
         }
+        ClearSignInSecret();
         _disconnectWait?.TrySetResult(true);
+        _signOutWait?.TrySetResult(true);
+    }
+
+    /// <summary>Whether Sign out can run now, and a plain explanation when it cannot.</summary>
+    public RdpSignOutAvailability GetSignOutAvailability()
+    {
+        var latest = _hub.Store.GetSession(Session.Id) ?? Session;
+        var external = _hub.Settings.Resolve(latest).RdpMultiMonitor == true;
+        return RdpSignOutPolicy.Evaluate(new RdpSignOutContext(
+            external,
+            _rdp != null && _host != null,
+            Status.State,
+            Session.Host,
+            _signInUser,
+            _signInDomain,
+            _signInPassword != null));
+    }
+
+    private void RecordSignedOut(bool wasLoggedIn)
+    {
+        if (_signedOutRecorded) return;
+        _signedOutRecorded = true;
+        SetStatus(new ConnectionStatus(ConnectionState.Disconnected, "Signed out. The remote session ended and its apps were closed."));
+        if (wasLoggedIn) _hub.Audit.Record(AuditKind.Disconnect, "Remote Desktop signed out", Session);
+    }
+
+    private void ClearSignInSecret()
+    {
+        _signInUser = null;
+        _signInDomain = null;
+        _signInPassword = null;
+        _signOutWasLoggedIn = false;
+    }
+
+    public string? SignOutUserName => _signInUser;
+    public string? SignOutDomain => _signInDomain;
+
+    /// <summary>
+    /// Ends the remote Windows session completely (logs the user off and closes remote apps). Unlike
+    /// <see cref="Disconnect"/>, which only drops the client connection and leaves the session signed in on the
+    /// remote computer. Uses the same account/password that opened the RDP connection over WinRM or the SMB agent.
+    /// </summary>
+    public async Task<RemoteSignOutResult> SignOutAsync(CancellationToken ct = default)
+    {
+        var availability = GetSignOutAvailability();
+        if (!availability.CanSignOut)
+            return new RemoteSignOutResult(false, null, availability.Reason, ServiceTransportUsed.Local);
+        if (_signOutPending)
+            return new RemoteSignOutResult(false, null, "Sign out is already in progress.", ServiceTransportUsed.Local);
+        if (_signInUser is not { Length: > 0 } user || _signInPassword is null)
+            return new RemoteSignOutResult(false, null, "Sign out needs the user name and password used for this Remote Desktop connection.", ServiceTransportUsed.Local);
+
+        var host = Session.Host;
+        var password = _signInPassword;
+        var domain = _signInDomain;
+        _signOutPending = true;
+        _signOutWasLoggedIn = _loggedIn;
+        var wait = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _signOutWait = wait;
+        try
+        {
+            var service = new RemoteSignOutService(_hub.Paths);
+            var result = await Task.Run(() => service.SignOutAsync(host, user, password, domain, null, ServiceTransportPreference.Auto, ct)).ConfigureAwait(true);
+            if (!result.Ok)
+            {
+                _signOutPending = false;
+                _signOutWait = null;
+                _hub.Log.Warn("rdp", $"{Session.Name}: sign out failed: {result.Error}");
+                return result;
+            }
+            _hub.Log.Info("rdp", $"{Session.Name}: sign out requested via {ServiceTransport.Label(result.Transport)}: {result.Status}");
+            if (!wait.Task.IsCompleted)
+            {
+                var finished = await Task.WhenAny(wait.Task, Task.Delay(TimeSpan.FromSeconds(8), ct)).ConfigureAwait(true);
+                if (finished != wait.Task)
+                {
+                    // The remote session is already logged off; make sure the local control lets go even if its
+                    // disconnect event is delayed.
+                    _hub.Log.Warn("rdp", $"{Session.Name}: remote sign out completed but the control has not disconnected yet; closing the local connection");
+                    RecordSignedOut(true);
+                    try
+                    {
+                        if (_rdp is { } control && (int)control.Connected != 0) control.Disconnect();
+                    }
+                    catch (Exception ex) when (ex is COMException or RuntimeBinderException) { }
+                    ClearSignInSecret();
+                }
+            }
+            _signOutPending = false;
+            _signOutWait = null;
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            _signOutPending = false;
+            _signOutWait = null;
+            return new RemoteSignOutResult(false, null, "Sign out was cancelled.", ServiceTransportUsed.Local);
+        }
+        catch (Exception ex)
+        {
+            _signOutPending = false;
+            _signOutWait = null;
+            var message = Core.Security.Redactor.Redact(ex.Message);
+            _hub.Log.Error("rdp", "Sign out failed", ex);
+            return new RemoteSignOutResult(false, null, message, ServiceTransportUsed.Local);
+        }
     }
 
     /// <summary>
@@ -617,7 +756,7 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
     public void Disconnect()
     {
         _userDisconnect = true;
-        if (_rdp == null) { SetStatus(new ConnectionStatus(ConnectionState.Disconnected, "Disconnected.")); return; }
+        if (_rdp == null) { ClearSignInSecret(); SetStatus(new ConnectionStatus(ConnectionState.Disconnected, "Disconnected.")); return; }
         try
         {
             if ((int)_rdp.Connected != 0) _rdp.Disconnect();
@@ -650,6 +789,8 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
     public void Dispose()
     {
         _userDisconnect = true;
+        _signOutPending = false;
+        ClearSignInSecret();
         _resizeCheck?.Stop();
         try { if (_rdp != null && (int)_rdp!.Connected != 0) _rdp!.Disconnect(); } catch (Exception ex) when (ex is COMException or RuntimeBinderException) { }
         _advice?.Dispose();

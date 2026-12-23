@@ -2,7 +2,9 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using SessionCTRL.App.ViewModels;
+using SessionCTRL.Core.Transfers;
 
 namespace SessionCTRL.App.Views;
 
@@ -51,7 +53,88 @@ public partial class SmbCopyView : UserControl
 
     private void OnDestinationPasswordChanged(object sender, RoutedEventArgs e)
     {
-        if (_vm != null) _vm.DestinationPassword = DestinationPasswordBox.Password;
+        if (_vm != null) _vm.SetDestinationPassword(DestinationPasswordBox.Password);
+    }
+
+    // ------------------------------------------------------------------ destination path suggestions
+
+    private void OnDestinationGotFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        _vm?.SetDestinationFocus(true);
+    }
+
+    private void OnDestinationLostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        _vm?.SetDestinationFocus(false);
+    }
+
+    private void OnDestinationKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_vm == null) return;
+        if (e.Key == Key.Escape && _vm.IsDestinationSuggestionsOpen)
+        {
+            _vm.DismissDestinationSuggestions();
+            DestinationSuggestionList.SelectedIndex = -1;
+            e.Handled = true;
+            return;
+        }
+        if (!_vm.IsDestinationSuggestionsOpen || _vm.DestinationSuggestions.Count == 0) return;
+        if (e.Key == Key.Down)
+        {
+            MoveDestinationSuggestion(1);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Up)
+        {
+            MoveDestinationSuggestion(-1);
+            e.Handled = true;
+        }
+        else if (e.Key is Key.Enter or Key.Tab)
+        {
+            if (DestinationSuggestionList.SelectedItem is SmbSuggestion suggestion)
+            {
+                AcceptDestinationSuggestion(suggestion);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Enter && _vm.DestinationSuggestions.Count == 1)
+            {
+                AcceptDestinationSuggestion(_vm.DestinationSuggestions[0]);
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void MoveDestinationSuggestion(int delta)
+    {
+        if (_vm == null) return;
+        var count = _vm.DestinationSuggestions.Count;
+        if (count == 0) return;
+        var current = DestinationSuggestionList.SelectedIndex;
+        var next = current < 0 ? (delta > 0 ? 0 : count - 1) : Math.Clamp(current + delta, 0, count - 1);
+        DestinationSuggestionList.SelectedIndex = next;
+        DestinationSuggestionList.ScrollIntoView(_vm.DestinationSuggestions[next]);
+    }
+
+    private void AcceptDestinationSuggestion(SmbSuggestion suggestion)
+    {
+        if (_vm == null) return;
+        DestinationSuggestionList.SelectedIndex = -1;
+        _vm.AcceptDestinationSuggestion(suggestion);
+        DestinationPathBox.Focus();
+        var box = DestinationPathBox;
+        box.Dispatcher.BeginInvoke(new Action(() => box.CaretIndex = box.Text.Length), System.Windows.Threading.DispatcherPriority.Input);
+    }
+
+    private void OnDestinationSuggestionMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_vm == null) return;
+        if (e.OriginalSource is not DependencyObject source) return;
+        var item = ItemsControl.ContainerFromElement(DestinationSuggestionList, source) as ListBoxItem;
+        if (item?.DataContext is SmbSuggestion suggestion)
+        {
+            AcceptDestinationSuggestion(suggestion);
+            e.Handled = true;
+        }
     }
 
     /// <summary>"Recent" button next to each path field: recently used source/destination paths persisted in app_state.</summary>
