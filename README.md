@@ -2,6 +2,7 @@
 
 SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**, **SSH** and **SFTP/SCP** sessions in one tabbed workspace, with built-in **PowerShell consoles**, **network and Windows administration tools**, a **professional password vault** and visual **shortcuts**. Everything stays on your PC: no account, cloud service or telemetry, and secrets stay encrypted.
 
+**Website:** [sessionctrl.pages.dev](https://sessionctrl.pages.dev) — what SessionCTRL does, screenshots and feature tour.  
 **Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.106.0**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
 
 **New in 0.106.0:** ping from a proxy PC, Cisco router/switch icons in the Sessions panel, the **Pure White**, **Frost** and **Monochrome** color schemes, the **AD-UserStatus** Active Directory inspector, **two-way KeePass sync** and a refreshed session library sidebar. See the [release notes](https://github.com/avicho101/SessionCTRL/releases/latest) for details.
