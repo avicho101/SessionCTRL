@@ -54,6 +54,14 @@ public class ToolsSecurityPolishTests
     [InlineData(AppColorScheme.Arctic)]
     [InlineData(AppColorScheme.Mint)]
     [InlineData(AppColorScheme.DaySidebarDarkWorkspace)]
+    [InlineData(AppColorScheme.Sunrise)]
+    [InlineData(AppColorScheme.Rosewater)]
+    [InlineData(AppColorScheme.Glacier)]
+    [InlineData(AppColorScheme.Seafoam)]
+    [InlineData(AppColorScheme.Buttercream)]
+    [InlineData(AppColorScheme.Orchid)]
+    [InlineData(AppColorScheme.Cloud)]
+    [InlineData(AppColorScheme.Terracotta)]
     public void AccentPresetsProvideCuratedSwatchesPerScheme(AppColorScheme scheme)
     {
         var presets = AccentPresets.For(scheme, dark: scheme is AppColorScheme.MidnightBlue);

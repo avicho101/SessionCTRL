@@ -365,7 +365,9 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                        <Image Source="/Assets/LogoMark.png" Width="27" Height="27" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="SessionCTRL"/>
+                        <Border Width="32" Height="32" CornerRadius="9" Background="{DynamicResource Brush.AccentSoft}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Margin="0,0,8,0" ToolTip="SessionCTRL color scheme">
+                            <Image Source="/Assets/LogoMark.png" Width="23" Height="23" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="SessionCTRL"/>
+                        </Border>
                         <TextBlock Text="SessionCTRL" Style="{StaticResource Text.Brand}" FontSize="15.5" VerticalAlignment="Center" Margin="0,0,14,0"/>
                         <Border Width="1" Height="20" Background="{DynamicResource Brush.Border}" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <c:IconButton Icon="{StaticResource Icon.Sidebar}" IconSize="18" Command="{Binding ToggleExplorerCommand}" WindowChrome.IsHitTestVisibleInChrome="True"

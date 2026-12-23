@@ -25,6 +25,15 @@ public enum AppColorScheme
     MidnightSidebarLightWorkspace,
     EmberSidebarSandWorkspace,
     DaySidebarDarkWorkspace,
+    // Additional light schemes (appended so saved numeric values stay compatible).
+    Sunrise,
+    Rosewater,
+    Glacier,
+    Seafoam,
+    Buttercream,
+    Orchid,
+    Cloud,
+    Terracotta,
 }
 public enum UiDensity { Comfortable, Compact }
 public enum StartupBehavior { RestoreWorkspace, ShowWelcome }
@@ -90,7 +99,7 @@ public sealed class AppSettings
     [AppSetting("Appearance", "Theme", "Light, dark, or follow the Windows setting.")]
     public ThemeMode Theme { get; set; } = ThemeMode.System;
 
-    [AppSetting("Appearance", "Color scheme", "Palette for the whole app. Standard uses the Theme setting; the others are fixed light, dark or mixed (sidebar and workspace in different colors) variants. An accent color set below still wins.")]
+    [AppSetting("Appearance", "Color scheme", "Palette for the whole app, including the tinted session library, title bar, Start page hero and workspace. Standard uses the Theme setting; the others are fixed light, dark or mixed variants, with extra light schemes Sunrise, Rosewater, Glacier, Seafoam, Buttercream, Orchid, Cloud and Terracotta. An accent color set below still wins.")]
     public AppColorScheme ColorScheme { get; set; } = AppColorScheme.Standard;
 
     [AppSetting("Appearance", "Accent color", "Accent used for selection, focus and primary actions (#RRGGBB). Empty uses the SessionCTRL brand blue.")]

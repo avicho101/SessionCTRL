@@ -31,6 +31,14 @@ public static class AccentPresets
             AppColorScheme.DaySidebarDarkWorkspace => dark
                 ? new[] { ("Blue", "#4C8DFF"), ("Teal", "#22C1C3"), ("Mint", "#3FC98A"), ("Violet", "#B884FF"), ("Amber", "#FFB547"), ("Rose", "#FF6B9A") }
                 : new[] { ("Blue", "#1F74DB"), ("Teal", "#0F8A77"), ("Violet", "#6A56D6"), ("Rose", "#C24B78"), ("Copper", "#B85A26"), ("Ocean", "#2F8F9D") },
+            AppColorScheme.Sunrise => new[] { ("Apricot", "#D9652B"), ("Gold", "#C98A2E"), ("Coral", "#E0604E"), ("Terracotta", "#B5533C"), ("Olive", "#6E8B3D"), ("Plum", "#8A4F9E") },
+            AppColorScheme.Rosewater => new[] { ("Berry", "#C23B63"), ("Coral", "#E0607E"), ("Orchid", "#B45CC7"), ("Periwinkle", "#6C6FE0"), ("Teal", "#2F9CB8"), ("Amber", "#C98A2E") },
+            AppColorScheme.Glacier => new[] { ("Glacier", "#0B7FD1"), ("Deep blue", "#1F58C7"), ("Teal", "#0E8FA8"), ("Pine", "#0F8A77"), ("Violet", "#6A56D6"), ("Slate", "#4F6D8A") },
+            AppColorScheme.Seafoam => new[] { ("Seafoam", "#0B8C86"), ("Lagoon", "#1D8FC7"), ("Jade", "#0F8A77"), ("Cobalt", "#2D6CDF"), ("Violet", "#6A56D6"), ("Coral", "#D96252") },
+            AppColorScheme.Buttercream => new[] { ("Honey", "#B7791F"), ("Caramel", "#A9662A"), ("Olive", "#748B2E"), ("Terracotta", "#B5533C"), ("Lagoon", "#2F8F9D"), ("Plum", "#8A4F9E") },
+            AppColorScheme.Orchid => new[] { ("Orchid", "#8E44D0"), ("Violet", "#6A56D6"), ("Fuchsia", "#C14BB8"), ("Rose", "#C24B78"), ("Ocean", "#2E86AB"), ("Amber", "#C08A2E") },
+            AppColorScheme.Cloud => new[] { ("Steel", "#3F6B8A"), ("Blue", "#2B6CB0"), ("Teal", "#0E8A8A"), ("Violet", "#6A56D6"), ("Rose", "#B24B6C"), ("Amber", "#B07A28") },
+            AppColorScheme.Terracotta => new[] { ("Terracotta", "#B5533C"), ("Brick", "#C04A32"), ("Amber", "#C98A2E"), ("Olive", "#6E8B3D"), ("Lagoon", "#2F8F9D"), ("Iris", "#7A5CC7") },
             _ => dark
                 ? new[] { ("Blue", "#4C8DFF"), ("Teal", "#22C1C3"), ("Mint", "#3FC98A"), ("Violet", "#B884FF"), ("Amber", "#FF9A3D"), ("Rose", "#FF6B9A") }
                 : new[] { ("Blue", "#1F74DB"), ("Jade", "#0F8A77"), ("Violet", "#6A56D6"), ("Rose", "#C24B78"), ("Copper", "#B85A26"), ("Lagoon", "#2F8F9D") },

@@ -61,22 +61,27 @@ public sealed class ThemeService
         };
         IsDark = dark;
         var res = Application.Current.Resources;
-        var palette = IsHighContrast ? BuildHighContrast() : def != null ? BuildPalette(def.Window, def.Dark) : LoadBase(dark);
-        SidePalette = def?.Side is { } side ? BuildPalette(side.Window, side.Dark) : null;
-        if (def != null && string.IsNullOrWhiteSpace(accent)) accent = def.Accent;
+        // Scheme defaults apply when no custom accent is set; the accent also tints the sidebar,
+        // title bar and Start page hero so every scheme visibly reaches both panes.
+        var accentText = def != null && string.IsNullOrWhiteSpace(accent) ? def.Accent : accent;
+        var accentColor = ResolveAccent(accentText, dark);
+        var baseWindow = def?.Window ?? StandardWindowColor(dark);
+        var palette = IsHighContrast ? BuildHighContrast() : BuildPalette(baseWindow, dark, accentColor);
+        SidePalette = def?.Side is { } side ? BuildPalette(side.Window, side.Dark, accentColor) : null;
         if (_palette != null) res.MergedDictionaries.Remove(_palette);
         else if (res.MergedDictionaries.Count > 0) res.MergedDictionaries.RemoveAt(0); // the design-time palette from App.xaml
         res.MergedDictionaries.Insert(0, palette);
         _palette = palette;
         if (!IsHighContrast)
         {
-            var a = ResolveAccent(accent, dark);
-            ApplyAccent(res, a, dark);
-            if (SidePalette != null) ApplyAccent(SidePalette, a, def!.Side!.Dark);
+            ApplyAccent(res, accentColor, dark);
+            if (SidePalette != null) ApplyAccent(SidePalette, accentColor, def!.Side!.Dark);
         }
-        else foreach (var k in new[] { "Brush.Accent", "Brush.AccentHover", "Brush.AccentPressed", "Brush.AccentText", "Brush.AccentSoft", "Brush.Focus", "Color.Accent" }) res.Remove(k);
+        else foreach (var k in new[] { "Brush.Accent", "Brush.AccentHover", "Brush.AccentPressed", "Brush.AccentText", "Brush.AccentSoft", "Brush.Focus", "Color.Accent", "Brush.HeroTint" }) res.Remove(k);
         ThemeChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    private static Color StandardWindowColor(bool dark) => dark ? Color.FromRgb(0x0B, 0x14, 0x1D) : Color.FromRgb(0xED, 0xF5, 0xFC);
 
     private static ResourceDictionary LoadBase(bool dark) => new()
     {
@@ -87,10 +92,12 @@ public sealed class ThemeService
 
     /// <summary>
     /// A complete palette derived from one window color: surfaces, borders, text and inputs are steps toward
-    /// white or black, so every scheme keeps the same contrast relationships as the built-in light and dark palettes.
-    /// Status and protocol colors come from the matching built-in palette.
+    /// white or black, so every scheme keeps the same contrast relationships as the built-in light/dark palettes.
+    /// The optional accent tints the workspace, title bar, sidebar gradient and cards, so the session library
+    /// and the main workspace clearly follow the chosen color scheme. Status and protocol colors come from the
+    /// matching built-in palette.
     /// </summary>
-    public static ResourceDictionary BuildPalette(Color window, bool dark)
+    public static ResourceDictionary BuildPalette(Color window, bool dark, Color? accent = null)
     {
         var d = new ResourceDictionary();
         var baseline = LoadBase(dark);
@@ -99,43 +106,61 @@ public sealed class ThemeService
         var black = Colors.Black;
         void B(string key, Color c) => d[key] = Freeze(new SolidColorBrush(c));
         LinearGradientBrush Grad(Color a, Color b) { var g = new LinearGradientBrush(a, b, 90); g.Freeze(); return g; }
+        var tinted = accent is { } a ? Mix(window, a, dark ? 0.045 : 0.055) : window;
         if (dark)
         {
             var ink = Color.FromRgb(0xF2, 0xF4, 0xF8);
-            B("Brush.Window", window);
-            B("Brush.Chrome", Mix(window, black, 0.28));
-            B("Brush.Surface", Mix(window, white, 0.035));
-            B("Brush.SurfaceAlt", Mix(window, white, 0.065));
-            B("Brush.SurfaceRaised", Mix(window, white, 0.09));
-            B("Brush.Hover", Mix(window, white, 0.11));
-            B("Brush.Pressed", Mix(window, white, 0.15));
-            B("Brush.Border", Mix(window, white, 0.12));
-            B("Brush.BorderStrong", Mix(window, white, 0.21));
-            B("Brush.Text", Mix(ink, window, 0.04));
-            B("Brush.TextMuted", Mix(ink, window, 0.34));
-            B("Brush.TextFaint", Mix(ink, window, 0.54));
-            B("Brush.Input", Mix(window, black, 0.16));
-            d["Brush.TitleBar"] = Grad(Mix(window, white, 0.075), Mix(window, black, 0.24));
-            d["Brush.Sidebar"] = Grad(Mix(window, white, 0.045), Mix(window, black, 0.24));
+            B("Brush.Window", tinted);
+            B("Brush.Chrome", Mix(tinted, black, 0.28));
+            B("Brush.Surface", Mix(tinted, white, 0.05));
+            B("Brush.SurfaceAlt", Mix(tinted, white, 0.08));
+            B("Brush.SurfaceRaised", Mix(tinted, white, 0.115));
+            B("Brush.Hover", Mix(tinted, white, 0.14));
+            B("Brush.Pressed", Mix(tinted, white, 0.185));
+            B("Brush.Border", Mix(tinted, white, 0.155));
+            B("Brush.BorderStrong", Mix(tinted, white, 0.26));
+            B("Brush.Text", Mix(ink, tinted, 0.04));
+            B("Brush.TextMuted", Mix(ink, tinted, 0.34));
+            B("Brush.TextFaint", Mix(ink, tinted, 0.54));
+            B("Brush.Input", Mix(tinted, black, 0.16));
+            if (accent is { } da)
+            {
+                d["Brush.TitleBar"] = Grad(Mix(Mix(tinted, da, 0.16), white, 0.055), Mix(Mix(tinted, da, 0.05), black, 0.25));
+                d["Brush.Sidebar"] = Grad(Mix(Mix(tinted, da, 0.22), white, 0.045), Mix(Mix(tinted, da, 0.07), black, 0.24));
+            }
+            else
+            {
+                d["Brush.TitleBar"] = Grad(Mix(tinted, white, 0.075), Mix(tinted, black, 0.24));
+                d["Brush.Sidebar"] = Grad(Mix(tinted, white, 0.045), Mix(tinted, black, 0.24));
+            }
         }
         else
         {
             var ink = Color.FromRgb(0x17, 0x1B, 0x22);
-            B("Brush.Window", window);
-            B("Brush.Chrome", Mix(window, black, 0.04));
-            B("Brush.Surface", Mix(window, white, 0.85));
-            B("Brush.SurfaceAlt", Mix(window, white, 0.5));
-            B("Brush.SurfaceRaised", Mix(window, white, 0.92));
-            B("Brush.Hover", Mix(window, black, 0.035));
-            B("Brush.Pressed", Mix(window, black, 0.075));
-            B("Brush.Border", Mix(window, black, 0.095));
-            B("Brush.BorderStrong", Mix(window, black, 0.2));
-            B("Brush.Text", Mix(ink, window, 0.02));
-            B("Brush.TextMuted", Mix(ink, window, 0.36));
-            B("Brush.TextFaint", Mix(ink, window, 0.55));
-            B("Brush.Input", Mix(window, white, 0.9));
-            d["Brush.TitleBar"] = Grad(Mix(window, white, 0.72), Mix(window, black, 0.045));
-            d["Brush.Sidebar"] = Grad(Mix(window, white, 0.62), Mix(window, black, 0.035));
+            B("Brush.Window", tinted);
+            B("Brush.Chrome", Mix(tinted, black, 0.045));
+            var cardBase = accent is { } ca ? Mix(tinted, ca, 0.008) : tinted;
+            B("Brush.Surface", Mix(cardBase, white, 0.88));
+            B("Brush.SurfaceAlt", Mix(cardBase, white, 0.52));
+            B("Brush.SurfaceRaised", Mix(cardBase, white, 0.94));
+            B("Brush.Hover", Mix(tinted, black, 0.045));
+            B("Brush.Pressed", Mix(tinted, black, 0.09));
+            B("Brush.Border", Mix(tinted, black, 0.105));
+            B("Brush.BorderStrong", Mix(tinted, black, 0.215));
+            B("Brush.Text", Mix(ink, tinted, 0.02));
+            B("Brush.TextMuted", Mix(ink, tinted, 0.36));
+            B("Brush.TextFaint", Mix(ink, tinted, 0.55));
+            B("Brush.Input", Mix(tinted, white, 0.9));
+            if (accent is { } la)
+            {
+                d["Brush.TitleBar"] = Grad(Mix(Mix(tinted, la, 0.12), white, 0.62), Mix(Mix(tinted, la, 0.05), black, 0.05));
+                d["Brush.Sidebar"] = Grad(Mix(Mix(tinted, la, 0.20), white, 0.28), Mix(Mix(tinted, la, 0.12), white, 0.10));
+            }
+            else
+            {
+                d["Brush.TitleBar"] = Grad(Mix(tinted, white, 0.72), Mix(tinted, black, 0.045));
+                d["Brush.Sidebar"] = Grad(Mix(tinted, white, 0.62), Mix(tinted, black, 0.035));
+            }
         }
         return d;
     }
@@ -166,6 +191,12 @@ public sealed class ThemeService
         var gradient = new LinearGradientBrush(accent, Mix(accent, white, dark ? 0.36 : 0.28), 45);
         gradient.Freeze();
         res["Brush.AccentGradient"] = gradient;
+        byte HeroAlpha(byte max) => dark ? (byte)(max + 0x20) : max;
+        var heroTint = new LinearGradientBrush(
+            Color.FromArgb(HeroAlpha(0x54), accent.R, accent.G, accent.B),
+            Color.FromArgb(HeroAlpha(0x06), accent.R, accent.G, accent.B), 12);
+        heroTint.Freeze();
+        res["Brush.HeroTint"] = heroTint;
         res["Color.Accent"] = accent;
     }
 
@@ -209,6 +240,7 @@ public sealed class ThemeService
         B("Brush.TitleBar", SystemColors.WindowColor);
         B("Brush.Sidebar", SystemColors.WindowColor);
         B("Brush.AccentGradient", SystemColors.HighlightColor);
+        B("Brush.HeroTint", Colors.Transparent);
         d["Color.Shadow"] = Colors.Transparent;
         return d;
     }
@@ -249,6 +281,14 @@ public sealed record SchemeDefinition(Color Window, bool Dark, string Accent, Sc
         AppColorScheme.MidnightSidebarLightWorkspace => new(C("#F1F4F9"), false, "#1F7AE0", new SchemePart(C("#0A1430"), true)),
         AppColorScheme.EmberSidebarSandWorkspace => new(C("#F6F1E9"), false, "#C8642D", new SchemePart(C("#1B1611"), true)),
         AppColorScheme.DaySidebarDarkWorkspace => new(C("#121419"), true, "#4C8DFF", new SchemePart(C("#EEF1F5"), false)),
+        AppColorScheme.Sunrise => new(C("#FFF3E6"), false, "#D9652B"),
+        AppColorScheme.Rosewater => new(C("#FFF0F3"), false, "#C23B63"),
+        AppColorScheme.Glacier => new(C("#EEF7FF"), false, "#0B7FD1"),
+        AppColorScheme.Seafoam => new(C("#EDF8F5"), false, "#0B8C86"),
+        AppColorScheme.Buttercream => new(C("#FFF8E6"), false, "#B7791F"),
+        AppColorScheme.Orchid => new(C("#F8F0FF"), false, "#8E44D0"),
+        AppColorScheme.Cloud => new(C("#F2F4F7"), false, "#3F6B8A"),
+        AppColorScheme.Terracotta => new(C("#FBF1EB"), false, "#B5533C"),
         _ => null,
     };
 }

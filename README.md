@@ -26,7 +26,7 @@ telemetry. Everything stays on your PC, and secrets stay encrypted.
 - **Services section**: lists and controls Windows services on this PC or a saved remote PC over **WinRM** or the **SMB remote agent** (TCP 445 + saved administrator password, no WinRM needed; Auto falls back from WinRM to the SMB agent), with an explicit LOCAL/REMOTE computer-name badge plus the transport used (*via WinRM* / *via SMB agent*) and search, status filters, details and Start/Stop/Restart
 - **AD-UserStatus** (the Active Directory account inspector, built in as a workspace tab): account lookup with lockout/disabled/password state, who disabled it and when, lockout source computer, per-DC non-replicated values, signed-in console/RDP/SMB sessions and safe actions (unlock, enable, reset password, sign off); a domain-wide **Users with issues** scan (locked, expired passwords, disabled, long-idle sessions) with filtering, sorting and CSV export; an audit log and connection settings. The header has a live **English / עברית** switch with full right-to-left layout; self-test/demo modes are not included.
 - **Background notifications**: toasts (and an optional sound, on by default) when a background session drops, disconnects, reconnects or fails, and when a long transfer (15 s or more) finishes or fails
-- **Accent presets per color scheme**: curated color swatches beside the accent color setting apply a tuned accent in one click for every scheme; *Use scheme accent* returns to the scheme default
+- **Color schemes with scheme-aware panes**: the chosen scheme tints the session library sidebar, title bar, Start page hero banner and workspace together; eight added light schemes (Sunrise, Rosewater, Glacier, Seafoam, Buttercream, Orchid, Cloud and Terracotta) join Arctic, Sandstone, Mint, Pearl, Blossom, Lavender, Ocean and Sage, each with a matching accent and six curated swatches; *Use scheme accent* returns to the scheme default
 - **Ping monitor**: continuously ping several hosts or IP addresses in parallel (like many ping -t windows in one list), with live reply time, packet loss, min/max/average latency, consecutive-reply streak and a history strip per target, plus notifications when a host that was replying drops and when it recovers
 - **SSH Quick commands & pinned snippets**: a foldable, category-grouped command pane in every SSH terminal tab with a Hide button (and toolbar toggle); pinned snippets appear as one-click chips at the bottom of every SSH tab, and dropping local files onto a terminal uploads them over SFTP and inserts the remote path
 - **Shortcuts manager**: visual card deck for URL, file, folder and PowerShell-command shortcuts with captured page screenshots and favicons; drag a URL straight from a browser's address bar onto the page to add it
@@ -245,7 +245,7 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
   filters, and the SessionCTRL blue gradient for primary actions (New, Connect, Unlock). The start page
   opens with the branded hero banner (light or dark variant matching the theme), quick-action cards with
   icon tiles, tool cards, recent/favorites panels and shortcut pills. Standard is the default scheme; the
-  additional fixed colour schemes remain available in Settings > Appearance. Settings saved before the
+  additional fixed colour schemes remain available in Settings > Appearance: dark Midnight blue, Graphite ember, Forest and Plum; light Arctic, Sandstone, Mint, Pearl, Blossom, Lavender, Ocean, Sage and the eight added light schemes Sunrise, Rosewater, Glacier, Seafoam, Buttercream, Orchid, Cloud and Terracotta; and the three mixed sidebar/workspace variants. The chosen scheme's accent tints the workspace, title bar, session library gradient, title-bar brand tile, Start page hero banner and card accents, so both the left sidebar and the main area visibly follow the scheme. Settings saved before the
   redesign are migrated once to Standard so the new brand look applies immediately. By default the app now
   opens on the **Start (home) page**; *Restore previous tabs* is still available in Settings > General.
 - **Branded loading screen.** At launch SessionCTRL plays the animated SessionCTRL GIF (swirling mark,
@@ -960,13 +960,21 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       current color scheme plus *Use scheme accent*. Clicking one changes the accent immediately, shows
       the selection ring/check and saves it; switching to another color scheme refreshes the swatches to
       that scheme's curated set.
+- [ ] Scheme-aware sidebar and workspace: on the Start page, switch Settings > Appearance > Color scheme
+      between Standard, Sunrise, Rosewater, Glacier, Seafoam, Buttercream, Orchid, Cloud, Terracotta, a
+      dark scheme and a mixed scheme. The session library sidebar, title bar brand tile, workspace
+      background, quick-action/tool tiles and Start page hero banner tint immediately to the chosen
+      scheme; the Accent color swatches refresh to that scheme's curated six. Text stays readable in
+      every light scheme, and the separate light sidebar / dark workspace mix keeps the sidebar and
+      workspace on their own colors.
 
 **UI and accessibility**
 - [ ] Light, dark, follow-Windows and Windows high-contrast themes all stay readable; a custom
       accent color applies.
 - [ ] Every *Color scheme* (including the mixed sidebar/workspace ones) stays readable in both
-      window themes. The light presets Arctic, Sandstone, Mint, Pearl, Blossom, Lavender, Ocean and
-      Sage each apply their own surface tint and matching accent.
+      window themes. The light presets Arctic, Sandstone, Mint, Pearl, Blossom, Lavender, Ocean, Sage,
+      Sunrise, Rosewater, Glacier, Seafoam, Buttercream, Orchid, Cloud and Terracotta each apply their
+      own workspace/sidebar/hero tint and matching accent.
 - [ ] Terminal *Color scheme* offers Paper and Breeze as extra light palettes besides SessionCTRL Day.
 - [ ] The SessionCTRL swirl brand mark appears in the title bar, start-page hero banner, empty-state
       welcome card, lock screen, full-screen bar, window/taskbar icon and installer artwork; the app opens
