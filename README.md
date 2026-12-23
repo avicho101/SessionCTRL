@@ -3,7 +3,9 @@
 SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**, **SSH** and **SFTP/SCP** sessions in one tabbed workspace, with built-in **PowerShell consoles**, **network and Windows administration tools**, a **professional password vault** and visual **shortcuts**. Everything stays on your PC: no account, cloud service or telemetry, and secrets stay encrypted.
 
 **Website:** [sessionctrl.pages.dev](https://sessionctrl.pages.dev) — what SessionCTRL does, screenshots and feature tour.  
-**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.107.0**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.107.1**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+
+**Fixed in 0.107.1:** the SMB remote agent used by remote PowerShell, Services and Ping Monitor’s proxy fallback now compiles reliably when SessionCTRL runs from its installed or published folder. The compiler is invoked with /noconfig and absolute .NET Framework reference paths from its own directory (System.dll, System.Core.dll, System.ServiceProcess.dll) and a clean working directory, so .NET 8 facade assemblies in the app folder can no longer shadow the framework assemblies and cause CS1070 errors (ServiceBase, NamedPipeServerStream, ServiceController, HashSet). The cache key was revised to force a fresh, validated agent build and failed builds no longer leave files behind.
 
 **New in 0.107.0:** a **Font size** setting (Smaller 90%, Normal 100%, Larger 115%, Largest 130%) that scales all interface text without breaking layouts, and the renamed **Links and Shortcuts** section with categories, category filtering and reliable link classification when you drag a browser link or a Windows `.url` shortcut into the app. See the [release notes](https://github.com/avicho101/SessionCTRL/releases/latest) for details.
 

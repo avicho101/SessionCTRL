@@ -35,6 +35,29 @@ public class RemoteWindowsTests
     }
 
     [Fact]
+    public void RemoteAgentCompilesEvenWhenWorkingDirectoryHasDotNetFacades()
+    {
+        // Reproduces a published/installed SessionCTRL folder containing .NET 8 facade assemblies named
+        // System.dll / System.Core.dll / System.ServiceProcess.dll. Relative /r: references used to bind those
+        // facades from the working directory and fail with CS1070 (ServiceBase, NamedPipeServerStream, ...).
+        using var dir = new TempDir("agent-cwd");
+        foreach (var name in new[] { "System.dll", "System.Core.dll", "System.ServiceProcess.dll" })
+            File.WriteAllText(dir.Combine(name), "this is not a .NET Framework assembly");
+        var exe = dir.Combine("compiled-agent.exe");
+        var result = RemoteAgentCompiler.CompileAgent(RemoteAgentCompiler.ReadSource(), exe, dir.Path);
+        Assert.Equal(exe, result);
+        Assert.True(File.Exists(result));
+        Assert.True(new FileInfo(result).Length > 4096);
+        using (var fs = File.OpenRead(result))
+        {
+            Assert.Equal((byte)'M', fs.ReadByte());
+            Assert.Equal((byte)'Z', fs.ReadByte());
+        }
+        // The temporary source is removed after compiling.
+        Assert.Empty(Directory.GetFiles(dir.Path, "remote-agent-*.cs"));
+    }
+
+    [Fact]
     public void ServiceListScriptsTargetLocalOrRemotePowerShell()
     {
         var local = RemoteWindowsScripts.BuildListServicesScript(null, null);
