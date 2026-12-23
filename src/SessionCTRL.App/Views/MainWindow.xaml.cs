@@ -545,6 +545,12 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnClearExplorerFilters(object sender, RoutedEventArgs e)
+    {
+        Explorer.ClearFilters();
+        ExplorerSearch.Focus();
+    }
+
     private void OnExplorerSearchKey(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape)

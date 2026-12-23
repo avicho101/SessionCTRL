@@ -123,6 +123,18 @@ public sealed partial class ExplorerViewModel : ObservableObject
     public bool IsEmpty => TotalSessions == 0 && _hub.Store.Folders.Count == 0;
     public bool NoResults => IsFiltering && Results.Count == 0;
 
+    public int FolderCount => _hub.Store.Folders.Count;
+    public int ConnectedCount => _hub.Store.Sessions.Count(s => _hub.Registry.GetSessionState(s.Id) is ConnectionState.Connected or ConnectionState.Connecting or ConnectionState.Reconnecting);
+    public string OverviewText
+    {
+        get
+        {
+            if (TotalSessions == 0) return FolderCount == 0 ? "No sessions yet" : $"{FolderCount} folder{(FolderCount == 1 ? "" : "s")}";
+            var parts = $"{TotalSessions} session{(TotalSessions == 1 ? "" : "s")} · {FolderCount} folder{(FolderCount == 1 ? "" : "s")}";
+            return ConnectedCount > 0 ? $"{parts} · {ConnectedCount} active" : parts;
+        }
+    }
+
     public bool FilterAll { get => ProtocolFilter == null; set { if (value) ProtocolFilter = null; } }
     public bool FilterSsh { get => ProtocolFilter == ConnectionProtocol.Ssh; set => ProtocolFilter = value ? ConnectionProtocol.Ssh : null; }
     public bool FilterRdp { get => ProtocolFilter == ConnectionProtocol.Rdp; set => ProtocolFilter = value ? ConnectionProtocol.Rdp : null; }
@@ -240,6 +252,23 @@ public sealed partial class ExplorerViewModel : ObservableObject
         if (selectedId is { } sel) Reselect(sel);
         ApplyFilter();
         OnPropertyChanged(nameof(IsEmpty));
+        NotifyOverview();
+    }
+
+    private void NotifyOverview()
+    {
+        OnPropertyChanged(nameof(FolderCount));
+        OnPropertyChanged(nameof(ConnectedCount));
+        OnPropertyChanged(nameof(OverviewText));
+    }
+
+    public void ClearFilters()
+    {
+        SearchText = "";
+        ProtocolFilter = null;
+        FavoritesOnly = false;
+        ConnectedOnly = false;
+        TagFilter = null;
     }
 
     public void Reselect(Guid id)
@@ -327,5 +356,6 @@ public sealed partial class ExplorerViewModel : ObservableObject
         if (_sessionNodes.TryGetValue(sessionId, out var n)) n.State = state;
         foreach (var x in Results.Concat(Favorites).Concat(Recent).Where(x => x.Id == sessionId)) x.State = state;
         if (ConnectedOnly) ApplyFilter();
+        NotifyOverview();
     }
 }

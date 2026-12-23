@@ -19,89 +19,284 @@
         <sys:Int32 x:Key="Int0">0</sys:Int32>
         <sys:Int32 x:Key="Int1">1</sys:Int32>
         <sys:Int32 x:Key="Int2">2</sys:Int32>
+
+        <!-- Premium caption buttons: roomy rounded hover targets with crisp, larger glyphs. -->
         <Style x:Key="ChromeButton" TargetType="Button">
             <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
-            <Setter Property="Width" Value="46"/>
-            <Setter Property="Height" Value="52"/>
+            <Setter Property="Width" Value="48"/>
+            <Setter Property="Height" Value="44"/>
+            <Setter Property="Margin" Value="1,4"/>
+            <Setter Property="Padding" Value="0"/>
             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
             <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="B" Background="{TemplateBinding Background}">
+                        <Border x:Name="B" Background="{TemplateBinding Background}" CornerRadius="10" SnapsToDevicePixels="True">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.Hover}"/></Trigger>
                             <Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.Pressed}"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
         <Style x:Key="CloseChromeButton" TargetType="Button" BasedOn="{StaticResource ChromeButton}">
+            <Setter Property="Margin" Value="1,4,4,4"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="B" Background="Transparent">
+                        <Border x:Name="B" Background="Transparent" CornerRadius="10" SnapsToDevicePixels="True">
                             <ContentPresenter x:Name="P" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#C42B1C"/><Setter Property="Foreground" Value="White"/></Trigger>
-                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Background" Value="#A32116"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Background" Value="#A32116"/><Setter Property="Foreground" Value="White"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
 
+        <!-- Explorer surfaces and compact section headers -->
+        <Style x:Key="ExplorerSectionCard" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Brush.Surface}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="ClipToBounds" Value="True"/>
+        </Style>
+        <Style x:Key="ExplorerSectionHeader" TargetType="ToggleButton">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="B" Background="Transparent" CornerRadius="9" Padding="10,8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <c:IconView Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Width="13" Height="13"
+                                            Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center"/>
+                                <ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                <c:IconView x:Name="Chev" Grid.Column="2" Data="{StaticResource Icon.ChevronRight}" Width="10" Height="10"
+                                            Foreground="{DynamicResource Brush.TextFaint}" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.Hover}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
+                                <Setter TargetName="Chev" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90"/></Setter.Value></Setter>
+                                <Setter TargetName="Chev" Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ExplorerQuickItem" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="5,0,5,2"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="B" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Stretch"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.Hover}"/>
+                                <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Brush.Border}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.AccentSoft}"/>
+                                <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ExplorerTreeItem" TargetType="TreeViewItem">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+            <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TreeViewItem">
+                        <StackPanel>
+                            <Border x:Name="Row" CornerRadius="10" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
+                                    Padding="2,0,8,0" MinHeight="44" Margin="0,1.5">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ToggleButton x:Name="Expander" Style="{StaticResource ExpanderToggle}" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}"
+                                                  Margin="{Binding Depth, Converter={StaticResource DepthToMargin}}"/>
+                                    <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                            <ItemsPresenter x:Name="Items" Visibility="Collapsed"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="HasItems" Value="False"><Setter TargetName="Expander" Property="Visibility" Value="Hidden"/></Trigger>
+                            <Trigger Property="IsExpanded" Value="True"><Setter TargetName="Items" Property="Visibility" Value="Visible"/></Trigger>
+                            <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource Brush.Hover}"/>
+                                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Brush.Border}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource Brush.AccentSoft}"/>
+                                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsSelected" Value="True"/>
+                                    <Condition Property="IsKeyboardFocused" Value="True"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Brush.Focus}"/>
+                            </MultiTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemsPanel">
+                <Setter.Value><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Explorer node templates -->
         <HierarchicalDataTemplate DataType="{x:Type vm:FolderNode}" ItemsSource="{Binding Children}">
             <DockPanel Background="Transparent" ToolTip="{Binding Folder.Notes}" ContextMenu="{DynamicResource FolderMenu}">
-                <TextBlock DockPanel.Dock="Right" Text="{Binding SessionCount}" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="8,0,4,0"/>
-                <c:IconView DockPanel.Dock="Right" Data="{StaticResource Icon.Settings}" Width="11" Height="11" Margin="6,0,0,0" Opacity="0.7"
+                <Border DockPanel.Dock="Right" Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="7" Padding="7,1" VerticalAlignment="Center" Margin="8,0,2,0">
+                    <TextBlock Text="{Binding SessionCount}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}"/>
+                </Border>
+                <c:IconView DockPanel.Dock="Right" Data="{StaticResource Icon.Settings}" Width="11" Height="11" Margin="6,0,2,0" Opacity="0.75" VerticalAlignment="Center"
                             Visibility="{Binding HasDefaults, Converter={StaticResource BoolToVis}}" ToolTip="This folder sets defaults for its sessions"/>
-                <c:IconView Width="15" Height="15" Margin="0,0,8,0" Foreground="{DynamicResource Brush.TextMuted}">
-                    <c:IconView.Style>
-                        <Style TargetType="c:IconView" BasedOn="{StaticResource {x:Type c:IconView}}">
-                            <Setter Property="Data" Value="{StaticResource Icon.Folder}"/>
-                            <Style.Triggers><DataTrigger Binding="{Binding IsExpanded}" Value="True"><Setter Property="Data" Value="{StaticResource Icon.FolderOpen}"/></DataTrigger></Style.Triggers>
-                        </Style>
-                    </c:IconView.Style>
-                </c:IconView>
-                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <Border Width="28" Height="28" CornerRadius="8" Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Margin="0,0,9,0" VerticalAlignment="Center">
+                    <Grid Width="14" Height="14">
+                        <c:IconView>
+                            <c:IconView.Style>
+                                <Style TargetType="c:IconView" BasedOn="{StaticResource {x:Type c:IconView}}">
+                                    <Setter Property="Data" Value="{StaticResource Icon.Folder}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                                            <Setter Property="Data" Value="{StaticResource Icon.FolderOpen}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </c:IconView.Style>
+                        </c:IconView>
+                    </Grid>
+                </Border>
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12.5"/>
             </DockPanel>
         </HierarchicalDataTemplate>
 
-        <DataTemplate DataType="{x:Type vm:SessionNode}">
+        <DataTemplate x:Key="QuickSessionTemplate">
             <Border x:Name="Row" Background="Transparent" CornerRadius="9" ContextMenu="{DynamicResource SessionMenu}">
                 <Border.ToolTip>
                     <StackPanel>
                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding HostLabel}"/>
                         <TextBlock Text="{Binding FolderPath}" Visibility="{Binding FolderPath, Converter={StaticResource NullToVis}}"/>
-                        <TextBlock Text="{Binding TagsText}"/>
-                        <TextBlock Text="{Binding StateText}"/>
+                        <TextBlock Text="{Binding StateText}" Visibility="{Binding StateText, Converter={StaticResource NullToVis}}"/>
                     </StackPanel>
                 </Border.ToolTip>
-                <DockPanel Margin="6,3">
-                    <Ellipse DockPanel.Dock="Right" Width="7" Height="7" Margin="6,0,4,0" Fill="{Binding State, Converter={StaticResource StateToBrush}}" VerticalAlignment="Center"/>
-                    <c:IconView DockPanel.Dock="Right" Data="{StaticResource Icon.Star}" FillIcon="True" Width="11" Height="11" Margin="6,0,0,0" Foreground="{DynamicResource Brush.Warning}"
-                                Visibility="{Binding Session.IsFavorite, Converter={StaticResource BoolToVis}}"/>
-                    <Border Width="27" Height="27" CornerRadius="8" Background="{DynamicResource Brush.SurfaceAlt}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Margin="0,0,9,0">
-                        <Grid Width="14" Height="14">
+                <Grid Margin="7,4,7,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Width="24" Height="24" CornerRadius="7" Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Margin="0,0,8,0" VerticalAlignment="Center">
+                        <Grid Width="12" Height="12">
                             <c:IconView Data="{Binding Session.Protocol, Converter={StaticResource ProtocolToIcon}}" Foreground="{Binding Session.Protocol, Converter={StaticResource ProtocolToBrush}}"/>
                         </Grid>
                     </Border>
-                    <Border Width="3" Height="16" CornerRadius="1.5" Margin="0,0,7,0" Background="{Binding Session.ColorTag, TargetNullValue=Transparent}"
-                            Visibility="{Binding Session.ColorTag, Converter={StaticResource NullToVis}}"/>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="Medium"/>
-                        <TextBlock Text="{Binding FolderPath}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis"
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="12.5"/>
+                        <TextBlock Text="{Binding HostLabel}" FontFamily="{StaticResource Font.Mono}" FontSize="10" Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                        <Border Width="3" Height="14" CornerRadius="1.5" Margin="0,0,5,0" Background="{Binding Session.ColorTag, TargetNullValue=Transparent}"
+                                Visibility="{Binding Session.ColorTag, Converter={StaticResource NullToVis}}"/>
+                        <c:IconView Data="{StaticResource Icon.Star}" FillIcon="True" Width="10" Height="10" Margin="0,0,4,0" Foreground="{DynamicResource Brush.Warning}" VerticalAlignment="Center"
+                                    Visibility="{Binding Session.IsFavorite, Converter={StaticResource BoolToVis}}"/>
+                        <Ellipse Width="7" Height="7" Fill="{Binding State, Converter={StaticResource StateToBrush}}" VerticalAlignment="Center" ToolTip="{Binding StateText}"
+                                 Visibility="{Binding State, Converter={StaticResource NullToVis}}"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsMultiSelected}" Value="True">
+                    <Setter TargetName="Row" Property="Background" Value="{DynamicResource Brush.AccentSoft}"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:SessionNode}">
+            <Border x:Name="Row" Background="Transparent" CornerRadius="10" ContextMenu="{DynamicResource SessionMenu}">
+                <Border.ToolTip>
+                    <StackPanel>
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding HostLabel}"/>
+                        <TextBlock Text="{Binding FolderPath}" Visibility="{Binding FolderPath, Converter={StaticResource NullToVis}}"/>
+                        <TextBlock Text="{Binding TagsText}" Visibility="{Binding TagsText, Converter={StaticResource NullToVis}}"/>
+                        <TextBlock Text="{Binding StateText}" Visibility="{Binding StateText, Converter={StaticResource NullToVis}}"/>
+                    </StackPanel>
+                </Border.ToolTip>
+                <Grid Margin="6,5,6,5">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Width="32" Height="32" CornerRadius="9" Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Margin="0,0,10,0" VerticalAlignment="Center">
+                        <Grid Width="15" Height="15">
+                            <c:IconView Data="{Binding Session.Protocol, Converter={StaticResource ProtocolToIcon}}" Foreground="{Binding Session.Protocol, Converter={StaticResource ProtocolToBrush}}"/>
+                        </Grid>
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="13"/>
+                        <TextBlock Text="{Binding HostLabel}" FontFamily="{StaticResource Font.Mono}" FontSize="10.5" Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                        <TextBlock Text="{Binding FolderPath}" FontSize="10.5" Foreground="{DynamicResource Brush.TextFaint}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"
                                    Visibility="{Binding FolderPath, Converter={StaticResource NullToVis}}"/>
                     </StackPanel>
-                </DockPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                        <Border Width="3" Height="16" CornerRadius="1.5" Margin="0,0,6,0" Background="{Binding Session.ColorTag, TargetNullValue=Transparent}"
+                                Visibility="{Binding Session.ColorTag, Converter={StaticResource NullToVis}}"/>
+                        <c:IconView Data="{StaticResource Icon.Star}" FillIcon="True" Width="11" Height="11" Margin="0,0,5,0" Foreground="{DynamicResource Brush.Warning}" VerticalAlignment="Center"
+                                    Visibility="{Binding Session.IsFavorite, Converter={StaticResource BoolToVis}}"/>
+                        <Ellipse Width="8" Height="8" Fill="{Binding State, Converter={StaticResource StateToBrush}}" VerticalAlignment="Center" ToolTip="{Binding StateText}"
+                                 Visibility="{Binding State, Converter={StaticResource NullToVis}}"/>
+                    </StackPanel>
+                </Grid>
             </Border>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding IsMultiSelected}" Value="True">
@@ -117,37 +312,37 @@
             <MenuItem Header="Open terminal" Click="OnMenuOpenTerminal" c:Ui.Icon="{StaticResource Icon.Terminal}"/>
             <MenuItem Header="Open file browser" Click="OnMenuOpenFiles" c:Ui.Icon="{StaticResource Icon.Files}"/>
             <MenuItem Header="Open remote PowerShell" c:Ui.Icon="{StaticResource Icon.PowerShell}">
-                <MenuItem Header="Non-elevated — current Windows user" Tag="user" Click="OnMenuRemotePowerShell" c:Ui.Icon="{StaticResource Icon.User}"
+                <MenuItem Header="Non-elevated - current Windows user" Tag="user" Click="OnMenuRemotePowerShell" c:Ui.Icon="{StaticResource Icon.User}"
                           ToolTip="Connects to this computer's PowerShell over WinRM (Enter-PSSession) with your current Windows user. Requires PowerShell Remoting on the target."/>
-                <MenuItem Header="Elevated — saved credential" Tag="elevated" Click="OnMenuRemotePowerShell" c:Ui.Icon="{StaticResource Icon.Shield}"
+                <MenuItem Header="Elevated - saved credential" Tag="elevated" Click="OnMenuRemotePowerShell" c:Ui.Icon="{StaticResource Icon.Shield}"
                           ToolTip="Connects to this computer's PowerShell over WinRM with the session's saved username and password (use an administrator credential). Warns if the remote token is not elevated."/>
             </MenuItem>
             <MenuItem Header="Open Services" Click="OnMenuServices" c:Ui.Icon="{StaticResource Icon.Services}" ToolTip="Show Windows services on this computer (local or remote) and start, stop or restart them"/>
             <MenuItem Header="Ping host" Click="OnMenuPing" c:Ui.Icon="{StaticResource Icon.Ping}" ToolTip="Continuously ping this host in the Ping monitor and notify when replies stop"/>
             <Separator/>
-            <MenuItem Header="Edit…" Click="OnMenuEdit" c:Ui.Icon="{StaticResource Icon.Edit}"/>
+            <MenuItem Header="Edit." Click="OnMenuEdit" c:Ui.Icon="{StaticResource Icon.Edit}"/>
             <MenuItem Header="Rename" Click="OnMenuRename" InputGestureText="F2" c:Ui.Icon="{StaticResource Icon.Edit}"/>
             <MenuItem Header="Duplicate" Click="OnMenuDuplicate" c:Ui.Icon="{StaticResource Icon.Copy}"/>
             <MenuItem Header="Add to / remove from favorites" Click="OnMenuFavorite" c:Ui.Icon="{StaticResource Icon.Star}"/>
-            <MenuItem Header="Bulk edit selected…" Click="OnMenuBulkEdit" c:Ui.Icon="{StaticResource Icon.Palette}"/>
+            <MenuItem Header="Bulk edit selected." Click="OnMenuBulkEdit" c:Ui.Icon="{StaticResource Icon.Palette}"/>
             <MenuItem Header="Save as template" Click="OnMenuSaveTemplate" c:Ui.Icon="{StaticResource Icon.Template}"/>
             <MenuItem Header="Export" c:Ui.Icon="{StaticResource Icon.Export}">
-                <MenuItem Header="As .rdp file…" Click="OnMenuExportRdp" c:Ui.Icon="{StaticResource Icon.Desktop}"/>
-                <MenuItem Header="As OpenSSH config…" Click="OnMenuExportSsh" c:Ui.Icon="{StaticResource Icon.Terminal}"/>
+                <MenuItem Header="As .rdp file." Click="OnMenuExportRdp" c:Ui.Icon="{StaticResource Icon.Desktop}"/>
+                <MenuItem Header="As OpenSSH config." Click="OnMenuExportSsh" c:Ui.Icon="{StaticResource Icon.Terminal}"/>
             </MenuItem>
             <MenuItem Header="Copy address" Click="OnMenuCopyAddress" c:Ui.Icon="{StaticResource Icon.Copy}"/>
             <Separator/>
-            <MenuItem Header="Delete…" Click="OnMenuDelete" InputGestureText="Del" c:Ui.Icon="{StaticResource Icon.Trash}"/>
+            <MenuItem Header="Delete." Click="OnMenuDelete" InputGestureText="Del" c:Ui.Icon="{StaticResource Icon.Trash}"/>
         </ContextMenu>
         <ContextMenu x:Key="FolderMenu">
             <MenuItem Header="New session here" Click="OnMenuNewSessionHere" c:Ui.Icon="{StaticResource Icon.Plus}"/>
-            <MenuItem Header="New subfolder…" Click="OnMenuNewSubfolder" c:Ui.Icon="{StaticResource Icon.Folder}"/>
+            <MenuItem Header="New subfolder." Click="OnMenuNewSubfolder" c:Ui.Icon="{StaticResource Icon.Folder}"/>
             <Separator/>
-            <MenuItem Header="Folder defaults…" Click="OnMenuEdit" c:Ui.Icon="{StaticResource Icon.Settings}"/>
+            <MenuItem Header="Folder defaults." Click="OnMenuEdit" c:Ui.Icon="{StaticResource Icon.Settings}"/>
             <MenuItem Header="Rename" Click="OnMenuRename" InputGestureText="F2" c:Ui.Icon="{StaticResource Icon.Edit}"/>
             <MenuItem Header="Connect to all sessions" Click="OnMenuConnectAll" c:Ui.Icon="{StaticResource Icon.Plug}"/>
             <Separator/>
-            <MenuItem Header="Delete…" Click="OnMenuDelete" InputGestureText="Del" c:Ui.Icon="{StaticResource Icon.Trash}"/>
+            <MenuItem Header="Delete." Click="OnMenuDelete" InputGestureText="Del" c:Ui.Icon="{StaticResource Icon.Trash}"/>
         </ContextMenu>
     </Window.Resources>
 
@@ -259,7 +454,7 @@
                         </Popup>
                     </Grid>
 
-                    <StackPanel Grid.Column="4" Orientation="Horizontal">
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
                         <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.WarningSoft}" VerticalAlignment="Center" Margin="0,0,8,0" WindowChrome.IsHitTestVisibleInChrome="True"
                                 Visibility="{Binding Broadcast.IsActive, Converter={StaticResource BoolToVis}}" ToolTip="{Binding Broadcast.TargetsText}">
                             <StackPanel Orientation="Horizontal">
@@ -278,14 +473,15 @@
                         <c:IconButton Icon="{StaticResource Icon.Key}" IconSize="18" Command="{Binding OpenVaultTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Credentials, keys and known hosts" AutomationProperties.Name="Vault"/>
                         <c:IconButton Icon="{StaticResource Icon.Home}" IconSize="18" Command="{Binding OpenStartTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Start page (Home)" AutomationProperties.Name="Start page"/>
                         <c:IconButton Icon="{StaticResource Icon.Settings}" IconSize="18" Command="{Binding OpenSettingsTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Settings (Ctrl+,)" AutomationProperties.Name="Settings" Margin="0,0,8,0"/>
+                        <Border Width="1" Height="22" Background="{DynamicResource Brush.Border}" Margin="4,0,6,0" VerticalAlignment="Center"/>
                         <Button Style="{StaticResource ChromeButton}" Click="OnMinimize" ToolTip="Minimize" AutomationProperties.Name="Minimize">
-                            <c:IconView Data="{StaticResource Icon.WinMinimize}" Width="11" Height="11"/>
+                            <c:IconView Data="{StaticResource Icon.WinMinimize}" Width="18" Height="18" StrokeThickness="1.55"/>
                         </Button>
                         <Button Style="{StaticResource ChromeButton}" Click="OnMaximize" ToolTip="Maximize" AutomationProperties.Name="Maximize or restore">
-                            <c:IconView x:Name="MaxIcon" Data="{StaticResource Icon.Maximize}" Width="11" Height="11"/>
+                            <c:IconView x:Name="MaxIcon" Data="{StaticResource Icon.Maximize}" Width="18" Height="18" StrokeThickness="1.5"/>
                         </Button>
                         <Button Style="{StaticResource CloseChromeButton}" Click="OnCloseButton" ToolTip="Close" AutomationProperties.Name="Close">
-                            <c:IconView Data="{StaticResource Icon.Close}" Width="11" Height="11"/>
+                            <c:IconView Data="{StaticResource Icon.Close}" Width="17" Height="17" StrokeThickness="1.55"/>
                         </Button>
                     </StackPanel>
                 </Grid>
@@ -303,59 +499,140 @@
                 <!-- Explorer -->
                 <Border x:Name="ExplorerPanel" TextElement.Foreground="{DynamicResource Brush.Text}" Background="{DynamicResource Brush.Sidebar}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,1,0" DataContext="{Binding Explorer}">
                     <DockPanel>
-                        <StackPanel DockPanel.Dock="Top" Margin="12,12,12,6">
-                            <DockPanel>
-                                <Border DockPanel.Dock="Right" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="9" Padding="1">
+                        <!-- Header, actions, search and filters -->
+                        <StackPanel DockPanel.Dock="Top" Margin="14,14,14,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="36" Height="36" CornerRadius="11" Background="{DynamicResource Brush.AccentSoft}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" VerticalAlignment="Center">
+                                    <Grid Width="17" Height="17">
+                                        <c:IconView Data="{StaticResource Icon.Server}" Foreground="{DynamicResource Brush.Accent}"/>
+                                    </Grid>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,8,0">
+                                    <TextBlock Text="SESSION LIBRARY" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Brush.TextFaint}" Margin="1,0,0,0"/>
+                                    <TextBlock Text="Sessions" Style="{StaticResource Text.Brand}" FontSize="16.5"/>
+                                    <TextBlock Text="{Binding OverviewText}" FontSize="10.5" Foreground="{DynamicResource Brush.TextMuted}" Margin="1,1,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding OverviewText}"/>
+                                </StackPanel>
+                                <Border Grid.Column="2" Background="{DynamicResource Brush.AccentSoft}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="10" Padding="9,4" VerticalAlignment="Center" ToolTip="Saved sessions in your library">
                                     <StackPanel Orientation="Horizontal">
-                                        <c:IconButton Icon="{StaticResource Icon.Plus}" IconSize="14" MinWidth="26" MinHeight="26" Padding="5" Click="OnNewSsh" ToolTip="New session (Ctrl+N)" AutomationProperties.Name="New session"/>
-                                        <c:IconButton Icon="{StaticResource Icon.Folder}" IconSize="14" MinWidth="26" MinHeight="26" Padding="5" Click="OnNewFolder" ToolTip="New folder (Ctrl+Shift+N)" AutomationProperties.Name="New folder"/>
-                                        <c:IconButton Icon="{StaticResource Icon.Import}" IconSize="14" MinWidth="26" MinHeight="26" Padding="5" Click="OnImport" ToolTip="Import sessions" AutomationProperties.Name="Import sessions"/>
+                                        <TextBlock Text="{Binding TotalSessions}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}"/>
+                                        <TextBlock Text="saved" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}" Margin="5,1,0,0" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Border>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="Sessions" Style="{StaticResource Text.Brand}" FontSize="16"/>
-                                    <Border Background="{DynamicResource Brush.AccentSoft}" CornerRadius="8" Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding TotalSessions}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}"/>
-                                    </Border>
+                            </Grid>
+
+                            <Grid Margin="0,12,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Button Style="{StaticResource Button.Primary}" Height="34" MinHeight="34" Padding="0" Click="OnNewSsh" ToolTip="New session (Ctrl+N)" AutomationProperties.Name="New session">
+                                    <StackPanel Orientation="Horizontal">
+                                        <c:IconView Data="{StaticResource Icon.Plus}" Width="12" Height="12" Margin="0,0,7,0"/>
+                                        <TextBlock Text="New session" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0">
+                                    <Button Width="34" Height="34" MinHeight="34" Padding="0" Click="OnNewFolder" ToolTip="New folder (Ctrl+Shift+N)" AutomationProperties.Name="New folder">
+                                        <c:IconView Data="{StaticResource Icon.Folder}" Width="14" Height="14"/>
+                                    </Button>
+                                    <Button Width="34" Height="34" MinHeight="34" Padding="0" Margin="6,0,0,0" Click="OnImport" ToolTip="Import sessions" AutomationProperties.Name="Import sessions">
+                                        <c:IconView Data="{StaticResource Icon.Import}" Width="14" Height="14"/>
+                                    </Button>
                                 </StackPanel>
-                            </DockPanel>
-                            <TextBox x:Name="ExplorerSearch" Style="{StaticResource TextBox.Search}" Margin="0,10,0,0" Background="{DynamicResource Brush.Surface}" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=80}"
-                                     c:Ui.Placeholder="Search name, host, tag  (Ctrl+F)" AutomationProperties.Name="Search sessions" PreviewKeyDown="OnExplorerSearchKey"/>
-                            <WrapPanel Margin="0,9,0,0">
-                                <ToggleButton Style="{StaticResource Chip}" Content="All" IsChecked="{Binding FilterAll}" Margin="0,0,4,4"/>
-                                <ToggleButton Style="{StaticResource Chip}" Content="SSH" IsChecked="{Binding FilterSsh}" Margin="0,0,4,4"/>
-                                <ToggleButton Style="{StaticResource Chip}" Content="RDP" IsChecked="{Binding FilterRdp}" Margin="0,0,4,4"/>
-                                <ToggleButton Style="{StaticResource Chip}" Content="SFTP" IsChecked="{Binding FilterSftp}" Margin="0,0,4,4"/>
-                                <ToggleButton Style="{StaticResource Chip}" IsChecked="{Binding FavoritesOnly}" Margin="0,0,4,4" ToolTip="Favorites only" AutomationProperties.Name="Favorites only">
-                                    <c:IconView Data="{StaticResource Icon.Star}" Width="11" Height="11"/>
-                                </ToggleButton>
-                                <ToggleButton Style="{StaticResource Chip}" IsChecked="{Binding ConnectedOnly}" Margin="0,0,4,4" ToolTip="Connected only" AutomationProperties.Name="Connected only">
-                                    <c:IconView Data="{StaticResource Icon.Plug}" Width="11" Height="11"/>
-                                </ToggleButton>
-                                <ComboBox x:Name="TagFilterBox" Width="96" Margin="0,0,0,4" ItemsSource="{Binding AllTags}" SelectedItem="{Binding TagFilter}" ToolTip="Filter by tag"
-                                          AutomationProperties.Name="Filter by tag" Visibility="{Binding AllTags.Count, Converter={StaticResource NullToVis}}"/>
-                            </WrapPanel>
+                            </Grid>
+
+                            <Grid Margin="0,10,0,0">
+                                <TextBox x:Name="ExplorerSearch" Style="{StaticResource TextBox.Search}" Height="36" Padding="32,5,54,5" Background="{DynamicResource Brush.Surface}"
+                                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=80}"
+                                         c:Ui.Placeholder="Search name, host, tag" AutomationProperties.Name="Search sessions" PreviewKeyDown="OnExplorerSearchKey"/>
+                                <Border HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Background="{DynamicResource Brush.SurfaceAlt}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="6" Padding="5,1" IsHitTestVisible="False">
+                                    <TextBlock Text="Ctrl+F" FontFamily="{StaticResource Font.Mono}" FontSize="9.5" Foreground="{DynamicResource Brush.TextFaint}"/>
+                                </Border>
+                            </Grid>
+
+                            <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="12" Padding="8,8,8,8" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <WrapPanel>
+                                        <ToggleButton Style="{StaticResource Chip}" Content="All" IsChecked="{Binding FilterAll}" Padding="10,4" Margin="0,0,4,0"/>
+                                        <ToggleButton Style="{StaticResource Chip}" Content="SSH" IsChecked="{Binding FilterSsh}" Padding="10,4" Margin="0,0,4,0"/>
+                                        <ToggleButton Style="{StaticResource Chip}" Content="RDP" IsChecked="{Binding FilterRdp}" Padding="10,4" Margin="0,0,4,0"/>
+                                        <ToggleButton Style="{StaticResource Chip}" Content="SFTP" IsChecked="{Binding FilterSftp}" Padding="10,4" Margin="0,0,4,0"/>
+                                    </WrapPanel>
+                                    <Grid Margin="0,7,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ToggleButton Grid.Column="0" Style="{StaticResource Chip}" IsChecked="{Binding FavoritesOnly}" Padding="9,4" Margin="0,0,4,0" ToolTip="Favorites only" AutomationProperties.Name="Favorites only">
+                                            <c:IconView Data="{StaticResource Icon.Star}" Width="11" Height="11"/>
+                                        </ToggleButton>
+                                        <ToggleButton Grid.Column="1" Style="{StaticResource Chip}" IsChecked="{Binding ConnectedOnly}" Padding="9,4" Margin="0,0,4,0" ToolTip="Connected only" AutomationProperties.Name="Connected only">
+                                            <c:IconView Data="{StaticResource Icon.Plug}" Width="11" Height="11"/>
+                                        </ToggleButton>
+                                        <Grid Grid.Column="2" Margin="2,0,0,0" Visibility="{Binding AllTags.Count, Converter={StaticResource NullToVis}}">
+                                            <ComboBox x:Name="TagFilterBox" ItemsSource="{Binding AllTags}" SelectedItem="{Binding TagFilter}" ToolTip="Filter by tag" AutomationProperties.Name="Filter by tag" MinHeight="28" Height="28" Padding="27,3,26,3"/>
+                                            <TextBlock Text="All tags" Foreground="{DynamicResource Brush.TextMuted}" FontSize="12" VerticalAlignment="Center" Margin="29,0,0,0" IsHitTestVisible="False"
+                                                       Visibility="{Binding TagFilter, Converter={StaticResource NullToVisInv}}"/>
+                                            <c:IconView Data="{StaticResource Icon.Tag}" Width="12" Height="12" HorizontalAlignment="Left" Margin="9,0,0,0" Foreground="{DynamicResource Brush.TextFaint}" IsHitTestVisible="False" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
 
                         <Grid>
-                            <!-- Empty -->
-                            <StackPanel VerticalAlignment="Center" Margin="20" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
-                                <c:IconView Data="{StaticResource Icon.Terminal}" Width="32" Height="32" HorizontalAlignment="Center" Foreground="{DynamicResource Brush.TextFaint}"/>
-                                <TextBlock Text="No saved sessions" Style="{StaticResource Text.Subtitle}" HorizontalAlignment="Center" Margin="0,10,0,4"/>
-                                <TextBlock Text="Create a session, import from .rdp, OpenSSH, PuTTY, mRemoteNG or MobaXterm, or use quick connect above." Style="{StaticResource Text.Muted}" TextWrapping="Wrap" TextAlignment="Center"/>
-                                <Button Content="New session" Style="{StaticResource Button.Primary}" HorizontalAlignment="Center" Margin="0,12,0,0" Click="OnNewSsh"/>
-                                <Button Content="Import…" HorizontalAlignment="Center" Margin="0,8,0,0" Click="OnImport"/>
+                            <!-- Empty library -->
+                            <StackPanel VerticalAlignment="Center" Margin="26,20" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
+                                <Border Width="58" Height="58" CornerRadius="18" Background="{DynamicResource Brush.AccentSoft}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" HorizontalAlignment="Center">
+                                    <Grid Width="26" Height="26">
+                                        <c:IconView Data="{StaticResource Icon.Terminal}" Foreground="{DynamicResource Brush.Accent}"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="No saved sessions" Style="{StaticResource Text.Subtitle}" HorizontalAlignment="Center" Margin="0,14,0,5"/>
+                                <TextBlock Text="Create your first session, import from .rdp, OpenSSH, PuTTY, mRemoteNG or MobaXterm, or quick connect from the title bar." Style="{StaticResource Text.Muted}" TextAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
+                                    <Button Content="New session" Style="{StaticResource Button.Primary}" Click="OnNewSsh"/>
+                                    <Button Content="Import…" Margin="8,0,0,0" Click="OnImport"/>
+                                </StackPanel>
                             </StackPanel>
 
                             <!-- Search results -->
-                            <Grid Visibility="{Binding IsFiltering, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="No sessions match." Style="{StaticResource Text.Muted}" HorizontalAlignment="Center" Margin="0,24,0,0" Visibility="{Binding NoResults, Converter={StaticResource BoolToVis}}"/>
-                                <ListBox x:Name="ResultsList" ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" BorderThickness="0" Background="Transparent" Margin="6,0,6,6"
-                                         AutomationProperties.Name="Search results" KeyDown="OnExplorerKey" MouseDoubleClick="OnExplorerDoubleClick"
-                                         VirtualizingPanel.IsVirtualizing="True"/>
-                            </Grid>
+                            <DockPanel Visibility="{Binding IsFiltering, Converter={StaticResource BoolToVis}}">
+                                <DockPanel DockPanel.Dock="Top" Margin="8,10,8,6">
+                                    <Border DockPanel.Dock="Right" Background="{DynamicResource Brush.AccentSoft}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="8" Padding="7,1" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Results.Count}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}"/>
+                                    </Border>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <c:IconView Data="{StaticResource Icon.Search}" Width="12" Height="12" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBlock Text="RESULTS" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Brush.TextMuted}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <Border Style="{StaticResource ExplorerSectionCard}" Margin="8,0,8,8">
+                                    <Grid>
+                                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20,24" Visibility="{Binding NoResults, Converter={StaticResource BoolToVis}}">
+                                            <Border Width="48" Height="48" CornerRadius="15" Background="{DynamicResource Brush.SurfaceAlt}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" HorizontalAlignment="Center">
+                                                <Grid Width="22" Height="22">
+                                                    <c:IconView Data="{StaticResource Icon.Search}" Foreground="{DynamicResource Brush.TextFaint}"/>
+                                                </Grid>
+                                            </Border>
+                                            <TextBlock Text="No matching sessions" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,4"/>
+                                            <TextBlock Text="Try a different name, host, tag or filter." Style="{StaticResource Text.Muted}" TextAlignment="Center" FontSize="12"/>
+                                            <Button Content="Clear filters" HorizontalAlignment="Center" Margin="0,10,0,0" Click="OnClearExplorerFilters" AutomationProperties.Name="Clear session filters"/>
+                                        </StackPanel>
+                                        <ListBox x:Name="ResultsList" ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" ItemContainerStyle="{StaticResource ExplorerQuickItem}" Margin="3,5,3,5"
+                                                 AutomationProperties.Name="Search results" KeyDown="OnExplorerKey" MouseDoubleClick="OnExplorerDoubleClick"
+                                                 Visibility="{Binding NoResults, Converter={StaticResource BoolToVisInv}}" VirtualizingPanel.IsVirtualizing="True"/>
+                                    </Grid>
+                                </Border>
+                            </DockPanel>
 
-                            <!-- Tree -->
+                            <!-- Favorites, recent and the folder tree -->
                             <DockPanel x:Name="TreeArea" AllowDrop="True" Drop="OnTreeDropRoot" DragOver="OnTreeDragOver">
                                 <DockPanel.Style>
                                     <Style TargetType="DockPanel">
@@ -366,28 +643,64 @@
                                         </Style.Triggers>
                                     </Style>
                                 </DockPanel.Style>
-                                <Expander DockPanel.Dock="Top" Header="Favorites" IsExpanded="{Binding ShowFavorites}" Margin="8,0,8,4" Visibility="{Binding Favorites.Count, Converter={StaticResource NullToVis}}">
-                                    <ListBox ItemsSource="{Binding Favorites}" BorderThickness="0" Background="Transparent" MaxHeight="170" AutomationProperties.Name="Favorite sessions"
-                                             MouseDoubleClick="OnExplorerDoubleClick" KeyDown="OnExplorerKey" SelectionChanged="OnQuickListSelection"/>
-                                </Expander>
-                                <Expander DockPanel.Dock="Top" Header="Recent" IsExpanded="{Binding ShowRecent}" Margin="8,0,8,4" Visibility="{Binding Recent.Count, Converter={StaticResource NullToVis}}">
-                                    <ListBox ItemsSource="{Binding Recent}" BorderThickness="0" Background="Transparent" MaxHeight="170" AutomationProperties.Name="Recent sessions"
-                                             MouseDoubleClick="OnExplorerDoubleClick" KeyDown="OnExplorerKey" SelectionChanged="OnQuickListSelection"/>
-                                </Expander>
-                                <TreeView x:Name="Tree" ItemsSource="{Binding Roots}" BorderThickness="0" Background="Transparent" Margin="4,0,4,6"
-                                          AutomationProperties.Name="Sessions and folders"
-                                          SelectedItemChanged="OnTreeSelectionChanged" KeyDown="OnExplorerKey" MouseDoubleClick="OnExplorerDoubleClick"
-                                          PreviewMouseLeftButtonDown="OnTreeMouseDown" PreviewMouseMove="OnTreeMouseMove"
-                                          AllowDrop="True" Drop="OnTreeDrop" DragOver="OnTreeDragOver"
-                                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
-                                    <TreeView.ItemContainerStyle>
-                                        <Style TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}">
-                                            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
-                                            <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}"/>
-                                            <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
-                                        </Style>
-                                    </TreeView.ItemContainerStyle>
-                                </TreeView>
+
+                                <Border DockPanel.Dock="Top" Style="{StaticResource ExplorerSectionCard}" Visibility="{Binding Favorites.Count, Converter={StaticResource NullToVis}}" Margin="8,10,8,0">
+                                    <StackPanel>
+                                        <ToggleButton Style="{StaticResource ExplorerSectionHeader}" Tag="{StaticResource Icon.Star}" IsChecked="{Binding ShowFavorites, Mode=TwoWay}" AutomationProperties.Name="Favorites section">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="Favorites" FontWeight="SemiBold" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                                                <Border Background="{DynamicResource Brush.AccentSoft}" CornerRadius="7" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Favorites.Count}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}"/>
+                                                </Border>
+                                            </StackPanel>
+                                        </ToggleButton>
+                                        <ListBox ItemsSource="{Binding Favorites}" ItemContainerStyle="{StaticResource ExplorerQuickItem}" ItemTemplate="{StaticResource QuickSessionTemplate}" MaxHeight="86" Margin="0,0,0,5"
+                                                 Visibility="{Binding ShowFavorites, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Favorite sessions"
+                                                 MouseDoubleClick="OnExplorerDoubleClick" KeyDown="OnExplorerKey" SelectionChanged="OnQuickListSelection"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border DockPanel.Dock="Top" Style="{StaticResource ExplorerSectionCard}" Visibility="{Binding Recent.Count, Converter={StaticResource NullToVis}}" Margin="8,6,8,0">
+                                    <StackPanel>
+                                        <ToggleButton Style="{StaticResource ExplorerSectionHeader}" Tag="{StaticResource Icon.Clock}" IsChecked="{Binding ShowRecent, Mode=TwoWay}" AutomationProperties.Name="Recent section">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="Recent" FontWeight="SemiBold" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                                                <Border Background="{DynamicResource Brush.AccentSoft}" CornerRadius="7" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Recent.Count}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}"/>
+                                                </Border>
+                                            </StackPanel>
+                                        </ToggleButton>
+                                        <ListBox ItemsSource="{Binding Recent}" ItemContainerStyle="{StaticResource ExplorerQuickItem}" ItemTemplate="{StaticResource QuickSessionTemplate}" MaxHeight="86" Margin="0,0,0,5"
+                                                 Visibility="{Binding ShowRecent, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Recent sessions"
+                                                 MouseDoubleClick="OnExplorerDoubleClick" KeyDown="OnExplorerKey" SelectionChanged="OnQuickListSelection"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource ExplorerSectionCard}" Margin="8,10,8,8" Padding="0,0,0,5">
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Top" Padding="12,9,10,7" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding TotalSessions, StringFormat='{}{0} total'}" FontSize="10" Foreground="{DynamicResource Brush.TextFaint}" VerticalAlignment="Center"/>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <c:IconView Data="{StaticResource Icon.Folder}" Width="12" Height="12" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="WORKSPACE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Brush.TextMuted}"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                        <TreeView x:Name="Tree" ItemsSource="{Binding Roots}" Background="Transparent" BorderThickness="0" Margin="3,4,3,4"
+                                                  AutomationProperties.Name="Sessions and folders"
+                                                  SelectedItemChanged="OnTreeSelectionChanged" KeyDown="OnExplorerKey" MouseDoubleClick="OnExplorerDoubleClick"
+                                                  PreviewMouseLeftButtonDown="OnTreeMouseDown" PreviewMouseMove="OnTreeMouseMove"
+                                                  AllowDrop="True" Drop="OnTreeDrop" DragOver="OnTreeDragOver"
+                                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                                            <TreeView.ItemContainerStyle>
+                                                <Style TargetType="TreeViewItem" BasedOn="{StaticResource ExplorerTreeItem}">
+                                                    <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                                                </Style>
+                                            </TreeView.ItemContainerStyle>
+                                        </TreeView>
+                                    </DockPanel>
+                                </Border>
                             </DockPanel>
                         </Grid>
                     </DockPanel>
