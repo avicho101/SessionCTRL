@@ -3,7 +3,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>0.101.0</Version>
+    <Version>0.102.0</Version>
     <Company>SessionCTRL</Company>
     <Product>SessionCTRL</Product>
     <Copyright>Copyright © 2026 Avraham Chocron</Copyright>

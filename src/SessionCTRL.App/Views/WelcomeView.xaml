@@ -183,7 +183,7 @@
                     <StackPanel>
                         <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Shield}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
                         <TextBlock Text="Vault &amp; KeePass" Style="{StaticResource ActionTitle}"/>
-                        <TextBlock Text="Credentials, KeePass import, password generator; copied secrets clear after 30 s" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
+                        <TextBlock Text="Credentials, KeePass import &amp; sync, password generator; copied secrets clear after 30 s" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding OpenShortcutsCommand}" AutomationProperties.Name="Shortcuts">

@@ -79,6 +79,7 @@ public partial class DialogWindow : Window
             case ExportDialog x: x.Accept(Get("Secret"), Get("Confirm")); break;
             case CredentialDialog c: c.Accept(Get("Secret")); break;
             case KeePassImportDialog k: k.Accept(Get("KeePassPassword")); break;
+            case KeePassSyncDialog k: k.Accept(Get("KeePassSyncPassword")); break;
             case KeyboardInteractiveDialog k: k.Accept(k.Echo ? k.Text : Get("Secret")); break;
             case MultiPromptDialog m:
                 m.Accept(boxes.Where(b => b.Tag is PromptField { IsSecret: true }).ToDictionary(b => (PromptField)b.Tag, b => b.Password));

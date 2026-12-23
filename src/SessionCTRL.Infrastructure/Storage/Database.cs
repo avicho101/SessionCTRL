@@ -189,6 +189,7 @@ public sealed class Database
             ALTER TABLE credentials ADD COLUMN password_changed_utc TEXT NULL;
             ALTER TABLE credentials ADD COLUMN last_used_utc TEXT NULL;
             """),
+        (7, "KeePass entry links", "ALTER TABLE credentials ADD COLUMN keepass_uuid TEXT NULL;"),
     };
 
     public static int LatestVersion => Migrations[^1].Version;

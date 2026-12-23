@@ -77,6 +77,7 @@ public sealed partial class CredentialRow : ObservableObject
 }
 
 public sealed record KeePassImportRequest(string Path, string? KeyFile, bool CreateSessions, string Password);
+public sealed record KeePassSyncRequest(string Path, string? KeyFile, string Password, bool CreateIfMissing, bool ImportNew);
 
 /// <summary>Dialog for importing credentials (and optionally sessions) from a KeePass .kdbx database.</summary>
 public sealed partial class KeePassImportDialog : DialogBase<KeePassImportRequest>
@@ -126,6 +127,76 @@ public sealed partial class KeePassImportDialog : DialogBase<KeePassImportReques
         var key = (KeyFilePath ?? "").Trim().Trim('"');
         if (key.Length > 0 && !File.Exists(key)) { Error = "The key file was not found."; return; }
         Complete(new KeePassImportRequest(path, key.Length > 0 ? key : null, CreateSessions, password));
+    }
+}
+
+/// <summary>Dialog for syncing SessionCTRL password credentials into a KeePass .kdbx database (and optionally pulling new entries back).</summary>
+public sealed partial class KeePassSyncDialog : DialogBase<KeePassSyncRequest>
+{
+    private readonly Hub _hub;
+
+    public KeePassSyncDialog(Hub hub, int passwordCount)
+    {
+        _hub = hub;
+        CredentialCount = passwordCount;
+        Title = "Sync to KeePass";
+        Width = 620;
+    }
+
+    public int CredentialCount { get; }
+    public string Summary => $"{CredentialCount} password credential{(CredentialCount == 1 ? "" : "s")} in SessionCTRL. New entries are added to the KeePass database and existing linked entries are updated (name, user name, saved password, URL, notes, folder group, tags and favorite).";
+    public string DatabaseHint => "Existing database: SessionCTRL updates matching entries and leaves unrelated KeePass entries untouched. The original file is backed up as <name>.sessionctrl.bak before saving. New KeePass entries are never deleted.";
+
+    [ObservableProperty] private string _databasePath = "";
+    [ObservableProperty] private string? _keyFilePath;
+    [ObservableProperty] private bool _createIfMissing;
+    [ObservableProperty] private bool _importNew = true;
+    [ObservableProperty] private string? _error;
+
+    [RelayCommand]
+    private void BrowseDatabase()
+    {
+        var files = FilePicker.Open("Choose a KeePass database", "KeePass databases (*.kdbx)|*.kdbx|All files (*.*)|*.*",
+            initialDir: Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+        if (files.Length == 0) return;
+        DatabasePath = files[0];
+        Error = null;
+    }
+
+    [RelayCommand]
+    private void NewDatabase()
+    {
+        var path = FilePicker.Save("Choose where to create the KeePass database", "KeePass databases (*.kdbx)|*.kdbx", "passwords.kdbx");
+        if (string.IsNullOrWhiteSpace(path)) return;
+        DatabasePath = path;
+        CreateIfMissing = true;
+        Error = null;
+    }
+
+    [RelayCommand]
+    private void BrowseKeyFile()
+    {
+        var files = FilePicker.Open("Choose a KeePass key file (optional)", "Key files (*.key;*.keyx)|*.key;*.keyx|All files (*.*)|*.*",
+            initialDir: Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+        if (files.Length > 0) KeyFilePath = files[0];
+    }
+
+    [RelayCommand]
+    private void ClearKeyFile() => KeyFilePath = "";
+
+    partial void OnDatabasePathChanged(string value) => Error = null;
+
+    internal void Accept(string password)
+    {
+        Error = null;
+        var path = (DatabasePath ?? "").Trim().Trim('"');
+        if (path.Length == 0) { Error = "Choose an existing KeePass database file (.kdbx) or create a new one."; return; }
+        var exists = File.Exists(path);
+        if (!exists && !CreateIfMissing) { Error = "The file does not exist. Enable \"Create a new KeePass database if missing\" or choose another file."; return; }
+        var key = (KeyFilePath ?? "").Trim().Trim('"');
+        if (key.Length > 0 && !File.Exists(key)) { Error = "The key file was not found."; return; }
+        if (!exists && string.IsNullOrWhiteSpace(password)) { Error = "Enter a master password for the new KeePass database."; return; }
+        Complete(new KeePassSyncRequest(path, key.Length > 0 ? key : null, password, CreateIfMissing, ImportNew));
     }
 }
 
@@ -738,6 +809,67 @@ public sealed partial class VaultViewModel : TabViewModel
             var message = Core.Security.Redactor.Redact(ex.Message);
             _hub.Log.Warn("keepass", "KeePass import failed: " + message);
             _hub.Notify.Error("KeePass import failed", "Could not open the database. Check the master password, the optional key file and that the file is a KeePass .kdbx database. (" + message + ")");
+        }
+    }
+
+    private List<KeePassSyncItem> BuildKeePassSyncItems()
+    {
+        var list = new List<KeePassSyncItem>();
+        foreach (var p in _hub.Store.Credentials.Where(c => c.Kind == CredentialKind.Password))
+        {
+            var password = _hub.Credentials.HasPassword(p) ? _hub.Credentials.GetPassword(p) : null;
+            if (string.IsNullOrEmpty(password)) password = null;
+            list.Add(new KeePassSyncItem(p.Id, p.Name, p.Username, password, p.Url, p.Notes, p.Folder,
+                (p.Tags ?? new List<string>()).ToList(), p.IsFavorite, p.KeePassUuid));
+        }
+        return list;
+    }
+
+    [RelayCommand]
+    private async Task SyncKeePass()
+    {
+        var count = _hub.Store.Credentials.Count(c => c.Kind == CredentialKind.Password);
+        var request = await _hub.Dialogs.ShowAsync(new KeePassSyncDialog(_hub, count));
+        if (request == null) return;
+        try
+        {
+            var items = BuildKeePassSyncItems();
+            _hub.Notify.Info("Syncing with KeePass…", "Updating the database; a backup of the previous file is kept beside it.");
+            var result = await Task.Run(() => KeePassSync.Sync(request.Path, request.Password, request.KeyFile, items, request.CreateIfMissing, request.ImportNew));
+            foreach (var link in result.Links) _hub.Credentials.SetKeePassUuid(link.Key, link.Value);
+            var imported = 0;
+            var warnings = new List<string>();
+            if (request.ImportNew && result.NewEntries.Count > 0)
+            {
+                var report = _hub.ImportExport.ImportKeePassEntries(result.NewEntries, null, createSessions: false);
+                imported = report.Credentials;
+                warnings.AddRange(report.Warnings);
+            }
+            var name = Path.GetFileName(request.Path);
+            var parts = new List<string>();
+            if (result.DatabaseCreated) parts.Add("created database");
+            if (result.Added > 0) parts.Add($"{result.Added} added");
+            if (result.Updated > 0) parts.Add($"{result.Updated} updated");
+            if (result.Unchanged > 0) parts.Add($"{result.Unchanged} unchanged");
+            if (result.GroupsCreated > 0) parts.Add($"{result.GroupsCreated} new folder group(s)");
+            if (imported > 0) parts.Add($"{imported} imported from KeePass");
+            if (warnings.Count > 0) parts.Add(warnings[0]);
+            var summary = $"{name}: " + (parts.Count > 0 ? string.Join(", ", parts) : "nothing to change") + ".";
+            _hub.Audit.Record(AuditKind.Security, $"Synced vault with KeePass database {name}: added {result.Added}, updated {result.Updated}, unchanged {result.Unchanged}, imported {imported}");
+            LoadCredentials();
+            SetStatus("KeePass sync finished: " + summary);
+            _hub.Notify.Success("KeePass sync finished", summary);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var message = Core.Security.Redactor.Redact(ex.Message);
+            _hub.Log.Warn("keepass", "KeePass sync failed: " + message);
+            string detail;
+            if (ex is IOException) detail = "Could not write the KeePass database. Close KeePass / KeePassXC if it is open, check that the file is writable and try again. (" + message + ")";
+            else if (ex is FileNotFoundException or DirectoryNotFoundException) detail = "The KeePass database or key file was not found. Choose the right .kdbx file or enable creating a new database. (" + message + ")";
+            else detail = "Could not sync the KeePass database. Check the master password, the optional key file and that the file is a valid KeePass .kdbx database. (" + message + ")";
+            _hub.Notify.Error("KeePass sync failed", detail);
+            SetStatus("KeePass sync failed: " + message);
         }
     }
 

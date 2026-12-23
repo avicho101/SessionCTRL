@@ -236,14 +236,15 @@ public class VaultAndTransportTests
     public void VaultMetadataPersistsAndMigratesOldCredentialsTable()
     {
         using var env = new TestEnv();
-        Assert.Equal(6, env.Db.GetSchemaVersion());
-        Assert.Equal(6, Database.LatestVersion);
+        Assert.Equal(7, env.Db.GetSchemaVersion());
+        Assert.Equal(7, Database.LatestVersion);
         var now = DateTimeOffset.UtcNow;
         var profile = new CredentialProfile
         {
             Name = "Prod admin", Username = "admin", Kind = CredentialKind.Password, Folder = "Work/Prod",
             Tags = new List<string> { "prod", "admin" }, Url = "https://admin.example.com", IsFavorite = true,
             CreatedUtc = now.AddDays(-30), PasswordChangedUtc = now.AddDays(-10), LastUsedUtc = now.AddHours(-2),
+            KeePassUuid = "11111111-2222-3333-4444-555555555555",
         };
         var saved = env.Credentials.Save(profile, "S3cret!Password");
         Assert.True(saved.IsFavorite);
@@ -265,6 +266,7 @@ public class VaultAndTransportTests
         Assert.True(loaded.IsFavorite);
         Assert.Equal(saved.CreatedUtc, loaded.CreatedUtc);
         Assert.Equal(saved.PasswordChangedUtc, loaded.PasswordChangedUtc);
+        Assert.Equal("11111111-2222-3333-4444-555555555555", loaded.KeePassUuid);
         Assert.Equal("S3cret!Password", env.Credentials.GetPassword(loaded));
 
         var updatedBefore = fresh.GetCredential(saved.Id)!.UpdatedUtc;
@@ -304,10 +306,11 @@ public class VaultAndTransportTests
             Database.Exec(c, "INSERT INTO credentials (id, name, kind, username, updated_utc) VALUES ('00000000-0000-0000-0000-000000000001', 'Legacy', 0, 'olduser', '2025-01-02T03:04:05.0000000+00:00');", tx);
             Database.Exec(c, "DROP TABLE credentials_old;", tx);
             Database.Exec(c, "DELETE FROM schema_version WHERE version = 6;", tx);
+            Database.Exec(c, "DELETE FROM schema_version WHERE version = 7;", tx);
         });
         var migrated = new Database(path);
-        Assert.Equal(1, migrated.Migrate());
-        Assert.Equal(6, migrated.GetSchemaVersion());
+        Assert.Equal(2, migrated.Migrate());
+        Assert.Equal(7, migrated.GetSchemaVersion());
         var store = new DataStore(migrated);
         store.Load();
         var legacy = Assert.Single(store.Credentials);
@@ -319,7 +322,18 @@ public class VaultAndTransportTests
         Assert.False(legacy.IsFavorite);
         Assert.Null(legacy.PasswordChangedUtc);
         Assert.Null(legacy.LastUsedUtc);
+        Assert.Null(legacy.KeePassUuid);
         Assert.Equal(legacy.UpdatedUtc, legacy.CreatedUtc);
+
+        // Storing a KeePass link only updates the link column, not the edited timestamp or secret.
+        var before = legacy.UpdatedUtc;
+        store.SetCredentialKeePassUuid(legacy.Id, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+        var linked = store.GetCredential(legacy.Id)!;
+        Assert.Equal("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", linked.KeePassUuid);
+        Assert.Equal(before, linked.UpdatedUtc);
+        var reopened = new DataStore(new Database(path));
+        reopened.Load();
+        Assert.Equal("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", reopened.GetCredential(legacy.Id)!.KeePassUuid);
     }
 
     [Fact]

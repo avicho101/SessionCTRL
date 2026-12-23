@@ -1,6 +1,7 @@
 using SessionCTRL.Core;
 using SessionCTRL.Core.ImportExport;
 using SessionCTRL.Core.Models;
+using SessionCTRL.Core.Vault;
 using SessionCTRL.Infrastructure.Security;
 using SessionCTRL.Infrastructure.Ssh;
 using SessionCTRL.Infrastructure.Storage;
@@ -443,8 +444,9 @@ public sealed class ImportExportService
             userName = Truncate(userName, 256) ?? "";
             var title = Truncate(entry.Title, 200) ?? "";
             if (title.Length == 0) title = hasTarget ? host : (userName.Length > 0 ? userName : "KeePass entry");
-            if (_store.Credentials.Any(c => c.Name.Equals(title, StringComparison.OrdinalIgnoreCase)
-                                            && string.Equals(c.Username ?? "", userName, StringComparison.OrdinalIgnoreCase)))
+            if (_store.Credentials.Any(c => (!string.IsNullOrWhiteSpace(entry.Uuid) && string.Equals(c.KeePassUuid, entry.Uuid, StringComparison.OrdinalIgnoreCase))
+                                            || (c.Name.Equals(title, StringComparison.OrdinalIgnoreCase)
+                                                && string.Equals(c.Username ?? "", userName, StringComparison.OrdinalIgnoreCase))))
             {
                 skippedDuplicates++;
                 continue;
@@ -468,6 +470,9 @@ public sealed class ImportExportService
                 Notes = noteLines.Count > 0 ? Truncate(string.Join("\n", noteLines), 4000) : null,
                 Url = Truncate(string.IsNullOrWhiteSpace(entry.Url) ? null : entry.Url.Trim(), 2000),
                 Folder = Truncate(string.IsNullOrWhiteSpace(entry.GroupPath) ? null : entry.GroupPath.Trim(), 200),
+                Tags = TagList.Parse(string.Join(",", entry.Tags ?? Array.Empty<string>())),
+                IsFavorite = entry.IsFavorite,
+                KeePassUuid = string.IsNullOrWhiteSpace(entry.Uuid) ? null : entry.Uuid.Trim(),
             };
             var saved = _credentials.Save(profile, string.IsNullOrEmpty(entry.Password) ? null : entry.Password);
             report.Credentials++;

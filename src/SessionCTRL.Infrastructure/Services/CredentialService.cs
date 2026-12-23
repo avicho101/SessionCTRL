@@ -64,6 +64,9 @@ public sealed class CredentialService
     /// <summary>Marks a credential as just used (copied secret or opened URL) without changing its edited timestamp.</summary>
     public void MarkUsed(Guid id) => _store.TouchCredentialUsed(id);
 
+    /// <summary>Links a credential to its KeePass entry UUID without changing the edited timestamp or secret.</summary>
+    public void SetKeePassUuid(Guid id, string? uuid) => _store.SetCredentialKeePassUuid(id, uuid);
+
     /// <summary>
     /// Imports password entries (from CSV, JSON or KeePass) as credential profiles. Entries whose name and user name
     /// already exist are skipped. Returns the number imported and skipped.

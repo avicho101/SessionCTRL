@@ -550,6 +550,40 @@
         </StackPanel>
     </DataTemplate>
 
+    <DataTemplate DataType="{x:Type vm:KeePassSyncDialog}">
+        <StackPanel>
+            <TextBlock Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Text="{Binding Summary}"/>
+            <TextBlock Text="KeePass database file" Style="{StaticResource Text.Label}" Margin="0,12,0,0"/>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="New database…" Command="{Binding NewDatabaseCommand}" Margin="6,0,0,0" ToolTip="Choose a new .kdbx path to create a KeePass database from the vault"/>
+                <Button DockPanel.Dock="Right" Content="Browse…" Command="{Binding BrowseDatabaseCommand}" Margin="6,0,0,0"/>
+                <TextBox Text="{Binding DatabasePath, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="C:\Users\me\Documents\passwords.kdbx" AutomationProperties.Name="KeePass sync database file"/>
+            </DockPanel>
+            <CheckBox Content="Create a new KeePass database if the file does not exist" IsChecked="{Binding CreateIfMissing}" Margin="0,10,0,0" AutomationProperties.Name="Create new KeePass database if missing"/>
+            <TextBlock Text="Key file (optional)" Style="{StaticResource Text.Label}" Margin="0,10,0,0"/>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Clear" Command="{Binding ClearKeyFileCommand}" Margin="6,0,0,0"/>
+                <Button DockPanel.Dock="Right" Content="Browse…" Command="{Binding BrowseKeyFileCommand}" Margin="6,0,0,0"/>
+                <TextBox Text="{Binding KeyFilePath, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="Leave empty if the database uses only a master password" AutomationProperties.Name="KeePass sync key file (optional)"/>
+            </DockPanel>
+            <TextBlock Text="Master password" Style="{StaticResource Text.Label}" Margin="0,10,0,0"/>
+            <PasswordBox x:Name="KeePassSyncPassword" c:Ui.TrackPassword="True" AutomationProperties.Name="KeePass sync master password"/>
+            <CheckBox Content="Also import new KeePass entries into SessionCTRL (two-way sync)" IsChecked="{Binding ImportNew}" Margin="0,12,0,0" AutomationProperties.Name="Import new KeePass entries two-way"/>
+            <Border Background="{DynamicResource Brush.SurfaceAlt}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap" Text="{Binding DatabaseHint}"/>
+                    <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,5,0,0"
+                               Text="Matching uses the linked KeePass entry UUID, the SessionCTRL.Id custom field, or the same title + user name. Credentials without a saved password keep the existing KeePass password. Synced custom fields: SessionCTRL.Id, SessionCTRL.Favorite, SessionCTRL.Tags."/>
+                </StackPanel>
+            </Border>
+            <TextBlock Style="{StaticResource Text.Error}" Text="{Binding Error}" TextWrapping="Wrap" Visibility="{Binding Error, Converter={StaticResource NullToVis}}" Margin="0,8,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="Sync" Tag="Accept" IsDefault="True" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" MinWidth="88"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:CredentialDialog}">
         <StackPanel>
             <Grid>

@@ -49,36 +49,42 @@
             <TabItem Header="Credential vault">
                 <DockPanel Margin="0,12,0,0">
                     <!-- Toolbar -->
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button Command="{Binding OpenGeneratorCommand}" Margin="0,0,6,0" ToolTip="Generate a strong random password or passphrase"
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Grid>
+                            <TextBox x:Name="CredentialSearchBox" Style="{StaticResource TextBox.Search}" Width="320" HorizontalAlignment="Left"
+                                     Text="{Binding CredentialFilter, UpdateSourceTrigger=PropertyChanged, Delay=100}" c:Ui.Placeholder="Search name, user, URL, folder, tags, notes (Ctrl+F)"
+                                     AutomationProperties.Name="Search credentials"/>
+                            <Button Command="{Binding NewCredentialCommand}" Style="{StaticResource Button.Primary}" HorizontalAlignment="Right" AutomationProperties.Name="New credential">
+                                <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Plus}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="New credential"/></StackPanel>
+                            </Button>
+                        </Grid>
+                        <WrapPanel Margin="0,8,0,0">
+                            <Button Command="{Binding OpenGeneratorCommand}" Margin="0,0,6,4" ToolTip="Generate a strong random password or passphrase"
                                     AutomationProperties.Name="Password generator">
                                 <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Sparkle}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Generator"/></StackPanel>
                             </Button>
-                            <Button Command="{Binding ImportVaultFileCommand}" Margin="0,0,6,0" ToolTip="Import credentials from CSV, JSON or an encrypted SessionCTRL vault export"
+                            <Button Command="{Binding ImportVaultFileCommand}" Margin="0,0,6,4" ToolTip="Import credentials from CSV, JSON or an encrypted SessionCTRL vault export"
                                     AutomationProperties.Name="Import vault file">
                                 <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Import}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Import file…"/></StackPanel>
                             </Button>
-                            <Button Command="{Binding ImportKeePassCommand}" Margin="0,0,6,0" ToolTip="Import credentials (and optionally sessions) from a KeePass or KeePassXC .kdbx database"
+                            <Button Command="{Binding ImportKeePassCommand}" Margin="0,0,6,4" ToolTip="Import credentials (and optionally sessions) from a KeePass or KeePassXC .kdbx database"
                                     AutomationProperties.Name="Import from KeePass">
                                 <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Key}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Import KeePass…"/></StackPanel>
                             </Button>
-                            <Button Command="{Binding ExportEncryptedJsonCommand}" Margin="0,0,6,0" ToolTip="Export the selected credentials (or all) to an encrypted JSON backup protected by a passphrase"
+                            <Button Command="{Binding SyncKeePassCommand}" Margin="0,0,6,4" ToolTip="Add or update your password credentials in a KeePass .kdbx database (creates it if missing); optionally pulls new KeePass entries back into SessionCTRL"
+                                    AutomationProperties.Name="Sync to KeePass">
+                                <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Refresh}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Sync KeePass…"/></StackPanel>
+                            </Button>
+                            <Button Command="{Binding ExportEncryptedJsonCommand}" Margin="0,0,6,4" ToolTip="Export the selected credentials (or all) to an encrypted JSON backup protected by a passphrase"
                                     AutomationProperties.Name="Export encrypted vault">
                                 <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Export}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Export…"/></StackPanel>
                             </Button>
-                            <Button Command="{Binding ExportPlainCsvCommand}" Style="{StaticResource Button.Ghost}" Margin="0,0,8,0" ToolTip="Export a readable CSV with passwords in plain text (asks for confirmation first)"
+                            <Button Command="{Binding ExportPlainCsvCommand}" Style="{StaticResource Button.Ghost}" Margin="0,0,0,4" ToolTip="Export a readable CSV with passwords in plain text (asks for confirmation first)"
                                     AutomationProperties.Name="Export plaintext CSV">
                                 <TextBlock Text="CSV"/>
                             </Button>
-                            <Button Command="{Binding NewCredentialCommand}" Style="{StaticResource Button.Primary}" AutomationProperties.Name="New credential">
-                                <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Plus}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="New credential"/></StackPanel>
-                            </Button>
-                        </StackPanel>
-                        <TextBox x:Name="CredentialSearchBox" Style="{StaticResource TextBox.Search}" Width="300" HorizontalAlignment="Left"
-                                 Text="{Binding CredentialFilter, UpdateSourceTrigger=PropertyChanged, Delay=100}" c:Ui.Placeholder="Search name, user, URL, folder, tags, notes (Ctrl+F)"
-                                 AutomationProperties.Name="Search credentials"/>
-                    </DockPanel>
+                        </WrapPanel>
+                    </StackPanel>
 
                     <!-- Health dashboard, filters and sort -->
                     <Border DockPanel.Dock="Top" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8">

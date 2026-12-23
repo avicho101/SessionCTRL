@@ -151,6 +151,8 @@ public sealed class CredentialProfile
     public DateTimeOffset? PasswordChangedUtc { get; set; }
     /// <summary>Last time the credential was copied/used, for the "Recently used" view.</summary>
     public DateTimeOffset? LastUsedUtc { get; set; }
+    /// <summary>UUID of the linked entry in a KeePass (.kdbx) database, when synced or imported. Never a secret.</summary>
+    public string? KeePassUuid { get; set; }
     public DateTimeOffset UpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
 
     public CredentialProfile Clone()

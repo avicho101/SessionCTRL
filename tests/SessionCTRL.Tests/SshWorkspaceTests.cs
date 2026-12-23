@@ -49,8 +49,8 @@ public class SshWorkspaceTests
                 cmd.ExecuteNonQuery();
             }
             var db = new Database(path);
-            Assert.Equal(3, db.Migrate()); // pin column (4) + sync jobs (5) + vault metadata (6)
-            Assert.Equal(6, db.GetSchemaVersion());
+            Assert.Equal(4, db.Migrate()); // pin column (4) + sync jobs (5) + vault metadata (6) + KeePass links (7)
+            Assert.Equal(7, db.GetSchemaVersion());
             using (var c = new SqliteConnection($"Data Source={path}"))
             {
                 c.Open();
