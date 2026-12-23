@@ -8,7 +8,7 @@
     <Border Margin="12" CornerRadius="12" Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1">
         <Border.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.35" Color="{DynamicResource Color.Shadow}"/></Border.Effect>
         <DockPanel Margin="10">
-            <TextBox x:Name="Query" DockPanel.Dock="Top" Style="{StaticResource TextBox.Search}" FontSize="15" Height="40"
+            <TextBox x:Name="Query" DockPanel.Dock="Top" Style="{StaticResource TextBox.Search}" FontSize="{DynamicResource Fs.15}" Height="40"
                      c:Ui.Placeholder="Type a command, session or snippet.  &gt; commands only, @ sessions, # snippets"
                      AutomationProperties.Name="Search commands, sessions and snippets" TextChanged="OnQueryChanged" PreviewKeyDown="OnQueryKey"/>
             <TextBlock x:Name="EmptyText" DockPanel.Dock="Top" Text="No matches." Style="{StaticResource Text.Muted}" Margin="8,12,8,6" Visibility="Collapsed"/>

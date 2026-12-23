@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
         SizeToContent="Height" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
-        FontFamily="{DynamicResource Font.Ui}" FontSize="13" Foreground="{DynamicResource Brush.Text}"
+        FontFamily="{DynamicResource Font.Ui}" FontSize="{DynamicResource Fs.13}" Foreground="{DynamicResource Brush.Text}"
         TextOptions.TextFormattingMode="Display" UseLayoutRounding="True"
         Title="{Binding Title}">
     <Border Margin="16" Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="12">

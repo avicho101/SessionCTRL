@@ -10,7 +10,31 @@
     <sys:Double x:Key="Size.Small">11.5</sys:Double>
     <sys:Double x:Key="Size.Title">20</sys:Double>
     <sys:Double x:Key="Size.Subtitle">15</sys:Double>
+    <sys:Double x:Key="Fs.9">9</sys:Double>
+    <sys:Double x:Key="Fs.9_5">9.5</sys:Double>
+    <sys:Double x:Key="Fs.10">10</sys:Double>
+    <sys:Double x:Key="Fs.10_5">10.5</sys:Double>
+    <sys:Double x:Key="Fs.11">11</sys:Double>
+    <sys:Double x:Key="Fs.11_5">11.5</sys:Double>
+    <sys:Double x:Key="Fs.12">12</sys:Double>
+    <sys:Double x:Key="Fs.12_5">12.5</sys:Double>
+    <sys:Double x:Key="Fs.13">13</sys:Double>
+    <sys:Double x:Key="Fs.13_2">13.2</sys:Double>
+    <sys:Double x:Key="Fs.13_5">13.5</sys:Double>
+    <sys:Double x:Key="Fs.14">14</sys:Double>
+    <sys:Double x:Key="Fs.15">15</sys:Double>
+    <sys:Double x:Key="Fs.15_5">15.5</sys:Double>
+    <sys:Double x:Key="Fs.16">16</sys:Double>
+    <sys:Double x:Key="Fs.16_5">16.5</sys:Double>
+    <sys:Double x:Key="Fs.17">17</sys:Double>
+    <sys:Double x:Key="Fs.18">18</sys:Double>
+    <sys:Double x:Key="Fs.19">19</sys:Double>
+    <sys:Double x:Key="Fs.20">20</sys:Double>
+    <sys:Double x:Key="Fs.21">21</sys:Double>
+    <sys:Double x:Key="Fs.22">22</sys:Double>
+    <sys:Double x:Key="Fs.24">24</sys:Double>
     <sys:Double x:Key="Row.Height">30</sys:Double>
+    <sys:Double x:Key="ExplorerQuickMaxHeight">86</sys:Double>
     <Thickness x:Key="Pad.Control">10,6,10,6</Thickness>
     <CornerRadius x:Key="Radius">8</CornerRadius>
     <CornerRadius x:Key="Radius.Large">14</CornerRadius>
@@ -63,7 +87,7 @@
         <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
     </Style>
     <Style x:Key="Text.Section" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="FontSize" Value="{DynamicResource Fs.11}"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextFaint}"/>
         <Setter Property="Margin" Value="0,14,0,6"/>
@@ -251,7 +275,7 @@
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}"/>
         <Setter Property="Padding" Value="10,3"/>
         <Setter Property="Margin" Value="0,0,5,0"/>
-        <Setter Property="FontSize" Value="11.5"/>
+        <Setter Property="FontSize" Value="{DynamicResource Fs.11_5}"/>
         <Setter Property="FontWeight" Value="Medium"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
@@ -602,7 +626,7 @@
 
     <Style TargetType="GridViewColumnHeader">
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
-        <Setter Property="FontSize" Value="11.5"/>
+        <Setter Property="FontSize" Value="{DynamicResource Fs.11_5}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="GridViewColumnHeader">
@@ -784,7 +808,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ToolTip">
                     <Border Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="8" Padding="10,6" MaxWidth="420">
-                        <ContentPresenter TextElement.FontSize="12">
+                        <ContentPresenter TextElement.FontSize="{DynamicResource Fs.12}">
                             <ContentPresenter.Resources>
                                 <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
                             </ContentPresenter.Resources>
@@ -831,7 +855,7 @@
                                 </Grid>
                                 <c:IconView x:Name="Chk" Grid.Column="0" Data="{StaticResource Icon.Check}" Width="13" Height="13" Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Left" Visibility="Collapsed"/>
                                 <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource Brush.TextFaint}" Margin="24,0,0,0" VerticalAlignment="Center" FontSize="11.5"/>
+                                <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource Brush.TextFaint}" Margin="24,0,0,0" VerticalAlignment="Center" FontSize="{DynamicResource Fs.11_5}"/>
                                 <c:IconView x:Name="Sub" Grid.Column="3" Data="{StaticResource Icon.ChevronRight}" Width="11" Height="11" Margin="8,0,0,0" Visibility="Collapsed" Foreground="{DynamicResource Brush.TextMuted}"/>
                             </Grid>
                         </Border>
@@ -979,7 +1003,7 @@
         <Setter Property="RowHeaderWidth" Value="0"/>
         <Setter Property="RowHeight" Value="36"/>
         <Setter Property="ColumnHeaderHeight" Value="34"/>
-        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="FontSize" Value="{DynamicResource Fs.12_5}"/>
         <Setter Property="EnableRowVirtualization" Value="True"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
@@ -989,7 +1013,7 @@
     <Style TargetType="DataGridColumnHeader">
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
         <Setter Property="Background" Value="{DynamicResource Brush.SurfaceAlt}"/>
-        <Setter Property="FontSize" Value="10.5"/>
+        <Setter Property="FontSize" Value="{DynamicResource Fs.10_5}"/>
         <Setter Property="FontWeight" Value="Bold"/>
         <Setter Property="Padding" Value="10,0"/>
         <Setter Property="HorizontalContentAlignment" Value="Left"/>

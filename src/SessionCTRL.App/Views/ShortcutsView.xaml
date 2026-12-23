@@ -88,13 +88,13 @@
         <Border Background="{DynamicResource Brush.Chrome}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="26,20,26,16">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Style="{StaticResource Button.Ghost}" Command="{Binding PasteLinkCommand}" ToolTip="Add the link currently on the clipboard" Margin="0,0,8,0">
+                    <Button Style="{StaticResource Button.Ghost}" Command="{Binding PasteLinkCommand}" ToolTip="Add the link currently on the clipboard" AutomationProperties.Name="Paste link" Margin="0,0,8,0">
                         <StackPanel Orientation="Horizontal">
                             <c:IconView Data="{StaticResource Icon.Link}" Width="13" Height="13" Margin="0,0,6,0"/>
                             <TextBlock Text="Paste link"/>
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource Button.Primary}" Command="{Binding NewCommand}" ToolTip="Create a shortcut manually">
+                    <Button Style="{StaticResource Button.Primary}" Command="{Binding NewCommand}" ToolTip="Create a shortcut manually" AutomationProperties.Name="New shortcut">
                         <StackPanel Orientation="Horizontal">
                             <c:IconView Data="{StaticResource Icon.Plus}" Width="12" Height="12" Margin="0,0,6,0"/>
                             <TextBlock Text="New shortcut"/>
@@ -104,13 +104,13 @@
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">
                         <c:IconView Data="{StaticResource Icon.Bookmark}" Width="22" Height="22" Margin="0,0,9,0" Foreground="{DynamicResource Brush.Accent}"/>
-                        <TextBlock Text="Shortcuts" Style="{StaticResource Text.Title}" FontSize="22" VerticalAlignment="Center"/>
+                        <TextBlock Text="Links and Shortcuts" Style="{StaticResource Text.Title}" FontSize="{DynamicResource Fs.22}" VerticalAlignment="Center"/>
                         <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.AccentSoft}" Margin="10,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="{Binding CountLabel}" Style="{StaticResource Text.Small}"/>
                         </Border>
                     </StackPanel>
                     <TextBlock Style="{StaticResource Text.Muted}" Margin="0,6,0,0" TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left"
-                               Text="Links, files, folders and PowerShell commands in one visual deck. Drag a URL straight from your browser's address bar and drop it anywhere on this page — SessionCTRL captures the title, favicon and a live screenshot."/>
+                               Text="Links, files, folders and PowerShell commands in one visual deck. Categorize them into groups, and drag a link straight from your browser's address bar (or a .url shortcut) onto this page — SessionCTRL recognizes it as a Link and captures the title, favicon and a live screenshot."/>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -119,14 +119,18 @@
         <Border Grid.Row="1" Background="{DynamicResource Brush.Window}" Padding="26,12,26,4">
             <DockPanel>
                 <TextBox DockPanel.Dock="Right" Width="250" Style="{StaticResource TextBox.Search}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=140}"
-                         c:Ui.Placeholder="Search shortcuts" c:Ui.Icon="{StaticResource Icon.Search}" AutomationProperties.Name="Search shortcuts"/>
-                <ListBox ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" ItemContainerStyle="{StaticResource PillItem}" BorderThickness="0" Background="Transparent"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Shortcut filters">
-                    <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate><TextBlock Text="{Binding Label}" FontSize="12" VerticalAlignment="Center"/></DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
+                         c:Ui.Placeholder="Search links and shortcuts" c:Ui.Icon="{StaticResource Icon.Search}" AutomationProperties.Name="Search links and shortcuts"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <ListBox ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" ItemContainerStyle="{StaticResource PillItem}" BorderThickness="0" Background="Transparent"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Shortcut filters">
+                        <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding Label}" FontSize="{DynamicResource Fs.12}" VerticalAlignment="Center"/></DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <ComboBox ItemsSource="{Binding CategoryFilters}" SelectedItem="{Binding SelectedCategoryFilter}" DisplayMemberPath="Label"
+                              AutomationProperties.Name="Filter by category" ToolTip="Filter links and shortcuts by category" MinWidth="170" Margin="14,0,10,0"/>
+                </StackPanel>
             </DockPanel>
         </Border>
 
@@ -155,11 +159,16 @@
                                                         <Border Width="48" Height="48" CornerRadius="14" Background="#33FFFFFF" HorizontalAlignment="Center">
                                                             <Grid>
                                                                 <c:IconView Data="{Binding IconKey, Converter={StaticResource ResKey}}" Width="25" Height="25" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                                <TextBlock Text="{Binding Initial}" Foreground="#CCFFFFFF" FontSize="12" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,5,3"/>
+                                                                <TextBlock Text="{Binding Initial}" Foreground="#CCFFFFFF" FontSize="{DynamicResource Fs.12}" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,5,3"/>
                                                             </Grid>
                                                         </Border>
                                                     </StackPanel>
                                                 </Grid>
+                                                <!-- Category badge -->
+                                                <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="7" CornerRadius="8" Background="#B30B1220" BorderBrush="#33FFFFFF" BorderThickness="1" Padding="7,2" Panel.ZIndex="2"
+                                                        Visibility="{Binding HasCategory, Converter={StaticResource BoolToVis}}" ToolTip="{Binding CategoryLabel}">
+                                                    <TextBlock Text="{Binding CategoryLabel}" Foreground="#F2F7FF" FontSize="{DynamicResource Fs.10_5}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="112"/>
+                                                </Border>
                                                 <!-- Action buttons -->
                                                 <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="7" CornerRadius="10" Background="#8C0B1220" Padding="2" Panel.ZIndex="2">
                                                     <StackPanel Orientation="Horizontal">
@@ -186,7 +195,7 @@
                                                 </Grid>
                                             </Border>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="{DynamicResource Fs.13_5}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
                                                 <TextBlock Text="{Binding Detail}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" ToolTip="{Binding Detail}"/>
                                             </StackPanel>
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="6,1,0,0">
@@ -220,7 +229,7 @@
                     </StackPanel>
                 </Border>
                 <TextBlock Style="{StaticResource Text.Small}" TextAlignment="Center" Margin="0,12,0,0" TextWrapping="Wrap"
-                           Text="Tip: in Chrome, Edge, Firefox or Opera, drag the padlock / site icon or the address-bar URL onto this page."/>
+                           Text="Tip: in Chrome, Edge, Firefox or Opera, drag the padlock / site icon or the address-bar URL onto this page. Use Category in Edit to group links and filter them above."/>
             </StackPanel>
         </Grid>
 
@@ -233,8 +242,8 @@
                     <Border Width="62" Height="62" CornerRadius="18" Background="#33FFFFFF" HorizontalAlignment="Center">
                         <c:IconView Data="{StaticResource Icon.Link}" Width="30" Height="30" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <TextBlock Text="Drop to add shortcut" Foreground="White" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,4"/>
-                    <TextBlock Text="Release the link anywhere on this page — SessionCTRL saves it with a screenshot preview." Foreground="#D6E2F0" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="380"/>
+                    <TextBlock Text="Drop to add link or shortcut" Foreground="White" FontSize="{DynamicResource Fs.20}" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,4"/>
+                    <TextBlock Text="Release a link from your browser or a .url shortcut anywhere on this page — SessionCTRL saves it as a Link with a screenshot preview." Foreground="#D6E2F0" FontSize="{DynamicResource Fs.12_5}" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="390"/>
                 </StackPanel>
             </Border>
         </Grid>
@@ -256,9 +265,15 @@
                         <ComboBox Grid.Column="1" ItemsSource="{Binding KindOptions}" SelectedItem="{Binding EditKind}" DisplayMemberPath="Label" AutomationProperties.Name="Shortcut type"/>
                     </Grid>
                     <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="Category" Style="{StaticResource Text.Label}" Margin="0,7,0,0"/>
+                        <ComboBox Grid.Column="1" IsEditable="True" ItemsSource="{Binding Categories}" Text="{Binding EditCategory, UpdateSourceTrigger=PropertyChanged}"
+                                  AutomationProperties.Name="Shortcut category" ToolTip="Pick an existing category or type a new one (optional)"/>
+                    </Grid>
+                    <Grid Margin="0,10,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBlock Text="{Binding TargetLabel}" Style="{StaticResource Text.Label}" Margin="0,7,0,0"/>
-                        <TextBox Grid.Column="1" Text="{Binding EditTarget, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="{Binding TargetPlaceholder}" FontFamily="{StaticResource Font.Mono}" FontSize="12.5" AutomationProperties.Name="Shortcut target"/>
+                        <TextBox Grid.Column="1" Text="{Binding EditTarget, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="{Binding TargetPlaceholder}" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.12_5}" AutomationProperties.Name="Shortcut target"/>
                         <Button Grid.Column="2" Content="Browse…" Style="{StaticResource Button.Ghost}" Command="{Binding BrowseTargetCommand}" Margin="6,0,0,0" Visibility="{Binding CanBrowse, Converter={StaticResource BoolToVis}}"/>
                     </Grid>
                     <Grid Margin="0,10,0,0">

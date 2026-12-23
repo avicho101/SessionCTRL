@@ -10,7 +10,7 @@
         <Border Style="{StaticResource Card}" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="430" Padding="36,30" Margin="24">
             <StackPanel>
                 <Image Source="/Assets/Logo.png" Width="92" Height="92" HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="SessionCTRL logo"/>
-                <TextBlock Text="SessionCTRL is locked" Style="{StaticResource Text.Brand}" FontSize="20" HorizontalAlignment="Center" Margin="0,16,0,6"/>
+                <TextBlock Text="SessionCTRL is locked" Style="{StaticResource Text.Brand}" FontSize="{DynamicResource Fs.20}" HorizontalAlignment="Center" Margin="0,16,0,6"/>
                 <TextBlock Text="Your sessions are still running. Verify with Windows Hello to continue." Style="{StaticResource Text.Muted}" TextWrapping="Wrap" TextAlignment="Center"/>
                 <Button x:Name="UnlockButton" Content="Unlock" Style="{StaticResource Button.Primary}" HorizontalAlignment="Center" MinWidth="148" Margin="0,22,0,0" Click="OnUnlock" IsDefault="True"/>
                 <TextBlock x:Name="ErrorText" Style="{StaticResource Text.Error}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,12,0,0" Visibility="Collapsed"/>

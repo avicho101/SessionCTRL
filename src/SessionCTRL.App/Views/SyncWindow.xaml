@@ -26,7 +26,7 @@
                         <c:IconView Data="{StaticResource Icon.Transfer}" Width="19" Height="19" Foreground="{DynamicResource Brush.Accent}"/>
                     </Border>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Folder sync / mirror" Style="{StaticResource Text.Brand}" FontSize="19"/>
+                        <TextBlock Text="Folder sync / mirror" Style="{StaticResource Text.Brand}" FontSize="{DynamicResource Fs.19}"/>
                         <TextBlock Text="Preview one-way changes, then copy new and changed files. Saved jobs can be run again at any time." Style="{StaticResource Text.Small}"/>
                     </StackPanel>
                 </StackPanel>
@@ -124,7 +124,7 @@
                                     <TextBox Text="{Binding EditLocalFolder, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Local sync folder" c:Ui.Placeholder="C:\Users\me\site"/>
                                 </DockPanel>
                             </StackPanel>
-                            <TextBlock Grid.Column="1" Text="⇄" VerticalAlignment="Bottom" Margin="4,0,4,7" FontSize="16" Foreground="{DynamicResource Brush.TextMuted}"/>
+                            <TextBlock Grid.Column="1" Text="⇄" VerticalAlignment="Bottom" Margin="4,0,4,7" FontSize="{DynamicResource Fs.16}" Foreground="{DynamicResource Brush.TextMuted}"/>
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="Remote folder on the server" Style="{StaticResource FieldLabel}"/>
                                 <TextBox Text="{Binding EditRemoteFolder, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource Font.Mono}" AutomationProperties.Name="Remote sync folder" c:Ui.Placeholder="/var/www/site"/>
@@ -205,7 +205,7 @@
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="{Binding Action}" FontWeight="SemiBold" FontSize="12">
+                                            <TextBlock Grid.Column="0" Text="{Binding Action}" FontWeight="SemiBold" FontSize="{DynamicResource Fs.12}">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
                                                         <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}"/>
@@ -215,7 +215,7 @@
                                                     </Style>
                                                 </TextBlock.Style>
                                             </TextBlock>
-                                            <TextBlock Grid.Column="1" Text="{Binding RelativePath}" FontFamily="{StaticResource Font.Mono}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding RelativePath}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding RelativePath}" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.12}" TextTrimming="CharacterEllipsis" ToolTip="{Binding RelativePath}"/>
                                             <TextBlock Grid.Column="2" Text="{Binding Detail}" Style="{StaticResource Text.Small}" Margin="12,0,0,0" VerticalAlignment="Center"/>
                                         </Grid>
                                     </DataTemplate>

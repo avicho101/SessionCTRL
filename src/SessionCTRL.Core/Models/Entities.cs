@@ -248,6 +248,8 @@ public sealed class Shortcut
     public string Target { get; set; } = "";
     public ShortcutKind Kind { get; set; } = ShortcutKind.Url;
     public string? Description { get; set; }
+    /// <summary>Optional category/group shown on the card and used to filter the Links and Shortcuts deck.</summary>
+    public string? Category { get; set; }
     /// <summary>True while the name is still generated from the title/host and may be refreshed by a preview.</summary>
     public bool NameIsAuto { get; set; }
     public byte[]? IconPng { get; set; }
@@ -260,7 +262,7 @@ public sealed class Shortcut
 
     public Shortcut Clone() => new()
     {
-        Id = Id, Name = Name, Target = Target, Kind = Kind, Description = Description, NameIsAuto = NameIsAuto,
+        Id = Id, Name = Name, Target = Target, Kind = Kind, Description = Description, Category = Category, NameIsAuto = NameIsAuto,
         IconPng = IconPng?.ToArray(), ThumbnailPng = ThumbnailPng?.ToArray(), IsFavorite = IsFavorite, SortOrder = SortOrder,
         CreatedUtc = CreatedUtc, LastOpenedUtc = LastOpenedUtc, OpenCount = OpenCount,
     };

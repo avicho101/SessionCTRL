@@ -5,15 +5,15 @@
              xmlns:l="clr-namespace:ADUserStatus.Infrastructure">
     <UserControl.Resources>
         <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource Text.Small}">
-            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="FontSize" Value="{DynamicResource Fs.10_5}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Margin" Value="0,0,0,4"/>
         </Style>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
         <StackPanel Margin="0,16,0,22" MaxWidth="860" HorizontalAlignment="Left">
-            <TextBlock Text="{l:T Nav.Settings}" Style="{StaticResource Text.Title}" FontSize="21"/>
-            <TextBlock Text="{l:T Settings.Subtitle}" Style="{StaticResource Text.Muted}" FontSize="12.5" Margin="0,4,0,14"/>
+            <TextBlock Text="{l:T Nav.Settings}" Style="{StaticResource Text.Title}" FontSize="{DynamicResource Fs.21}"/>
+            <TextBlock Text="{l:T Settings.Subtitle}" Style="{StaticResource Text.Muted}" FontSize="{DynamicResource Fs.12_5}" Margin="0,4,0,14"/>
 
             <!-- Directory connection -->
             <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="18,16">

@@ -30,7 +30,7 @@
             </Setter>
         </Style>
         <Style x:Key="SectionLabel" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="FontSize" Value="{DynamicResource Fs.10_5}"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
             <Setter Property="Margin" Value="0,12,0,3"/>
@@ -52,7 +52,7 @@
                     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                         <Grid>
                             <TextBox x:Name="CredentialSearchBox" Style="{StaticResource TextBox.Search}" Width="320" HorizontalAlignment="Left"
-                                     Text="{Binding CredentialFilter, UpdateSourceTrigger=PropertyChanged, Delay=100}" c:Ui.Placeholder="Search name, user, URL, folder, tags, notes (Ctrl+F)"
+                                     Text="{Binding CredentialFilter, UpdateSourceTrigger=PropertyChanged, Delay=100}" c:Ui.Placeholder="Search credentials (Ctrl+F)"
                                      AutomationProperties.Name="Search credentials"/>
                             <Button Command="{Binding NewCredentialCommand}" Style="{StaticResource Button.Primary}" HorizontalAlignment="Right" AutomationProperties.Name="New credential">
                                 <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Plus}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="New credential"/></StackPanel>
@@ -93,7 +93,7 @@
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                                     <Border Background="{DynamicResource Brush.AccentSoft}" CornerRadius="8" Padding="10,4" Margin="0,0,10,0" ToolTip="Overall vault health score">
                                         <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding HealthScore}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,6,0"/>
+                                            <TextBlock Text="{Binding HealthScore}" FontSize="{DynamicResource Fs.18}" FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,6,0"/>
                                             <TextBlock Text="{Binding HealthScoreLabel}" VerticalAlignment="Bottom" FontWeight="SemiBold" Margin="0,0,0,2"/>
                                         </StackPanel>
                                     </Border>
@@ -110,7 +110,7 @@
                             <ListBox ItemsSource="{Binding HealthFilters}" SelectedItem="{Binding SelectedHealthFilter}" ItemContainerStyle="{StaticResource PillItem}" BorderThickness="0" Background="Transparent" Margin="0,8,0,0"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Password health filters">
                                 <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
-                                <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" FontSize="12" ToolTip="{Binding ToolTip}"/></DataTemplate></ListBox.ItemTemplate>
+                                <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" FontSize="{DynamicResource Fs.12}" ToolTip="{Binding ToolTip}"/></DataTemplate></ListBox.ItemTemplate>
                             </ListBox>
                             <TextBlock Text="{Binding CredentialStatus}" Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.Accent}" Margin="2,8,0,0" TextWrapping="Wrap"
                                        Visibility="{Binding CredentialStatus, Converter={StaticResource NullToVis}}"/>
@@ -184,7 +184,7 @@
                                             <GridViewColumn Width="34">
                                                 <GridViewColumn.CellTemplate><DataTemplate>
                                                     <Button Content="{Binding FavoriteGlyph}" Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                                            Style="{StaticResource Button.Ghost}" Width="26" Height="24" MinHeight="24" Padding="0" FontSize="14" ToolTip="{Binding FavoriteLabel}"
+                                                            Style="{StaticResource Button.Ghost}" Width="26" Height="24" MinHeight="24" Padding="0" FontSize="{DynamicResource Fs.14}" ToolTip="{Binding FavoriteLabel}"
                                                             AutomationProperties.Name="{Binding Name, StringFormat='Pin or unpin {0}'}"/>
                                                 </DataTemplate></GridViewColumn.CellTemplate>
                                             </GridViewColumn>
@@ -205,7 +205,7 @@
                                             <GridViewColumn Header="Type" Width="82" DisplayMemberBinding="{Binding KindText}"/>
                                             <GridViewColumn Header="Health" Width="84">
                                                 <GridViewColumn.CellTemplate><DataTemplate>
-                                                    <TextBlock Text="{Binding HealthLabel}" FontWeight="SemiBold" FontSize="12">
+                                                    <TextBlock Text="{Binding HealthLabel}" FontWeight="SemiBold" FontSize="{DynamicResource Fs.12}">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
                                                                 <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
@@ -250,10 +250,10 @@
                                             <TextBlock Text="{Binding SelectedCredential.Name}" Style="{StaticResource Text.Subtitle}" TextWrapping="Wrap"/>
                                             <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
                                                 <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.SurfaceAlt}" Margin="0,0,6,0">
-                                                    <TextBlock Text="{Binding SelectedKindText}" FontSize="11" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding SelectedKindText}" FontSize="{DynamicResource Fs.11}" FontWeight="SemiBold"/>
                                                 </Border>
                                                 <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.AccentSoft}">
-                                                    <TextBlock Text="{Binding SelectedHealthLabel}" FontSize="11" FontWeight="SemiBold">
+                                                    <TextBlock Text="{Binding SelectedHealthLabel}" FontSize="{DynamicResource Fs.11}" FontWeight="SemiBold">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
                                                                 <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}"/>
@@ -282,7 +282,7 @@
                                                     <Button Content="{Binding RevealButtonText}" Command="{Binding ToggleRevealPasswordCommand}" Padding="9,3" MinHeight="26" Margin="0,0,6,0" ToolTip="Reveal or mask the saved password" AutomationProperties.Name="Reveal or hide password"/>
                                                     <Button Content="Copy" Command="{Binding CopyPasswordCommand}" Padding="9,3" MinHeight="26" ToolTip="Copy password; clipboard clears after 30 seconds" AutomationProperties.Name="Copy password"/>
                                                 </StackPanel>
-                                                <TextBlock Text="{Binding PasswordDisplay}" FontFamily="{StaticResource Font.Mono}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding PasswordDisplay}" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.13}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                                             </DockPanel>
                                             <TextBlock Text="{Binding SelectedHealthDetail}" Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,5,0,0"/>
                                             <TextBlock Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.TextFaint}" TextWrapping="Wrap" Margin="0,2,0,0"
@@ -290,7 +290,7 @@
 
                                             <StackPanel Visibility="{Binding SelectedHasUrl, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock Text="URL" Style="{StaticResource SectionLabel}"/>
-                                                <TextBlock Text="{Binding SelectedUrlText}" TextWrapping="Wrap" FontFamily="{StaticResource Font.Mono}" FontSize="12"/>
+                                                <TextBlock Text="{Binding SelectedUrlText}" TextWrapping="Wrap" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.12}"/>
                                                 <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
                                                     <Button Content="Copy URL" Command="{Binding CopyUrlCommand}" Padding="9,3" MinHeight="26" Margin="0,0,6,0" AutomationProperties.Name="Copy URL"/>
                                                     <Button Content="Open in browser" Command="{Binding OpenUrlCommand}" Padding="9,3" MinHeight="26" AutomationProperties.Name="Open URL in browser"/>

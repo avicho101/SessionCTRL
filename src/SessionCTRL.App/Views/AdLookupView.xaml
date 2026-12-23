@@ -15,7 +15,7 @@
             <Setter Property="Margin" Value="0,0,10,0"/>
         </Style>
         <Style x:Key="CardTitleText" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontSize" Value="{DynamicResource Fs.14}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -28,8 +28,8 @@
                     <ColumnDefinition Width="112"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" VerticalAlignment="Top" FontSize="12"/>
-                <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="12.5">
+                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" VerticalAlignment="Top" FontSize="{DynamicResource Fs.12}"/>
+                <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="{DynamicResource Fs.12_5}">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
@@ -51,8 +51,8 @@
         <StackPanel Margin="0,16,0,22">
 
             <!-- title + search -->
-            <TextBlock Text="{l:T Nav.Lookup}" Style="{StaticResource Text.Title}" FontSize="21"/>
-            <TextBlock Text="{l:T Lookup.Subtitle}" Style="{StaticResource Text.Muted}" FontSize="12.5" Margin="0,4,0,16"/>
+            <TextBlock Text="{l:T Nav.Lookup}" Style="{StaticResource Text.Title}" FontSize="{DynamicResource Fs.21}"/>
+            <TextBlock Text="{l:T Lookup.Subtitle}" Style="{StaticResource Text.Muted}" FontSize="{DynamicResource Fs.12_5}" Margin="0,4,0,16"/>
 
             <Grid Margin="0,0,0,16">
                 <Grid.ColumnDefinitions>
@@ -61,7 +61,7 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <Grid>
-                    <TextBox x:Name="SearchBox" Style="{StaticResource TextBox.Search}" Height="40" FontSize="14" Padding="34,8,12,8"
+                    <TextBox x:Name="SearchBox" Style="{StaticResource TextBox.Search}" Height="40" FontSize="{DynamicResource Fs.14}" Padding="34,8,12,8"
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                              c:Ui.Placeholder="{l:T Lookup.Placeholder}" AutomationProperties.Name="User name"
                              PreviewKeyDown="SearchBox_PreviewKeyDown"/>
@@ -76,11 +76,11 @@
                                         <DockPanel Margin="2,1">
                                             <Border DockPanel.Dock="Right" Style="{StaticResource Badge}" Background="{DynamicResource Brush.DangerSoft}" BorderBrush="{DynamicResource Brush.Danger}" VerticalAlignment="Center"
                                                     Visibility="{Binding IsEnabled, Converter={StaticResource BoolToVisInv}}">
-                                                <TextBlock Text="{l:T State.Disabled}" FontSize="10.5" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold"/>
+                                                <TextBlock Text="{l:T State.Disabled}" FontSize="{DynamicResource Fs.10_5}" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold"/>
                                             </Border>
                                             <StackPanel>
                                                 <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"/>
-                                                <TextBlock Foreground="{DynamicResource Brush.TextMuted}" FontSize="11.5">
+                                                <TextBlock Foreground="{DynamicResource Brush.TextMuted}" FontSize="{DynamicResource Fs.11_5}">
                                                     <Run Text="{Binding SamAccountName, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding Department, Mode=OneWay}"/>
                                                 </TextBlock>
                                             </StackPanel>
@@ -105,7 +105,7 @@
             <Border Style="{StaticResource Card}" Visibility="{Binding NotFoundText, Converter={StaticResource NullToVis}}" Margin="0,0,0,14" Padding="16,13">
                 <StackPanel Orientation="Horizontal">
                     <c:IconView Data="{StaticResource Icon.Warning}" Width="18" Height="18" Foreground="{DynamicResource Brush.Warning}" VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding NotFoundText}" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="13" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding NotFoundText}" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="{DynamicResource Fs.13}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
 
@@ -117,7 +117,7 @@
                             <c:IconView Data="{StaticResource Icon.AdUser}" Foreground="{DynamicResource Brush.Accent}"/>
                         </Grid>
                     </Border>
-                    <TextBlock Text="{l:T Lookup.EmptyTitle}" Style="{StaticResource Text.Subtitle}" FontSize="17" HorizontalAlignment="Center" Margin="0,14,0,6"/>
+                    <TextBlock Text="{l:T Lookup.EmptyTitle}" Style="{StaticResource Text.Subtitle}" FontSize="{DynamicResource Fs.17}" HorizontalAlignment="Center" Margin="0,14,0,6"/>
                     <TextBlock Style="{StaticResource Text.Muted}" TextAlignment="Center" MaxWidth="600" Text="{l:T Lookup.EmptyText}"/>
                 </StackPanel>
             </Border>
@@ -134,17 +134,17 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <Border Width="64" Height="64" CornerRadius="32" VerticalAlignment="Top" Background="{DynamicResource Brush.AccentGradient}">
-                            <TextBlock Text="{Binding Initials}" Foreground="White" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding Initials}" Foreground="White" FontSize="{DynamicResource Fs.22}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <StackPanel Grid.Column="1" Margin="16,0,14,0">
-                            <TextBlock Text="{Binding Status.DisplayName}" Style="{StaticResource Text.Title}" FontSize="20" TextWrapping="Wrap"/>
-                            <TextBlock Foreground="{DynamicResource Brush.TextMuted}" Margin="0,3,0,0" TextWrapping="Wrap" FontSize="12.5">
+                            <TextBlock Text="{Binding Status.DisplayName}" Style="{StaticResource Text.Title}" FontSize="{DynamicResource Fs.20}" TextWrapping="Wrap"/>
+                            <TextBlock Foreground="{DynamicResource Brush.TextMuted}" Margin="0,3,0,0" TextWrapping="Wrap" FontSize="{DynamicResource Fs.12_5}">
                                 <Run Text="{Binding Status.SamAccountName, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text}"/>
                                 <Run Text="  ·  "/><Run Text="{Binding Status.UserPrincipalName, Mode=OneWay}"/>
                                 <Run Text="  ·  "/><Run Text="{Binding Status.Title, Mode=OneWay}"/>
                                 <Run Text="  ·  "/><Run Text="{Binding Status.Department, Mode=OneWay}"/>
                             </TextBlock>
-                            <TextBlock Text="{Binding Status.DistinguishedName, Converter={StaticResource AdLtr}}" Foreground="{DynamicResource Brush.TextFaint}" FontSize="11.5" Margin="0,4,0,0"
+                            <TextBlock Text="{Binding Status.DistinguishedName, Converter={StaticResource AdLtr}}" Foreground="{DynamicResource Brush.TextFaint}" FontSize="{DynamicResource Fs.11_5}" Margin="0,4,0,0"
                                        TextTrimming="CharacterEllipsis" ToolTip="{Binding Status.DistinguishedName}" FlowDirection="LeftToRight"/>
                             <ItemsControl ItemsSource="{Binding Chips}" Margin="0,10,0,0" Focusable="False">
                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -164,7 +164,7 @@
                                                 </Style>
                                             </Border.Style>
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource Fs.11}" VerticalAlignment="Center">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
                                                             <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
@@ -177,7 +177,7 @@
                                                         </Style>
                                                     </TextBlock.Style>
                                                 </TextBlock>
-                                                <TextBlock Text="{Binding Text}" Margin="6,0,0,0" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Text}" Margin="6,0,0,0" FontWeight="SemiBold" FontSize="{DynamicResource Fs.12}" VerticalAlignment="Center">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
                                                             <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
@@ -263,7 +263,7 @@
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{l:T Tab.Sessions}"/>
                                     <Border CornerRadius="9" Background="{DynamicResource Brush.AccentSoft}" Padding="7,0" Margin="7,0,0,0" Visibility="{Binding Sessions.Count, Converter={StaticResource BoolToVis}}">
-                                        <TextBlock Text="{Binding Sessions.Count}" FontSize="11" Foreground="{DynamicResource Brush.Accent}" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding Sessions.Count}" FontSize="{DynamicResource Fs.11}" Foreground="{DynamicResource Brush.Accent}" FontWeight="SemiBold"/>
                                     </Border>
                                 </StackPanel>
                             </TabItem.Header>
@@ -297,7 +297,7 @@
 
                                 <StackPanel Visibility="{Binding IsCustomScope, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
                                     <TextBlock Text="{l:T Sessions.ComputersCaption}" Style="{StaticResource Text.Small}" Margin="0,0,0,5"/>
-                                    <TextBox Text="{Binding CustomComputers, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource TextBox.Multiline}" Height="76" FlowDirection="LeftToRight" FontFamily="{StaticResource Font.Mono}" FontSize="12"/>
+                                    <TextBox Text="{Binding CustomComputers, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource TextBox.Multiline}" Height="76" FlowDirection="LeftToRight" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.12}"/>
                                 </StackPanel>
 
                                 <ProgressBar Value="{Binding ScanDone}" Maximum="{Binding ScanTotal}" Margin="0,0,0,8" Visibility="{Binding IsScanning, Converter={StaticResource BoolToVis}}"/>
@@ -311,7 +311,7 @@
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <Border x:Name="B" CornerRadius="10" Padding="8,2" HorizontalAlignment="Left" Background="{DynamicResource Brush.SurfaceAlt}" BorderThickness="1" BorderBrush="{DynamicResource Brush.Border}">
-                                                        <TextBlock x:Name="T" Text="{Binding State, Converter={StaticResource AdLocVal}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}"/>
+                                                        <TextBlock x:Name="T" Text="{Binding State, Converter={StaticResource AdLocVal}}" FontSize="{DynamicResource Fs.11_5}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}"/>
                                                     </Border>
                                                     <DataTemplate.Triggers>
                                                         <DataTrigger Binding="{Binding State}" Value="Active">
@@ -335,7 +335,7 @@
                                         <DataGridTemplateColumn Width="112">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
-                                                    <Button Style="{StaticResource Button.Danger}" Padding="9,3" MinHeight="26" FontSize="11.5"
+                                                    <Button Style="{StaticResource Button.Danger}" Padding="9,3" MinHeight="26" FontSize="{DynamicResource Fs.11_5}"
                                                             Command="{Binding DataContext.LogoffCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}">
                                                         <StackPanel Orientation="Horizontal">
                                                             <c:IconView Data="{StaticResource Icon.Unplug}" Width="11" Height="11" Margin="0,0,5,0"/>
@@ -373,7 +373,7 @@
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{l:T Tab.LockoutSources}"/>
                                     <Border CornerRadius="9" Background="{DynamicResource Brush.DangerSoft}" Padding="7,0" Margin="7,0,0,0" Visibility="{Binding LockoutEvents.Count, Converter={StaticResource BoolToVis}}">
-                                        <TextBlock Text="{Binding LockoutEvents.Count}" FontSize="11" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding LockoutEvents.Count}" FontSize="{DynamicResource Fs.11}" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold"/>
                                     </Border>
                                 </StackPanel>
                             </TabItem.Header>
@@ -406,7 +406,7 @@
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="{Binding DomainController}" FontWeight="SemiBold" FlowDirection="LeftToRight"/>
                                                         <Border CornerRadius="5" Padding="5,1" Margin="8,0,0,0" Background="{DynamicResource Brush.AccentSoft}" Visibility="{Binding IsPdcEmulator, Converter={StaticResource BoolToVis}}">
-                                                            <TextBlock Text="PDC" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}"/>
+                                                            <TextBlock Text="PDC" FontSize="{DynamicResource Fs.10}" FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}"/>
                                                         </Border>
                                                     </StackPanel>
                                                 </DataTemplate>

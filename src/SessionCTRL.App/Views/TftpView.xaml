@@ -227,7 +227,7 @@
 
             <!-- Log -->
             <Expander Header="Server log" Margin="0,18,0,0">
-                <ListBox ItemsSource="{Binding Service.LogLines}" MaxHeight="220" FontFamily="{StaticResource Font.Mono}" FontSize="12" BorderThickness="0"
+                <ListBox ItemsSource="{Binding Service.LogLines}" MaxHeight="220" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.12}" BorderThickness="0"
                          Background="Transparent" AutomationProperties.Name="TFTP server log" Margin="0,6,0,0"/>
             </Expander>
         </StackPanel>

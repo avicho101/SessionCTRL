@@ -194,6 +194,7 @@ public sealed class Database
             ALTER TABLE sessions ADD COLUMN device_kind INTEGER NOT NULL DEFAULT 0;
             ALTER TABLE sessions ADD COLUMN detected_device INTEGER NOT NULL DEFAULT 0;
             """),
+        (9, "Shortcut categories", "ALTER TABLE shortcuts ADD COLUMN category TEXT NULL;"),
     };
 
     public static int LatestVersion => Migrations[^1].Version;

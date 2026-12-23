@@ -7,7 +7,7 @@
         <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
             <Setter Property="Padding" Value="7,4"/>
             <Setter Property="Margin" Value="0,0,4,0"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="{DynamicResource Fs.12}"/>
         </Style>
         <Style x:Key="SideItem" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
@@ -129,7 +129,7 @@
                             <TextBlock Text="SAVED SCRIPTS" Style="{StaticResource Text.Section}"/>
                         </DockPanel>
                         <Grid>
-                            <TextBlock Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="4,4" FontSize="12" Visibility="{Binding HasScripts, Converter={StaticResource BoolToVisInv}}"
+                            <TextBlock Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="4,4" FontSize="{DynamicResource Fs.12}" Visibility="{Binding HasScripts, Converter={StaticResource BoolToVisInv}}"
                                        Text="Save scripts from the editor and run them here in one click."/>
                             <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto" Visibility="{Binding HasScripts, Converter={StaticResource BoolToVis}}">
                                 <ItemsControl ItemsSource="{Binding Scripts}">
@@ -143,7 +143,7 @@
                                                                   Command="{Binding DataContext.InsertScriptCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
                                                     <Button Style="{StaticResource SideItem}" Padding="8,4" ToolTip="{Binding Body}" Command="{Binding DataContext.RunScriptCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                                                         <StackPanel>
-                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="{DynamicResource Fs.12}" TextTrimming="CharacterEllipsis"/>
                                                             <TextBlock Text="{Binding Description}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis" Visibility="{Binding Description, Converter={StaticResource NullToVis}}"/>
                                                         </StackPanel>
                                                     </Button>
@@ -175,12 +175,12 @@
                                                                         <StackPanel MaxWidth="340">
                                                                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
                                                                             <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Style="{StaticResource Text.Small}"/>
-                                                                            <TextBlock Text="{Binding Command}" FontFamily="{StaticResource Font.Mono}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" Opacity="0.8"/>
+                                                                            <TextBlock Text="{Binding Command}" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.11}" TextWrapping="Wrap" Margin="0,4,0,0" Opacity="0.8"/>
                                                                             <TextBlock Text="Click to run in the selected console." Style="{StaticResource Text.Small}" Margin="0,4,0,0"/>
                                                                         </StackPanel>
                                                                     </Button.ToolTip>
                                                                     <StackPanel>
-                                                                        <TextBlock Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                                                        <TextBlock Text="{Binding Name}" FontSize="{DynamicResource Fs.12}" TextTrimming="CharacterEllipsis"/>
                                                                         <TextBlock Text="{Binding Description}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis"/>
                                                                     </StackPanel>
                                                                 </Button>
@@ -246,7 +246,7 @@
                         <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.AccentSoft}" VerticalAlignment="Center" ToolTip="Where this PowerShell console runs (local PC or remote PC name)">
                             <StackPanel Orientation="Horizontal">
                                 <c:IconView Data="{StaticResource Icon.Server}" Width="11" Height="11" Margin="0,0,5,0"/>
-                                <TextBlock Text="{Binding SelectedSession.LocationLabel, TargetNullValue=No session}" FontSize="11" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding SelectedSession.LocationLabel, TargetNullValue=No session}" FontSize="{DynamicResource Fs.11}" FontWeight="SemiBold"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.WarningSoft}" Margin="6,0,0,0" VerticalAlignment="Center"
@@ -254,13 +254,13 @@
                                 ToolTip="Administrator session (UAC helper for local, saved credential for remote)">
                             <StackPanel Orientation="Horizontal">
                                 <c:IconView Data="{StaticResource Icon.Shield}" Width="11" Height="11" Margin="0,0,4,0"/>
-                                <TextBlock Text="{Binding SelectedSession.AccessLabel}" FontSize="11"/>
+                                <TextBlock Text="{Binding SelectedSession.AccessLabel}" FontSize="{DynamicResource Fs.11}"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.AccentSoft}" Margin="6,0,0,0" VerticalAlignment="Center"
                                 Visibility="{Binding SelectedSession.ShowNonElevatedBadge, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"
                                 ToolTip="Connected with the current Windows user token">
-                            <TextBlock Text="{Binding SelectedSession.AccessLabel}" FontSize="11"/>
+                            <TextBlock Text="{Binding SelectedSession.AccessLabel}" FontSize="{DynamicResource Fs.11}"/>
                         </Border>
                         <TextBlock Text="  ·  " Style="{StaticResource Text.Muted}" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding SelectedSession.StatusText}" Style="{StaticResource Text.Small}" VerticalAlignment="Center"/>
@@ -292,9 +292,9 @@
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <c:IconView Data="{StaticResource Icon.Edit}" Width="13" Height="13" Margin="0,0,7,0" Foreground="#1F5FBF"/>
-                                <TextBlock Text="Script editor" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding EditorScriptLabel}" FontSize="12" Foreground="#50657A" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="220"/>
-                                <TextBlock Text="  ·  Ctrl+Space" FontSize="11.5" Foreground="#62778C" VerticalAlignment="Center"
+                                <TextBlock Text="Script editor" FontWeight="SemiBold" FontSize="{DynamicResource Fs.12}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding EditorScriptLabel}" FontSize="{DynamicResource Fs.12}" Foreground="#50657A" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="220"/>
+                                <TextBlock Text="  ·  Ctrl+Space" FontSize="{DynamicResource Fs.11_5}" Foreground="#62778C" VerticalAlignment="Center"
                                            ToolTip="While typing, word suggestions appear automatically. Ctrl+Space opens them anywhere; Tab or Enter inserts the highlighted command."/>
                             </StackPanel>
                         </DockPanel>
@@ -310,21 +310,21 @@
                                     <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Name" Foreground="#50657A" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBox Grid.Column="1" Text="{Binding EditScriptName, UpdateSourceTrigger=PropertyChanged}" Height="26" MinHeight="26" Padding="6,2" FontSize="12" AutomationProperties.Name="Saved script name" Background="#EAF2FA" Foreground="#16202B" BorderBrush="#A9C1DA"/>
-                                <TextBlock Grid.Column="2" Text="Description" Foreground="#50657A" FontSize="11.5" VerticalAlignment="Center" Margin="12,0,6,0"/>
-                                <TextBox Grid.Column="3" Text="{Binding EditScriptDescription, UpdateSourceTrigger=PropertyChanged}" Height="26" MinHeight="26" Padding="6,2" FontSize="12" AutomationProperties.Name="Saved script description" Background="#EAF2FA" Foreground="#16202B" BorderBrush="#A9C1DA"/>
+                                <TextBlock Text="Name" Foreground="#50657A" FontSize="{DynamicResource Fs.11_5}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBox Grid.Column="1" Text="{Binding EditScriptName, UpdateSourceTrigger=PropertyChanged}" Height="26" MinHeight="26" Padding="6,2" FontSize="{DynamicResource Fs.12}" AutomationProperties.Name="Saved script name" Background="#EAF2FA" Foreground="#16202B" BorderBrush="#A9C1DA"/>
+                                <TextBlock Grid.Column="2" Text="Description" Foreground="#50657A" FontSize="{DynamicResource Fs.11_5}" VerticalAlignment="Center" Margin="12,0,6,0"/>
+                                <TextBox Grid.Column="3" Text="{Binding EditScriptDescription, UpdateSourceTrigger=PropertyChanged}" Height="26" MinHeight="26" Padding="6,2" FontSize="{DynamicResource Fs.12}" AutomationProperties.Name="Saved script description" Background="#EAF2FA" Foreground="#16202B" BorderBrush="#A9C1DA"/>
                                 <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="10,0,0,0">
                                     <Button Content="Delete" Command="{Binding DeleteScriptCommand}" Style="{StaticResource Button.Danger}" Padding="8,3" Visibility="{Binding EditScriptId, Converter={StaticResource NullToVis}}"/>
                                     <Button Content="Cancel" Command="{Binding CancelScriptEditCommand}" Style="{StaticResource Button.Ghost}" Padding="8,3" Margin="6,0,0,0"/>
                                     <Button Content="Save script" Command="{Binding SaveScriptCommand}" Style="{StaticResource Button.Primary}" Padding="10,3" Margin="6,0,0,0"/>
                                 </StackPanel>
                             </Grid>
-                            <TextBlock Text="{Binding ScriptError}" Style="{StaticResource Text.Error}" FontSize="11.5" Margin="0,4,0,0" Visibility="{Binding ScriptError, Converter={StaticResource NullToVis}}"/>
+                            <TextBlock Text="{Binding ScriptError}" Style="{StaticResource Text.Error}" FontSize="{DynamicResource Fs.11_5}" Margin="0,4,0,0" Visibility="{Binding ScriptError, Converter={StaticResource NullToVis}}"/>
                         </StackPanel>
                     </Border>
 
-                    <avalonedit:TextEditor Grid.Row="2" x:Name="ScriptEditor" ShowLineNumbers="True" FontFamily="{StaticResource Font.Mono}" FontSize="13"
+                    <avalonedit:TextEditor Grid.Row="2" x:Name="ScriptEditor" ShowLineNumbers="True" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.13}"
                                            HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" WordWrap="False"
                                            AutomationProperties.Name="PowerShell script editor"/>
                 </Grid>

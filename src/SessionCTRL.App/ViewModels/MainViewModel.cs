@@ -335,9 +335,9 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("open.aduserstatus", "AD-UserStatus: Active Directory account inspector (lockout, password, sessions)", "Open", null, () => OpenAdUserStatus());
         c.Add("open.ping", "Ping monitor: continuous ping to multiple hosts", "Open", null, () => OpenPing());
         c.Add("open.nettools", "Network tools: ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN", "Open", null, () => OpenNetworkTools());
-        c.Add("open.shortcuts", "Shortcuts", "Open", null, () => OpenShortcuts());
+        c.Add("open.shortcuts", "Links and Shortcuts", "Open", null, () => OpenShortcuts());
         c.Add("files.sync", "Folder sync / mirror jobs…", "Files", null, () => OpenFolderSync(SelectedTab?.Session, SelectedTab is FilesTabViewModel f ? f.LocalPath : null, SelectedTab is FilesTabViewModel fb ? fb.RemotePath : null));
-        c.Add("shortcuts.new", "New shortcut", "Tools", null, () => OpenShortcuts().NewCommand.Execute(null));
+        c.Add("shortcuts.new", "New link or shortcut", "Links and Shortcuts", null, () => OpenShortcuts().NewCommand.Execute(null));
         c.Add("app.lock", "Lock SessionCTRL", "General", "Ctrl+Shift+L", Lock);
         c.Add("app.exit", "Exit SessionCTRL", "General", null, RequestExit);
     }

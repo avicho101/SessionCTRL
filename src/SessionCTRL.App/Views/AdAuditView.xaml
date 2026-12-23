@@ -20,9 +20,9 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <StackPanel>
-                <TextBlock Text="{l:T Nav.Audit}" Style="{StaticResource Text.Title}" FontSize="21"/>
-                <TextBlock Style="{StaticResource Text.Muted}" FontSize="12.5" Margin="0,4,0,0" TextWrapping="Wrap">
-                    <Run Text="{l:T Audit.Subtitle}"/><LineBreak/><Run Text="{Binding FilePath, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" FontSize="11.5"/>
+                <TextBlock Text="{l:T Nav.Audit}" Style="{StaticResource Text.Title}" FontSize="{DynamicResource Fs.21}"/>
+                <TextBlock Style="{StaticResource Text.Muted}" FontSize="{DynamicResource Fs.12_5}" Margin="0,4,0,0" TextWrapping="Wrap">
+                    <Run Text="{l:T Audit.Subtitle}"/><LineBreak/><Run Text="{Binding FilePath, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.11_5}"/>
                 </TextBlock>
             </StackPanel>
             <Button Grid.Column="1" VerticalAlignment="Top" Command="{Binding OpenFolderCommand}" Padding="12,6" AutomationProperties.Name="Open audit folder">
@@ -42,7 +42,7 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Border x:Name="b" CornerRadius="10" Padding="8,2" HorizontalAlignment="Left" Background="{DynamicResource Brush.SuccessSoft}" BorderThickness="1" BorderBrush="{DynamicResource Brush.Success}">
-                                        <TextBlock x:Name="t" Text="{l:T Audit.Success}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Success}"/>
+                                        <TextBlock x:Name="t" Text="{l:T Audit.Success}" FontSize="{DynamicResource Fs.11_5}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Success}"/>
                                     </Border>
                                     <DataTemplate.Triggers>
                                         <DataTrigger Binding="{Binding Success}" Value="False">

@@ -39,6 +39,19 @@ public enum AppColorScheme
     PureWhite,
 }
 public enum UiDensity { Comfortable, Compact }
+public enum UiFontSize { Smaller, Normal, Larger, Largest }
+
+public static class UiFontSizeExtensions
+{
+    /// <summary>Multiplier applied to every interface font size.</summary>
+    public static double Scale(this UiFontSize size) => size switch
+    {
+        UiFontSize.Smaller => 0.90,
+        UiFontSize.Larger => 1.15,
+        UiFontSize.Largest => 1.30,
+        _ => 1.0,
+    };
+}
 public enum StartupBehavior { RestoreWorkspace, ShowWelcome }
 public enum DoubleClickAction { Connect, Edit, OpenFiles }
 public enum SessionSortMode { Manual, Name, Host, RecentlyUsed }
@@ -102,7 +115,7 @@ public sealed class AppSettings
     [AppSetting("Appearance", "Theme", "Light, dark, or follow the Windows setting.")]
     public ThemeMode Theme { get; set; } = ThemeMode.System;
 
-    [AppSetting("Appearance", "Color scheme", "Palette for the whole app, including the tinted session library, title bar, Start page hero and workspace. Standard uses the Theme setting; the others are fixed light, dark or mixed variants, with extra light schemes Sunrise, Rosewater, Glacier, Seafoam, Buttercream, Orchid, Cloud and Terracotta. An accent color set below still wins.")]
+    [AppSetting("Appearance", "Color scheme", "Palette for the whole app, including the tinted session library, title bar, Start page hero and workspace. Standard uses the Theme setting; the others are fixed light, dark or mixed variants - including light Sunrise, Rosewater, Glacier, Seafoam, Buttercream, Orchid, Cloud, Terracotta, Frost and Pure White, plus dark Monochrome. An accent color set below still wins.")]
     public AppColorScheme ColorScheme { get; set; } = AppColorScheme.Standard;
 
     [AppSetting("Appearance", "Accent color", "Accent used for selection, focus and primary actions (#RRGGBB). Empty uses the SessionCTRL brand blue.")]
@@ -117,6 +130,9 @@ public sealed class AppSettings
 
     [AppSetting("Appearance", "Interface font", "Font family for the interface.")]
     public string UiFontFamily { get; set; } = "Segoe UI Variable Text, Segoe UI";
+
+    [AppSetting("Appearance", "Font size", "Enlarge or reduce the interface font size across the window, lists, menus and editors (90% to 130%). The terminal keeps its own font size.")]
+    public UiFontSize FontSize { get; set; } = UiFontSize.Normal;
 
     [AppSetting("Appearance", "Reduce motion", "Turn off animations. Also respects the Windows animation setting.")]
     public bool ReduceMotion { get; set; }

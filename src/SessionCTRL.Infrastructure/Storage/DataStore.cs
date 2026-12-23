@@ -85,7 +85,7 @@ public sealed class DataStore
             var shortcuts = Database.Query(c, "SELECT * FROM shortcuts;", r => new Shortcut
             {
                 Id = r.G("id"), Name = r.S("name"), Target = r.S("target"), Kind = (ShortcutKind)r.I("kind"), Description = r.Str("description"),
-                NameIsAuto = r.B("name_is_auto"), IconPng = r.BlobN("icon_png"), ThumbnailPng = r.BlobN("thumbnail_png"), IsFavorite = r.B("is_favorite"),
+                Category = r.Str("category"), NameIsAuto = r.B("name_is_auto"), IconPng = r.BlobN("icon_png"), ThumbnailPng = r.BlobN("thumbnail_png"), IsFavorite = r.B("is_favorite"),
                 SortOrder = r.I("sort_order"), CreatedUtc = r.D("created_utc"), LastOpenedUtc = r.DN("last_opened_utc"), OpenCount = r.I("open_count"),
             });
             var scripts = Database.Query(c, "SELECT * FROM powershell_scripts;", r => new PowerShellScript
@@ -447,11 +447,11 @@ public sealed class DataStore
         if (string.IsNullOrWhiteSpace(shortcut.Target)) throw new ArgumentException("Shortcut target is required.");
         var copy = shortcut.Clone();
         _db.Write((c, tx) => Database.Exec(c, """
-            INSERT INTO shortcuts (id, name, target, kind, description, name_is_auto, icon_png, thumbnail_png, is_favorite, sort_order, created_utc, last_opened_utc, open_count)
-            VALUES ($id, $n, $t, $k, $d, $auto, $icon, $thumb, $fav, $o, $cr, $lo, $oc)
-            ON CONFLICT(id) DO UPDATE SET name = $n, target = $t, kind = $k, description = $d, name_is_auto = $auto, icon_png = $icon, thumbnail_png = $thumb,
+            INSERT INTO shortcuts (id, name, target, kind, description, category, name_is_auto, icon_png, thumbnail_png, is_favorite, sort_order, created_utc, last_opened_utc, open_count)
+            VALUES ($id, $n, $t, $k, $d, $c, $auto, $icon, $thumb, $fav, $o, $cr, $lo, $oc)
+            ON CONFLICT(id) DO UPDATE SET name = $n, target = $t, kind = $k, description = $d, category = $c, name_is_auto = $auto, icon_png = $icon, thumbnail_png = $thumb,
                 is_favorite = $fav, sort_order = $o, last_opened_utc = $lo, open_count = $oc;
-            """, tx, ("$id", copy.Id.ToString()), ("$n", copy.Name), ("$t", copy.Target), ("$k", (int)copy.Kind), ("$d", copy.Description),
+            """, tx, ("$id", copy.Id.ToString()), ("$n", copy.Name), ("$t", copy.Target), ("$k", (int)copy.Kind), ("$d", copy.Description), ("$c", copy.Category),
             ("$auto", copy.NameIsAuto ? 1 : 0), ("$icon", copy.IconPng), ("$thumb", copy.ThumbnailPng), ("$fav", copy.IsFavorite ? 1 : 0),
             ("$o", copy.SortOrder), ("$cr", copy.CreatedUtc.Iso()), ("$lo", copy.LastOpenedUtc.Db()), ("$oc", copy.OpenCount)));
         lock (_gate) _shortcuts[copy.Id] = copy;

@@ -50,19 +50,19 @@
 
                 <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,14,0" CornerRadius="10" Padding="9,4"
                         Background="#C2FFFFFF" BorderBrush="#B3FFFFFF" BorderThickness="1" IsHitTestVisible="False">
-                    <TextBlock x:Name="VersionBadge" FontSize="11" FontWeight="SemiBold" Foreground="#1F4A69"/>
+                    <TextBlock x:Name="VersionBadge" FontSize="{DynamicResource Fs.11}" FontWeight="SemiBold" Foreground="#1F4A69"/>
                 </Border>
 
                 <Grid VerticalAlignment="Bottom" Margin="24,0,24,22" IsHitTestVisible="False">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="Starting SessionCTRL" FontSize="12.5" FontWeight="SemiBold" Foreground="#0E2B42"/>
+                        <TextBlock Text="Starting SessionCTRL" FontSize="{DynamicResource Fs.12_5}" FontWeight="SemiBold" Foreground="#0E2B42"/>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="7,1,0,0">
                             <Ellipse x:Name="Dot1" Width="4" Height="4" Fill="#2288DA" Margin="0,0,3,0"/>
                             <Ellipse x:Name="Dot2" Width="4" Height="4" Fill="#2288DA" Margin="0,0,3,0" Opacity="0.55"/>
                             <Ellipse x:Name="Dot3" Width="4" Height="4" Fill="#2288DA" Opacity="0.25"/>
                         </StackPanel>
                     </StackPanel>
-                    <TextBlock Text="Loading your workspace" FontSize="11.5" Foreground="#4B7393" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    <TextBlock Text="Loading your workspace" FontSize="{DynamicResource Fs.11_5}" Foreground="#4B7393" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </Grid>
 
                 <!-- slim brand progress shimmer along the bottom edge -->

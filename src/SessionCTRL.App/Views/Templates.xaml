@@ -40,7 +40,7 @@
                         <TextBlock Text="{Binding Label}" FontWeight="SemiBold"/>
                         <Border Style="{StaticResource Badge}" Margin="8,0,0,0" Visibility="{Binding IsOverridden, Converter={StaticResource BoolToVis}}"
                                 ToolTip="This value is set here and overrides the inherited value.">
-                            <TextBlock Text="Overridden" FontSize="10.5"/>
+                            <TextBlock Text="Overridden" FontSize="{DynamicResource Fs.10_5}"/>
                         </Border>
                     </StackPanel>
                     <TextBlock Text="{Binding Description}" Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
@@ -53,7 +53,7 @@
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,4,0,0" Visibility="{Binding ShowWarning, Converter={StaticResource BoolToVis}}">
                         <c:IconView Data="{StaticResource Icon.Warning}" Width="12" Height="12" Foreground="{DynamicResource Brush.Warning}" Margin="0,0,5,0"/>
-                        <TextBlock Text="{Binding Warning}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" FontSize="12"/>
+                        <TextBlock Text="{Binding Warning}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" FontSize="{DynamicResource Fs.12}"/>
                     </StackPanel>
                 </StackPanel>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -371,7 +371,7 @@
                 <TextBlock Grid.Row="2" Text="Key type" Style="{StaticResource Text.Muted}" Margin="0,3"/>
                 <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding KeyDescription}" Margin="0,3"/>
                 <TextBlock Grid.Row="3" Text="Fingerprint" Style="{StaticResource Text.Muted}" Margin="0,3"/>
-                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Check.Presented.FingerprintSha256, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontSize="12" FontFamily="{StaticResource Font.Mono}" AutomationProperties.Name="Presented fingerprint"/>
+                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Check.Presented.FingerprintSha256, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontSize="{DynamicResource Fs.12}" FontFamily="{StaticResource Font.Mono}" AutomationProperties.Name="Presented fingerprint"/>
             </Grid>
             <StackPanel Visibility="{Binding IsChanged, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
                 <TextBlock Text="Previously saved keys" Style="{StaticResource Text.Label}"/>
@@ -693,7 +693,7 @@
                 </WrapPanel>
             </StackPanel>
             <TextBlock Text="Generated password" Style="{StaticResource Text.Label}" Margin="0,12,0,0"/>
-            <TextBox Text="{Binding GeneratedPassword, Mode=OneWay}" IsReadOnly="True" FontFamily="{StaticResource Font.Mono}" FontSize="15" Padding="8,6" AutomationProperties.Name="Generated password"/>
+            <TextBox Text="{Binding GeneratedPassword, Mode=OneWay}" IsReadOnly="True" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.15}" Padding="8,6" AutomationProperties.Name="Generated password"/>
             <TextBlock Text="{Binding StrengthText}" Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,6,0,0"/>
             <TextBlock Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.TextFaint}" TextWrapping="Wrap" Margin="0,4,0,0"
                        Text="Copy puts the generated password on the clipboard and clears it after 30 seconds. Use in new credential opens the credential editor with this password prefilled."/>
@@ -826,7 +826,7 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBox Text="{Binding Password, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" FontFamily="{StaticResource Font.Mono}" FontSize="13.5" AutomationProperties.Name="New password"/>
+                <TextBox Text="{Binding Password, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.13_5}" AutomationProperties.Name="New password"/>
                 <Button Grid.Column="1" Command="{Binding GenerateCommand}" Margin="6,0,0,0" Padding="8,4" ToolTip="{l:T Reset.GenerateTip}" AutomationProperties.Name="Generate password">
                     <c:IconView Data="{StaticResource Icon.Refresh}" Width="13" Height="13"/>
                 </Button>
@@ -834,7 +834,7 @@
                     <c:IconView Data="{StaticResource Icon.Copy}" Width="13" Height="13"/>
                 </Button>
             </Grid>
-            <TextBlock Text="{Binding StrengthText}" FontSize="12" Margin="0,7,0,0" TextWrapping="Wrap">
+            <TextBlock Text="{Binding StrengthText}" FontSize="{DynamicResource Fs.12}" Margin="0,7,0,0" TextWrapping="Wrap">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
                         <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/>

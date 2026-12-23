@@ -8,6 +8,14 @@ namespace SessionCTRL.App.Services;
 /// <summary>Applies light/dark/high-contrast palettes, accent color, density and motion preferences.</summary>
 public sealed class ThemeService
 {
+    /// <summary>Base font sizes used by literal FontSize values in XAML; every one is scaled by the Font size setting.</summary>
+    private static readonly (string Key, double Base)[] ScaledFontSizes =
+    {
+        ("9", 9), ("9_5", 9.5), ("10", 10), ("10_5", 10.5), ("11", 11), ("11_5", 11.5), ("12", 12), ("12_5", 12.5),
+        ("13", 13), ("13_2", 13.2), ("13_5", 13.5), ("14", 14), ("15", 15), ("15_5", 15.5), ("16", 16), ("16_5", 16.5),
+        ("17", 17), ("18", 18), ("19", 19), ("20", 20), ("21", 21), ("22", 22), ("24", 24),
+    };
+
     private ResourceDictionary? _palette;
     private ThemeMode _mode = ThemeMode.System;
     private string _accent = "";
@@ -42,8 +50,15 @@ public sealed class ThemeService
         var res = Application.Current.Resources;
         res["Motion.Enabled"] = !ReduceMotion;
         res["Font.Ui"] = new FontFamily(string.IsNullOrWhiteSpace(settings.UiFontFamily) ? "Segoe UI Variable Text, Segoe UI" : settings.UiFontFamily);
-        res["Row.Height"] = settings.Density == UiDensity.Compact ? 24.0 : 30.0;
-        res["Size.Body"] = settings.Density == UiDensity.Compact ? 12.5 : 13.0;
+        var scale = settings.FontSize.Scale();
+        res["Font.Scale"] = scale;
+        res["Row.Height"] = Math.Round((settings.Density == UiDensity.Compact ? 24.0 : 30.0) * scale, 2);
+        res["ExplorerQuickMaxHeight"] = Math.Round(86.0 * scale, 2);
+        res["Size.Body"] = Math.Round((settings.Density == UiDensity.Compact ? 12.5 : 13.0) * scale, 2);
+        res["Size.Small"] = Math.Round(11.5 * scale, 2);
+        res["Size.Title"] = Math.Round(20.0 * scale, 2);
+        res["Size.Subtitle"] = Math.Round(15.0 * scale, 2);
+        foreach (var (key, baseSize) in ScaledFontSizes) res["Fs." + key] = Math.Round(baseSize * scale, 2);
         _scheme = settings.ColorScheme;
         Apply(settings.Theme, settings.AccentColor);
     }

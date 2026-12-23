@@ -42,7 +42,7 @@
         </Style>
         <Style x:Key="ActionTitle" TargetType="TextBlock">
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="FontSize" Value="13.2"/>
+            <Setter Property="FontSize" Value="{DynamicResource Fs.13_2}"/>
             <Setter Property="Margin" Value="0,10,0,2"/>
             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
         </Style>
@@ -85,7 +85,7 @@
                     <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,14,0" Background="#99071118" CornerRadius="10" Padding="10,4" BorderBrush="#33FFFFFF" BorderThickness="1">
                         <StackPanel Orientation="Horizontal">
                             <Ellipse Width="7" Height="7" Fill="#7FD4FF" Margin="0,0,7,0" VerticalAlignment="Center"/>
-                            <TextBlock Foreground="#EAF4FC" FontSize="11.5" FontWeight="SemiBold"><Run Text="SessionCTRL v"/><Run Text="{x:Static s:AppInfo.Version}"/></TextBlock>
+                            <TextBlock Foreground="#EAF4FC" FontSize="{DynamicResource Fs.11_5}" FontWeight="SemiBold"><Run Text="SessionCTRL v"/><Run Text="{x:Static s:AppInfo.Version}"/></TextBlock>
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -195,11 +195,11 @@
                         <TextBlock Text="Credentials, KeePass import &amp; sync, password generator; copied secrets clear after 30 s" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Button>
-                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenShortcutsCommand}" AutomationProperties.Name="Shortcuts">
+                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenShortcutsCommand}" AutomationProperties.Name="Links and Shortcuts">
                     <StackPanel>
                         <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Bookmark}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
-                        <TextBlock Text="Shortcuts" Style="{StaticResource ActionTitle}"/>
-                        <TextBlock Text="Visual cards for links, files, folders and commands" Style="{StaticResource Text.Small}"/>
+                        <TextBlock Text="Links and Shortcuts" Style="{StaticResource ActionTitle}"/>
+                        <TextBlock Text="Categorized cards for links, files, folders and commands" Style="{StaticResource Text.Small}"/>
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding ImportCommand}" AutomationProperties.Name="Import sessions">
@@ -243,7 +243,7 @@
                                                 <TextBlock Text="{Binding StatusLabel}" Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.Accent}" Margin="8,0,0,0" VerticalAlignment="Center"/>
                                                 <Border Background="{DynamicResource Brush.AccentSoft}" CornerRadius="6" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
                                                         Visibility="{Binding IsDetached, Converter={StaticResource BoolToVis}}">
-                                                    <TextBlock Text="Detached" FontSize="11" Foreground="{DynamicResource Brush.Accent}"/>
+                                                    <TextBlock Text="Detached" FontSize="{DynamicResource Fs.11}" Foreground="{DynamicResource Brush.Accent}"/>
                                                 </Border>
                                             </StackPanel>
                                             <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis"/>

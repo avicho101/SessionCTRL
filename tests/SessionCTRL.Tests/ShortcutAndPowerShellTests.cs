@@ -111,6 +111,72 @@ public class ShortcutAndPowerShellTests
         Assert.NotNull(ShortcutRules.Validate(ShortcutKind.Url, "", "https://example.com"));
         Assert.Null(ShortcutRules.Validate(ShortcutKind.Command, "Processes", "Get-Process"));
         Assert.NotNull(ShortcutRules.Validate(ShortcutKind.File, "File", "   "));
+        Assert.Null(ShortcutRules.Validate(ShortcutKind.Url, "Docs", "https://example.com", "Work / Docs"));
+        Assert.NotNull(ShortcutRules.Validate(ShortcutKind.Url, "Docs", "https://example.com", new string('x', 61)));
+        Assert.Equal("Work / Docs", ShortcutRules.NormalizeCategory("  Work   /   Docs  "));
+        Assert.Null(ShortcutRules.NormalizeCategory("   "));
+    }
+
+    [Fact]
+    public void DecodesUtf16BrowserDragFormatsAndPlainTextLinks()
+    {
+        // Windows browsers send UniformResourceLocatorW and text/x-moz-url as UTF-16LE, often without a BOM.
+        var uniform = System.Text.Encoding.Unicode.GetBytes("https://learn.microsoft.com/en-us/windows/");
+        var decoded = ShortcutRules.DecodeDropText(uniform, "UniformResourceLocatorW");
+        Assert.Equal("https://learn.microsoft.com/en-us/windows/", decoded);
+        var c1 = ShortcutRules.ParseUrlDrop(uriList: decoded);
+        Assert.NotNull(c1);
+        Assert.Equal(ShortcutKind.Url, c1!.Kind);
+        Assert.Equal("https://learn.microsoft.com/en-us/windows/", c1.Target);
+
+        var moz = System.Text.Encoding.Unicode.GetBytes("https://example.org/docs\r\nExample Docs\r\n");
+        var mozText = ShortcutRules.DecodeDropText(moz, "text/x-moz-url");
+        var c2 = ShortcutRules.ParseUrlDrop(mozUrl: mozText);
+        Assert.NotNull(c2);
+        Assert.Equal("https://example.org/docs", c2!.Target);
+        Assert.Equal("Example Docs", c2.Name);
+
+        // Chromium HTML fragments can carry the real anchor while text/plain has an unrelated selection.
+        var html = "<html><body><!--StartFragment--><a href=\"https://portal.example.com/status\">Status &amp; Uptime</a><!--EndFragment--></body></html>";
+        var c3 = ShortcutRules.ParseUrlDrop(text: "not a url", html: html);
+        Assert.NotNull(c3);
+        Assert.Equal("https://portal.example.com/status", c3!.Target);
+        Assert.Equal("Status & Uptime", c3.Name);
+
+        var c4 = ShortcutRules.ParseUrlDrop(text: "https://github.com/avicho101/SessionCTRL\r\nSessionCTRL on GitHub");
+        Assert.NotNull(c4);
+        Assert.Equal(ShortcutKind.Url, c4!.Kind);
+        Assert.Equal("SessionCTRL on GitHub", c4.Name);
+
+        Assert.Equal("", ShortcutRules.DecodeDropText(Array.Empty<byte>(), "UniformResourceLocatorW"));
+        Assert.Equal("https://example.com/", ShortcutRules.DecodeDropText(System.Text.Encoding.UTF8.GetBytes("https://example.com/"), "text/uri-list"));
+    }
+
+    [Fact]
+    public void DroppedWindowsInternetShortcutFilesBecomeLinks()
+    {
+        using var dir = new TempDir("sc");
+        var urlFile = dir.Combine("Release Notes.url");
+        File.WriteAllText(urlFile, "[InternetShortcut]\r\nURL=https://github.com/avicho101/SessionCTRL/releases\r\nIconIndex=0\r\n", System.Text.Encoding.Unicode);
+        var plain = dir.Combine("plain.url");
+        File.WriteAllText(plain, "[InternetShortcut]\r\nURL=https://example.com/docs?x=1&y=2\r\n");
+
+        Assert.True(ShortcutRules.TryReadInternetShortcut(urlFile, out var url, out var name));
+        Assert.Equal("https://github.com/avicho101/SessionCTRL/releases", url);
+        Assert.Equal("Release Notes", name);
+
+        var list = ShortcutRules.FromPaths(new[] { urlFile, plain });
+        Assert.Equal(2, list.Count);
+        Assert.All(list, c => Assert.Equal(ShortcutKind.Url, c.Kind));
+        Assert.Equal("https://github.com/avicho101/SessionCTRL/releases", list[0].Target);
+        Assert.Equal("Release Notes", list[0].Name);
+        Assert.Equal("https://example.com/docs?x=1&y=2", list[1].Target);
+        Assert.Equal("plain", list[1].Name);
+
+        var notUrl = dir.Combine("notes.url");
+        File.WriteAllText(notUrl, "[InternetShortcut]\r\nURL=file:///C:/Windows/win.ini\r\n");
+        var fallback = ShortcutRules.FromPaths(new[] { notUrl });
+        Assert.Equal(ShortcutKind.File, Assert.Single(fallback).Kind);
     }
 
     [Fact]
@@ -152,7 +218,7 @@ public class ShortcutAndPowerShellTests
         var shortcut = new Shortcut
         {
             Name = "Example", Target = "https://example.com/", Kind = ShortcutKind.Url, NameIsAuto = true,
-            Description = "Demo link", IconPng = icon, ThumbnailPng = thumb, IsFavorite = true, SortOrder = 3,
+            Description = "Demo link", Category = "Work/Docs", IconPng = icon, ThumbnailPng = thumb, IsFavorite = true, SortOrder = 3,
         };
         env.Store.SaveShortcut(shortcut);
         var script = new PowerShellScript { Name = "Disk report", Description = "Free space", Body = "Get-PSDrive" };
@@ -163,6 +229,7 @@ public class ShortcutAndPowerShellTests
         reloaded.Load();
         var s = Assert.Single(reloaded.Shortcuts);
         Assert.Equal("Example", s.Name);
+        Assert.Equal("Work/Docs", s.Category);
         Assert.Equal(ShortcutKind.Url, s.Kind);
         Assert.True(s.NameIsAuto);
         Assert.True(s.IsFavorite);

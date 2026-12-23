@@ -31,13 +31,13 @@
             </Setter>
         </Style>
         <Style x:Key="TileCount" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="22"/>
+            <Setter Property="FontSize" Value="{DynamicResource Fs.22}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontFamily" Value="{StaticResource Font.Display}"/>
             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
         </Style>
         <Style x:Key="TileLabel" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontSize" Value="{DynamicResource Fs.11_5}"/>
             <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
         </Style>
     </UserControl.Resources>
@@ -53,8 +53,8 @@
         </Grid.RowDefinitions>
 
         <StackPanel>
-            <TextBlock Text="{l:T Issues.Title}" Style="{StaticResource Text.Title}" FontSize="21"/>
-            <TextBlock Text="{l:T Issues.Subtitle}" Style="{StaticResource Text.Muted}" FontSize="12.5" Margin="0,4,0,14"/>
+            <TextBlock Text="{l:T Issues.Title}" Style="{StaticResource Text.Title}" FontSize="{DynamicResource Fs.21}"/>
+            <TextBlock Text="{l:T Issues.Subtitle}" Style="{StaticResource Text.Muted}" FontSize="{DynamicResource Fs.12_5}" Margin="0,4,0,14"/>
         </StackPanel>
 
         <!-- options + actions -->
@@ -74,15 +74,15 @@
                     </WrapPanel>
                     <WrapPanel Margin="0,4,0,0">
                         <StackPanel Margin="0,0,16,0">
-                            <TextBlock Text="{l:T Issues.IdleHours}" Style="{StaticResource Text.Small}" FontSize="10.5" Margin="0,0,0,4"/>
+                            <TextBlock Text="{l:T Issues.IdleHours}" Style="{StaticResource Text.Small}" FontSize="{DynamicResource Fs.10_5}" Margin="0,0,0,4"/>
                             <TextBox Text="{Binding IdleHours}" Width="105"/>
                         </StackPanel>
                         <StackPanel Margin="0,0,16,0">
-                            <TextBlock Text="{l:T Issues.SessionScope}" Style="{StaticResource Text.Small}" FontSize="10.5" Margin="0,0,0,4"/>
+                            <TextBlock Text="{l:T Issues.SessionScope}" Style="{StaticResource Text.Small}" FontSize="{DynamicResource Fs.10_5}" Margin="0,0,0,4"/>
                             <ComboBox ItemsSource="{Binding Scopes}" SelectedItem="{Binding SelectedScope}" DisplayMemberPath="Label" Width="280"/>
                         </StackPanel>
                         <StackPanel>
-                            <TextBlock Text="{l:T Issues.DisabledWithin}" Style="{StaticResource Text.Small}" FontSize="10.5" Margin="0,0,0,4"/>
+                            <TextBlock Text="{l:T Issues.DisabledWithin}" Style="{StaticResource Text.Small}" FontSize="{DynamicResource Fs.10_5}" Margin="0,0,0,4"/>
                             <TextBox Text="{Binding DisabledWithinDays}" Width="130"/>
                         </StackPanel>
                     </WrapPanel>
@@ -113,7 +113,7 @@
             <TextBlock Text="{Binding StatusText}" Style="{StaticResource Text.Small}" Visibility="{Binding StatusText, Converter={StaticResource NullToVis}}"/>
             <Border CornerRadius="8" Background="{DynamicResource Brush.WarningSoft}" BorderBrush="{DynamicResource Brush.Warning}" BorderThickness="1" Padding="11,8" Margin="0,8,0,0"
                     Visibility="{Binding WarningsText, Converter={StaticResource NullToVis}}">
-                <TextBlock Text="{Binding WarningsText}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" FontSize="12"/>
+                <TextBlock Text="{Binding WarningsText}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" FontSize="{DynamicResource Fs.12}"/>
             </Border>
         </StackPanel>
 
@@ -175,7 +175,7 @@
                                                 </Style.Triggers>
                                             </Style>
                                         </Border.Style>
-                                        <TextBlock Text="{Binding KindText}" FontSize="11.5" FontWeight="SemiBold">
+                                        <TextBlock Text="{Binding KindText}" FontSize="{DynamicResource Fs.11_5}" FontWeight="SemiBold">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
@@ -206,15 +206,15 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal">
-                                        <Button Style="{StaticResource Button.Ghost}" Content="{l:T Issues.Open}" FontSize="11.5" Padding="8,3" MinHeight="26" ToolTip="{l:T Issues.OpenTip}"
+                                        <Button Style="{StaticResource Button.Ghost}" Content="{l:T Issues.Open}" FontSize="{DynamicResource Fs.11_5}" Padding="8,3" MinHeight="26" ToolTip="{l:T Issues.OpenTip}"
                                                 Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/>
-                                        <Button Style="{StaticResource Button.Primary}" Content="{l:T Action.Unlock}" FontSize="11.5" Padding="9,3" MinHeight="26" Margin="4,0,0,0"
+                                        <Button Style="{StaticResource Button.Primary}" Content="{l:T Action.Unlock}" FontSize="{DynamicResource Fs.11_5}" Padding="9,3" MinHeight="26" Margin="4,0,0,0"
                                                 Visibility="{Binding CanUnlock, Converter={StaticResource BoolToVis}}"
                                                 Command="{Binding DataContext.UnlockCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/>
-                                        <Button Style="{StaticResource Button.Primary}" Content="{l:T Action.Enable}" FontSize="11.5" Padding="9,3" MinHeight="26" Margin="4,0,0,0"
+                                        <Button Style="{StaticResource Button.Primary}" Content="{l:T Action.Enable}" FontSize="{DynamicResource Fs.11_5}" Padding="9,3" MinHeight="26" Margin="4,0,0,0"
                                                 Visibility="{Binding CanEnable, Converter={StaticResource BoolToVis}}"
                                                 Command="{Binding DataContext.EnableCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/>
-                                        <Button Style="{StaticResource Button.Danger}" Content="{l:T Sessions.SignOff}" FontSize="11.5" Padding="9,3" MinHeight="26" Margin="4,0,0,0"
+                                        <Button Style="{StaticResource Button.Danger}" Content="{l:T Sessions.SignOff}" FontSize="{DynamicResource Fs.11_5}" Padding="9,3" MinHeight="26" Margin="4,0,0,0"
                                                 Visibility="{Binding CanSignOff, Converter={StaticResource BoolToVis}}"
                                                 Command="{Binding DataContext.SignOffCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/>
                                     </StackPanel>

@@ -23,19 +23,19 @@
                         <c:IconView Data="{StaticResource Icon.Edit}" Width="14" Height="14" Foreground="{DynamicResource Brush.Accent}"/>
                     </Border>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" MaxWidth="380"/>
+                        <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" FontSize="{DynamicResource Fs.14}" TextTrimming="CharacterEllipsis" MaxWidth="380"/>
                         <TextBlock Text="{Binding LocationText}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis" MaxWidth="520"/>
                     </StackPanel>
                     <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.AccentSoft}" BorderBrush="Transparent" Margin="12,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding SyntaxLabel}" FontSize="11" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding SyntaxLabel}" FontSize="{DynamicResource Fs.11}" FontWeight="SemiBold"/>
                     </Border>
                     <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.WarningSoft}" BorderBrush="Transparent" Margin="6,0,0,0" VerticalAlignment="Center"
                             Visibility="{Binding IsDirty, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="{Binding DirtyLabel}" FontSize="11" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding DirtyLabel}" FontSize="{DynamicResource Fs.11}" FontWeight="SemiBold"/>
                     </Border>
                     <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.WarningSoft}" BorderBrush="Transparent" Margin="6,0,0,0" VerticalAlignment="Center"
                             Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="Working…" FontSize="11"/>
+                        <TextBlock Text="Working…" FontSize="{DynamicResource Fs.11}"/>
                     </Border>
                 </StackPanel>
             </DockPanel>
@@ -56,16 +56,16 @@
         <!-- Editor surface -->
         <Border Margin="14,12,14,12" CornerRadius="10" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" ClipToBounds="True" Background="#DDE9F4">
             <Grid>
-                <avalonedit:TextEditor x:Name="Editor" ShowLineNumbers="True" FontFamily="{StaticResource Font.Mono}" FontSize="13"
+                <avalonedit:TextEditor x:Name="Editor" ShowLineNumbers="True" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.13}"
                                        HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" WordWrap="False"
                                        AutomationProperties.Name="Remote text file editor"/>
                 <Border Background="#DDE9F4" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="Loading file from the server…" FontSize="14" Foreground="#50657A" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <TextBlock Text="Loading file from the server…" FontSize="{DynamicResource Fs.14}" Foreground="#50657A" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <Border Background="#FDF2F0" BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1" CornerRadius="10" Padding="18,14"
                         MaxWidth="560" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding Error, Converter={StaticResource NullToVis}}">
                     <StackPanel>
-                        <TextBlock Text="Cannot edit this file" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource Brush.Danger}" Margin="0,0,0,4"/>
+                        <TextBlock Text="Cannot edit this file" FontWeight="SemiBold" FontSize="{DynamicResource Fs.14}" Foreground="{DynamicResource Brush.Danger}" Margin="0,0,0,4"/>
                         <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="#7A1F17"/>
                     </StackPanel>
                 </Border>

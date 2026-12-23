@@ -64,16 +64,37 @@ public partial class ShortcutsView : UserControl
             var html = ReadText(data, "HTML Format") ?? ReadText(data, "text/html");
             var moz = ReadText(data, "text/x-moz-url");
             var uriList = ReadText(data, "text/uri-list") ?? ReadText(data, "UniformResourceLocatorW") ?? ReadText(data, "UniformResourceLocator");
-            var text = ReadText(data, DataFormats.UnicodeText) ?? ReadText(data, DataFormats.Text);
+            var text = ReadText(data, DataFormats.UnicodeText) ?? ReadText(data, DataFormats.Text) ?? ReadText(data, "text/plain;charset=utf-8") ?? ReadText(data, "text/plain");
             var url = ShortcutRules.ParseUrlDrop(text, uriList, moz, html);
-            if (url != null && !candidates.Any(c => c.Kind == ShortcutKind.Url && string.Equals(c.Target, url.Target, StringComparison.OrdinalIgnoreCase)))
+            if (url == null)
+            {
+                // Chromium also exposes the originating address as SourceURL on some drags.
+                var source = ReadText(data, "SourceURL");
+                if (!string.IsNullOrWhiteSpace(source)) url = ShortcutRules.ParseUrlDrop(uriList: source);
+            }
+            if (url != null)
+            {
+                // A real dropped link wins over a temporary .url file / plain-text copy of the same address.
+                for (var i = candidates.Count - 1; i >= 0; i--)
+                {
+                    var c = candidates[i];
+                    if (c.Kind == ShortcutKind.Url && SameTarget(c.Target, url.Target)) candidates.RemoveAt(i);
+                }
                 candidates.Insert(0, url);
+            }
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or ArgumentException or NotSupportedException or IOException)
         {
             return false;
         }
         return candidates.Count > 0;
+    }
+
+    private static bool SameTarget(string a, string b)
+    {
+        static string Norm(string s) => s.Trim().TrimEnd('/').ToLowerInvariant();
+        return Norm(a) == Norm(b) || (ShortcutRules.TryNormalizeUrl(a, out var ua) && ShortcutRules.TryNormalizeUrl(b, out var ub)
+            && string.Equals(ua.ToString().TrimEnd('/'), ub.ToString().TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
     }
 
     private static string? ReadText(IDataObject data, string format)
@@ -84,11 +105,11 @@ public partial class ShortcutsView : UserControl
             var value = data.GetData(format, false);
             return value switch
             {
-                string s => s,
-                string[] arr => string.Join("\n", arr),
-                MemoryStream ms => Decode(ms.ToArray()),
-                Stream stream => ReadAll(stream),
-                byte[] bytes => Encoding.UTF8.GetString(bytes),
+                string s => Clean(s),
+                string[] arr => Clean(string.Join("\n", arr)),
+                MemoryStream ms => Clean(ShortcutRules.DecodeDropText(ms.ToArray(), format)),
+                Stream stream => Clean(ShortcutRules.DecodeDropText(ReadAllBytes(stream), format)),
+                byte[] bytes => Clean(ShortcutRules.DecodeDropText(bytes, format)),
                 _ => null,
             };
         }
@@ -98,12 +119,17 @@ public partial class ShortcutsView : UserControl
         }
     }
 
-    private static string Decode(byte[] bytes) => Encoding.UTF8.GetString(bytes).TrimEnd('\0');
+    private static string? Clean(string? text)
+    {
+        if (text == null) return null;
+        text = text.Replace("\0", "");
+        return text.Length == 0 ? null : text;
+    }
 
-    private static string ReadAll(Stream stream)
+    private static byte[] ReadAllBytes(Stream stream)
     {
         using var ms = new MemoryStream();
         stream.CopyTo(ms);
-        return Encoding.UTF8.GetString(ms.ToArray()).TrimEnd('\0');
+        return ms.ToArray();
     }
 }

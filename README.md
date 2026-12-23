@@ -3,14 +3,14 @@
 SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**, **SSH** and **SFTP/SCP** sessions in one tabbed workspace, with built-in **PowerShell consoles**, **network and Windows administration tools**, a **professional password vault** and visual **shortcuts**. Everything stays on your PC: no account, cloud service or telemetry, and secrets stay encrypted.
 
 **Website:** [sessionctrl.pages.dev](https://sessionctrl.pages.dev) — what SessionCTRL does, screenshots and feature tour.  
-**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.106.0**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.107.0**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
 
-**New in 0.106.0:** ping from a proxy PC, Cisco router/switch icons in the Sessions panel, the **Pure White**, **Frost** and **Monochrome** color schemes, the **AD-UserStatus** Active Directory inspector, **two-way KeePass sync** and a refreshed session library sidebar. See the [release notes](https://github.com/avicho101/SessionCTRL/releases/latest) for details.
+**New in 0.107.0:** a **Font size** setting (Smaller 90%, Normal 100%, Larger 115%, Largest 130%) that scales all interface text without breaking layouts, and the renamed **Links and Shortcuts** section with categories, category filtering and reliable link classification when you drag a browser link or a Windows `.url` shortcut into the app. See the [release notes](https://github.com/avicho101/SessionCTRL/releases/latest) for details.
 
 <p align="center">
-  <img src="docs/screenshots/start-page-frost.png" alt="SessionCTRL 0.106 Start page with the Sessions library, Cisco device icons and the Frost color scheme" width="92%">
+  <img src="docs/screenshots/start-page-frost.png" alt="SessionCTRL 0.107 Start page with the Sessions library, Cisco device icons and the Frost color scheme" width="92%">
   <br>
-  <em>SessionCTRL 0.106 — Start page and Sessions library with folders, favorites, live status and Cisco device icons (Frost scheme)</em>
+  <em>SessionCTRL 0.107 — Start page and Sessions library with folders, favorites, live status and Cisco device icons (Frost scheme)</em>
 </p>
 
 ## Features
@@ -38,12 +38,13 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
 - **Services section**: lists and controls Windows services on this PC or a saved remote PC over **WinRM** or the **SMB remote agent** (TCP 445 + saved administrator password, no WinRM needed; Auto falls back from WinRM to the SMB agent), with an explicit LOCAL/REMOTE computer-name badge plus the transport used (*via WinRM* / *via SMB agent*) and search, status filters, details and Start/Stop/Restart
 - **PowerShell sessions section**: interactive ConPTY PowerShell consoles rendered with xterm.js and PSReadLine (colours, history, Tab completion menu, inline suggestions, Ctrl+C) plus an ISE-style script editor with PowerShell syntax highlighting, word completion (Ctrl+Space / Tab) and F5/F8 run; foldable quick-command categories, saved scripts, working-folder picker, embedded elevated sessions through UAC with no external PowerShell window, clear LOCAL/REMOTE location badges, and remote PowerShell from any session's context menu (elevated saved credential via the SessionCTRL SMB remote agent, non-elevated current user over WinRM)
 - **AD-UserStatus** (the Active Directory account inspector, built in as a workspace tab): account lookup with lockout/disabled/password state, who disabled it and when, lockout source computer, per-DC non-replicated values, signed-in console/RDP/SMB sessions and safe actions (unlock, enable, reset password, sign off); a domain-wide **Users with issues** scan (locked, expired passwords, disabled, long-idle sessions) with filtering, sorting and CSV export; an audit log and connection settings. The header has a live **English / עברית** switch with full right-to-left layout; self-test/demo modes are not included.
-- **Shortcuts manager**: visual card deck for URL, file, folder and PowerShell-command shortcuts with captured page screenshots and favicons; drag a URL straight from a browser's address bar onto the page to add it
+- **Links and Shortcuts**: visual card deck for links, files, folders and PowerShell commands with captured page screenshots, favicons, and **categories** (assign a category in the editor, see its badge on the card and filter the deck by category); drag a real link from a browser's address bar or a Windows `.url` shortcut onto the page and it is recognized as a **Link** (UTF-16 browser drag formats, HTML anchors and `text/uri-list` are decoded correctly)
 
 ### Workspace, notifications and appearance
 - **Tray quick menu and Active sessions**: right-click the notification-area icon for active sessions, recent sessions, TFTP start/stop, Connect to… and Disconnect all; the Start page shows an **Active sessions** panel with live status and Go to / Detach / Disconnect actions for every connected tab
 - **Background notifications**: toasts (and an optional sound, on by default) when a background session drops, disconnects, reconnects or fails, and when a long transfer (15 s or more) finishes or fails
 - **Color schemes with scheme-aware panes**: the chosen scheme tints the session library sidebar, title bar, Start page hero banner and workspace together; eleven added schemes - the light schemes Sunrise, Rosewater, Glacier, Seafoam, Buttercream, Orchid, Cloud, Terracotta, Frost (white, grey & light blue, with blue accents) and **Pure White** (a crisp white workspace with near-white surfaces, light grey sidebar and ink-black accent) plus the dark **Monochrome** (black & white, all status and protocol colors in grayscale) - join Arctic, Sandstone, Mint, Pearl, Blossom, Lavender, Ocean and Sage as well as the built-in dark schemes, each with a matching accent and six curated swatches; *Use scheme accent* returns to the scheme default
+- **Font size:** *Settings → Appearance → Font size* enlarges or reduces interface text across the whole app — Smaller (90%), Normal (100%), Larger (115%) or Largest (130%) — applying instantly to the title bar, sidebar, lists, forms, dialogs and editors. Row and quick-list sizes scale too so text does not clip, and the terminal keeps its own font size.
 - Optional **Stay signed in while a session is connected** (Settings → General): keeps Windows from locking or signing out for inactivity mid-session, even under a domain inactivity policy
 
 ### Security and vault
@@ -54,9 +55,9 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/tour-0.106.gif" alt="SessionCTRL 0.106 quick tour — Start page, Ping monitor, Vault, Services, Network tools, session editor, Pure White and Monochrome" width="82%">
+  <img src="docs/screenshots/tour-0.107.gif" alt="SessionCTRL 0.107 quick tour — Start page, Links and Shortcuts, Ping monitor, Vault, Services, Network tools, session editor, Pure White and Monochrome" width="82%">
   <br>
-  <em>Quick tour: Start page, Ping monitor, Vault, Services, Network tools, Cisco device editor and color schemes (v0.106.0)</em>
+  <em>Quick tour: Start page, Links and Shortcuts, Ping monitor, Vault, Services, Network tools, Cisco device editor and color schemes (v0.107.0)</em>
 </p>
 
 <p align="center">
@@ -74,6 +75,13 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
 </p>
 
 <p align="center">
+  <img src="docs/screenshots/links-and-shortcuts.png" alt="Links and Shortcuts — categorized link cards with category badges and category filter" width="49%">
+  <img src="docs/screenshots/font-size-comparison.png" alt="Font size setting — Normal 100% compared with Largest 130%" width="49%">
+  <br>
+  <em>Links and Shortcuts — categorized cards and link recognition</em> &nbsp;·&nbsp; <em>Font size — Normal (100%) vs Largest (130%)</em>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/network-tools.png" alt="Network tools — ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN" width="49%">
   <img src="docs/screenshots/session-editor-cisco.png" alt="Session editor — device type selector with Cisco auto-detection from the SSH banner" width="49%">
   <br>
@@ -82,7 +90,7 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
 
 <p align="center">
   <img src="docs/screenshots/ad-userstatus.png" alt="AD-UserStatus — Active Directory account inspector with English and Hebrew switch" width="49%">
-  <img src="docs/screenshots/settings-appearance.png" alt="Settings — color schemes, accent colors, density and interface font" width="49%">
+  <img src="docs/screenshots/settings-appearance.png" alt="Settings — color schemes, accent colors, density, interface font and font size" width="49%">
   <br>
   <em>AD-UserStatus — Active Directory account inspector (English / עברית)</em> &nbsp;·&nbsp; <em>Settings — color schemes, accent colors and density</em>
 </p>
@@ -361,17 +369,7 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
   CPU/RAM processes, services, disks, large folders, recent system errors, firewall profiles, local
   administrators) and a **Saved scripts** library stored in the local database (`powershell_scripts`)
   that can be created, edited, deleted and run in one click.
-- **Shortcuts manager.** Open it from the title-bar bookmark icon, *New › Shortcuts*, the start page
-  card or `open.shortcuts`. Shortcuts are shown as rounded cards with a live page screenshot, favicon,
-  title, host/path and kind badge; click a card to open it (URL in the default browser, file/folder in
-  Explorer or its app, PowerShell command in a new PowerShell session). Use the filter pills and search
-  box, pin favorites, edit or delete cards, or refresh a URL's screenshot. **Drag a URL from Chrome,
-  Edge, Firefox or Opera's address bar and drop it anywhere on the page** — plain text, URI-list,
-  Firefox `text/x-moz-url` and HTML anchor/`og:title` payloads are understood; a drop overlay highlights
-  the page while dragging. Files and folders can also be dragged in from Explorer, and *Paste link*
-  adds the URL currently on the clipboard. New URL shortcuts are captured off-screen with WebView2
-  (title, favicon via `GetFaviconAsync` and a 640×360 PNG screenshot via `CapturePreviewAsync`) and stored
-  in `shortcuts`; offline pages simply keep the styled initial card until you refresh.
+- **Links and Shortcuts.** Open it from the title-bar bookmark icon, *New > Links and Shortcuts*, the start page card or `open.shortcuts`. Links, files, folders and PowerShell commands are shown as rounded cards with a live page screenshot, favicon, title, host/path and kind badge plus an optional **Category** badge; click a card to open it (URL in the default browser, file/folder in Explorer or its app, PowerShell command in a new PowerShell session). Use the type filter pills, the **Filter by category** picker (All categories, each category, Uncategorized) and the search box, pin favorites, edit or delete cards, assign a category in the editor (pick an existing one or type a new one, up to 60 characters) and refresh a URL's screenshot. **Drag a real link from Chrome, Edge, Firefox or Opera's address bar and drop it anywhere on the page** - plain text, `text/uri-list`, `UniformResourceLocatorW`, Firefox `text/x-moz-url` (UTF-16LE decoded), HTML anchors/`og:title` and a dropped Windows `.url` Internet Shortcut are understood and classified as **Link (URL)** rather than a file or command; a drop overlay highlights the page while dragging. Files and folders can also be dragged in from Explorer, and *Paste link* adds the URL currently on the clipboard. New URL shortcuts are captured off-screen with WebView2 (title, favicon via `GetFaviconAsync` and a 640x360 PNG screenshot via `CapturePreviewAsync`) and stored in `shortcuts` with their category (schema 9); offline pages simply keep the styled initial card until you refresh.
 
 ## 4. Security model
 
@@ -651,23 +649,18 @@ The Vault ▸ **Credential vault** tab is a full password manager that keeps the
 - **Connection-drop and reconnect notifications:** a background session (not the selected tab and not the focused detached window) raises a toast — plus a short system sound when *Settings › General › Notification sounds* is on (default) — when a connected or reconnecting tab drops/fails (*"<title> dropped"* or *"<title>: connection failed"*), loses its connection and starts reconnecting, disconnects, or reconnects after a drop/failure (*"<title> reconnected"*). Each toast has a *Show* action that brings that tab or detached window to the front; notifications are not repeated for repeated messages in the same state.
 - **Long transfer notifications:** when a non-directory transfer that ran for 15 seconds or more finishes, the *Long upload/download finished* toast shows the file, size, duration and session (or *Long upload/download failed* with the error); each has a *Show transfers* action. A cancelled long transfer shows an info toast. Sound follows the same setting.
 - **Saved accent presets per color scheme:** in *Settings › Appearance*, the **Accent color** row shows the color text box plus a row of curated swatches tuned for the active color scheme (Standard follows the current light/dark theme; each named scheme has its own set of 6 colors) and a **Use scheme accent** button that removes the custom accent. Clicking a swatch saves that accent immediately; the current swatch is ringed with a check mark, and changing the color scheme or theme refreshes the swatch set.
+- **Font size:** *Settings › Appearance › Font size* offers Smaller (90%), Normal (100%), Larger (115%) and Largest (130%). Every interface font — titles, headings, labels, lists, menus, dialogs, sidebars, cards and editors — scales immediately and persists in settings; the terminal keeps its separate font size. Tree/grid row minimums, the Favorites/Recent list caps and text placeholders scale or trim cleanly so controls wrap and scroll instead of overlapping or clipping.
 
-### Shortcuts
 
-Open with the bookmark icon in the title bar, *New › Shortcuts*, the start page or `open.shortcuts`.
+### Links and Shortcuts
 
-- **Drag from the address bar:** drag the padlock/site icon or the URL text from Chrome, Edge, Firefox
-  or Opera onto the page. While dragging, the page shows a *Drop to add shortcut* overlay; releasing
-  adds the link once (duplicates are detected) and captures its preview in the background.
-- **Drag other things:** drop files or folders from Explorer to create file/folder cards, or use
-  *New shortcut* to create a link, file, folder or PowerShell command manually. *Paste link* reads a
-  URL from the clipboard.
-- **Visual cards:** each card shows a 640×360 screenshot when available, otherwise a styled initial with
-  the kind icon; a favicon, title, host/path and pin, edit, refresh and delete actions are overlaid on
-  the card. Search and filter pills (All, Links, Files, Folders, Commands) narrow the deck.
-- **Opening:** a URL opens in the default browser, a file/folder in its associated app or Explorer, and
-  a command opens a new PowerShell session in the PowerShell section and runs it. Open counts and the
-  last-opened time are tracked in the local database.
+Open with the bookmark icon in the title bar, *New › Links and Shortcuts*, the start page or `open.shortcuts`.
+
+- **Drag real links reliably:** drag the padlock/site icon, the address-bar URL or a link on a page from Chrome, Edge, Firefox or Opera onto the page. SessionCTRL decodes UTF-16LE `UniformResourceLocatorW` and `text/x-moz-url` payloads, `text/uri-list`, HTML anchors and plain-text/HTML drag data, so a dragged link is added as a **Link** card (title from the page/link text when available), not as a file or PowerShell command. A dropped Windows `.url` Internet Shortcut file is also opened and added as a Link using its `URL=` target and file name. While dragging, the page shows a *Drop to add link or shortcut* overlay; duplicates are detected.
+- **Categorize links and shortcuts:** in the editor, the **Category** field accepts an existing category or a new one (up to 60 characters). The category appears as a badge on the card, the category picker next to the type pills filters the deck (*All categories*, each category, and *Uncategorized* when needed), search also matches category names, and new links dropped while a category filter is active are filed into that category. Categories are stored in the local database (schema 9).
+- **Drag other things:** drop files or folders from Explorer to create file/folder cards, or use *New shortcut* to create a link, file, folder or PowerShell command manually. *Paste link* reads a URL from the clipboard.
+- **Visual cards:** each card shows a 640x360 screenshot when available, otherwise a styled initial with the kind icon; a favicon, title, host/path and pin, edit, refresh and delete actions are overlaid on the card. Search and filter pills (All, Links, Files, Folders, Commands) plus the category picker narrow the deck.
+- **Opening:** a URL opens in the default browser, a file/folder in its associated app or Explorer, and a command opens a new PowerShell session in the PowerShell section and runs it. Open counts and the last-opened time are tracked in the local database.
 
 ---
 
@@ -1077,11 +1070,8 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       /i "S-1-16-12288"` (High Mandatory Level) or `([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)`
       and confirm `True`. Cancel UAC once and confirm the session shows "Elevation cancelled" with no
       external window. Close the elevated session and check Task Manager: its helper process exits.
-- [ ] Shortcuts: open the section and drag a URL from Chrome/Edge's address bar onto the page. Confirm
-      the drop overlay appears, a card is added once, and the title/favicon/screenshot fill in; drag a
-      second time and confirm *Already in Shortcuts*. Add a file, a folder and a PowerShell command via
-      *New shortcut* (or Explorer drag); open each card; refresh a URL preview; pin/unpin; edit, search,
-      filter and delete. Restart the app and confirm cards and screenshots persist.
+- [ ] Links and Shortcuts: open the section and drag a link from Chrome/Edge's address bar (or a `.url` shortcut from the desktop) onto the page. Confirm the drop overlay appears, the card is added once as a **Link (URL)** (not a file or command), and the title/favicon/screenshot fill in; drag a second time and confirm *Already in Links and Shortcuts*. Edit a link and enter a **Category** (for example Work); confirm the badge appears on the card, the category appears in the Filter by category picker, selecting it shows only that category, and new links dropped while filtered are filed into it. Add a file, a folder and a PowerShell command via *New shortcut* (or Explorer drag); open each card; refresh a URL preview; pin/unpin; edit, search, filter and delete. Restart the app and confirm cards, categories and screenshots persist.
+- [ ] Font size: open Settings > Appearance and change **Font size** from Normal (100%) to Largest (130%), then Smaller (90%): confirm titles, labels, sidebar, cards, lists, dialogs and editors scale immediately without clipping, overlapping or horizontal scrolling, and the quick Favorites/Recent lists still show their rows. Restart and confirm the chosen size is remembered; switch back to Normal.
 
 - [ ] Search `sessionctrl.db`, the logs and a secret-free export for a test password: it isn't found.
 - [ ] *Lock now* hides everything; unlocking needs Windows Hello.

@@ -21,12 +21,12 @@
                 </Border>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="AD-UserStatus" Style="{StaticResource Text.Title}" FontSize="22" VerticalAlignment="Center"/>
+                        <TextBlock Text="AD-UserStatus" Style="{StaticResource Text.Title}" FontSize="{DynamicResource Fs.22}" VerticalAlignment="Center"/>
                         <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.AccentSoft}" Margin="10,0,0,0">
-                            <TextBlock Text="Active Directory" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}"/>
+                            <TextBlock Text="Active Directory" FontSize="{DynamicResource Fs.10_5}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}"/>
                         </Border>
                     </StackPanel>
-                    <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Text.Muted}" FontSize="12" Margin="1,2,0,0"/>
+                    <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Text.Muted}" FontSize="{DynamicResource Fs.12}" Margin="1,2,0,0"/>
                     <TextBlock Text="{Binding ConnectionText}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis" ToolTip="{Binding ConnectionText}" Margin="1,1,0,0"/>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
@@ -64,7 +64,7 @@
                                     </Style>
                                 </Ellipse.Style>
                             </Ellipse>
-                            <TextBlock Text="{Binding ConnectionState}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ConnectionState}" FontSize="{DynamicResource Fs.12}" FontWeight="SemiBold" VerticalAlignment="Center">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>

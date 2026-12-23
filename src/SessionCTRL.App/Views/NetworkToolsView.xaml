@@ -73,7 +73,7 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <ListBox ItemsSource="{Binding PingLines}" MaxHeight="170" BorderThickness="0" Background="Transparent" FontFamily="{StaticResource Font.Mono}" FontSize="12"
+                        <ListBox ItemsSource="{Binding PingLines}" MaxHeight="170" BorderThickness="0" Background="Transparent" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.12}"
                                  AutomationProperties.Name="Ping results" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
                     </Grid>
                 </StackPanel>
@@ -104,7 +104,7 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <ListBox ItemsSource="{Binding TraceLines}" MaxHeight="220" BorderThickness="0" Background="Transparent" FontFamily="{StaticResource Font.Mono}" FontSize="12"
+                        <ListBox ItemsSource="{Binding TraceLines}" MaxHeight="220" BorderThickness="0" Background="Transparent" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.12}"
                                  AutomationProperties.Name="Traceroute results" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
                     </Grid>
                 </StackPanel>
@@ -167,7 +167,7 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <ListBox ItemsSource="{Binding DnsLines}" MaxHeight="180" BorderThickness="0" Background="Transparent" FontFamily="{StaticResource Font.Mono}" FontSize="12"
+                        <ListBox ItemsSource="{Binding DnsLines}" MaxHeight="180" BorderThickness="0" Background="Transparent" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.12}"
                                  AutomationProperties.Name="DNS lookup results" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
                     </Grid>
                 </StackPanel>

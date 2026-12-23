@@ -84,7 +84,7 @@
                             ToolTip="Input typed here is sent to every broadcast target">
                         <StackPanel Orientation="Horizontal">
                             <c:IconView Data="{StaticResource Icon.Broadcast}" Width="11" Height="11" Margin="0,0,4,0"/>
-                            <TextBlock Text="Broadcasting" FontSize="11"/>
+                            <TextBlock Text="Broadcasting" FontSize="{DynamicResource Fs.11}"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -127,7 +127,7 @@
             <DockPanel>
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
                     <c:IconView Data="{StaticResource Icon.Pin}" Width="12" Height="12" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                    <TextBlock Text="PINNED SNIPPETS" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextFaint}" VerticalAlignment="Center"/>
+                    <TextBlock Text="PINNED SNIPPETS" FontSize="{DynamicResource Fs.10_5}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextFaint}" VerticalAlignment="Center"/>
                 </StackPanel>
                 <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False">
                     <ItemsControl ItemsSource="{Binding PinnedSnippets}" Focusable="False">
@@ -141,7 +141,7 @@
                                         <StackPanel MaxWidth="360">
                                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
                                             <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Style="{StaticResource Text.Small}" Visibility="{Binding Description, Converter={StaticResource NullToVis}}"/>
-                                            <TextBlock Text="{Binding Body}" FontFamily="{StaticResource Font.Mono}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" MaxHeight="72"/>
+                                            <TextBlock Text="{Binding Body}" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.11}" TextWrapping="Wrap" Margin="0,4,0,0" MaxHeight="72"/>
                                             <TextBlock Text="Click to send to this terminal. Prompts and hidden values are asked first." Style="{StaticResource Text.Small}" Margin="0,4,0,0"/>
                                         </StackPanel>
                                     </Button.ToolTip>
@@ -155,7 +155,7 @@
                                     </Button.ContextMenu>
                                     <StackPanel Orientation="Horizontal">
                                         <c:IconView Data="{StaticResource Icon.Snippet}" Width="12" Height="12" Margin="0,0,6,0" Foreground="{DynamicResource Brush.Accent}"/>
-                                        <TextBlock Text="{Binding Name}" FontSize="12" MaxWidth="190" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Name}" FontSize="{DynamicResource Fs.12}" MaxWidth="190" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                             </DataTemplate>
@@ -193,12 +193,12 @@
                                                                 <StackPanel MaxWidth="340">
                                                                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
                                                                     <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Style="{StaticResource Text.Small}"/>
-                                                                    <TextBlock Text="{Binding Command}" FontFamily="{StaticResource Font.Mono}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" Opacity="0.8"/>
+                                                                    <TextBlock Text="{Binding Command}" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.11}" TextWrapping="Wrap" Margin="0,4,0,0" Opacity="0.8"/>
                                                                     <TextBlock Text="Click to run in the active SSH terminal." Style="{StaticResource Text.Small}" Margin="0,4,0,0"/>
                                                                 </StackPanel>
                                                             </Button.ToolTip>
                                                             <StackPanel>
-                                                                <TextBlock Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock Text="{Binding Name}" FontSize="{DynamicResource Fs.12}" TextTrimming="CharacterEllipsis"/>
                                                                 <TextBlock Text="{Binding Description}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis"/>
                                                             </StackPanel>
                                                         </Button>
@@ -219,8 +219,8 @@
                     Visibility="{Binding IsFileDragOver, Converter={StaticResource BoolToVis}}">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440">
                     <c:IconView Data="{StaticResource Icon.Upload}" Width="36" Height="36" Foreground="#FFFFFF" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Drop files to upload via SFTP" Foreground="#FFFFFF" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,4"/>
-                    <TextBlock Foreground="#DCE8F4" FontSize="12" TextWrapping="Wrap" TextAlignment="Center"
+                    <TextBlock Text="Drop files to upload via SFTP" Foreground="#FFFFFF" FontSize="{DynamicResource Fs.16}" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,4"/>
+                    <TextBlock Foreground="#DCE8F4" FontSize="{DynamicResource Fs.12}" TextWrapping="Wrap" TextAlignment="Center"
                                Text="Files and folders are uploaded to the remote home folder, and their remote path is inserted at the prompt when the upload finishes."/>
                 </StackPanel>
             </Border>

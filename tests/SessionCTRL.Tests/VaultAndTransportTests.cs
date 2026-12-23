@@ -236,8 +236,8 @@ public class VaultAndTransportTests
     public void VaultMetadataPersistsAndMigratesOldCredentialsTable()
     {
         using var env = new TestEnv();
-        Assert.Equal(8, env.Db.GetSchemaVersion());
-        Assert.Equal(8, Database.LatestVersion);
+        Assert.Equal(9, env.Db.GetSchemaVersion());
+        Assert.Equal(9, Database.LatestVersion);
         var now = DateTimeOffset.UtcNow;
         var profile = new CredentialProfile
         {
@@ -309,13 +309,18 @@ public class VaultAndTransportTests
             Database.Exec(c, "ALTER TABLE sessions RENAME TO sessions_old;", tx);
             Database.Exec(c, "CREATE TABLE sessions (id TEXT PRIMARY KEY, folder_id TEXT NULL, name TEXT NOT NULL, protocol INTEGER NOT NULL, host TEXT NOT NULL, port INTEGER NULL, tags_json TEXT NOT NULL DEFAULT '[]', is_favorite INTEGER NOT NULL DEFAULT 0, is_template INTEGER NOT NULL DEFAULT 0, notes TEXT NULL, color_tag TEXT NULL, sort_order INTEGER NOT NULL DEFAULT 0, created_utc TEXT NOT NULL, last_connected_utc TEXT NULL, connect_count INTEGER NOT NULL DEFAULT 0, settings_json TEXT NOT NULL DEFAULT '{}', forwards_json TEXT NOT NULL DEFAULT '[]', mac_address TEXT NULL);", tx);
             Database.Exec(c, "DROP TABLE sessions_old;", tx);
+            // And shortcuts to the pre-9 shape so migration 9 can be re-applied.
+            Database.Exec(c, "ALTER TABLE shortcuts RENAME TO shortcuts_old;", tx);
+            Database.Exec(c, "CREATE TABLE shortcuts (id TEXT PRIMARY KEY, name TEXT NOT NULL, target TEXT NOT NULL, kind INTEGER NOT NULL DEFAULT 0, description TEXT NULL, name_is_auto INTEGER NOT NULL DEFAULT 0, icon_png BLOB NULL, thumbnail_png BLOB NULL, is_favorite INTEGER NOT NULL DEFAULT 0, sort_order INTEGER NOT NULL DEFAULT 0, created_utc TEXT NOT NULL, last_opened_utc TEXT NULL, open_count INTEGER NOT NULL DEFAULT 0);", tx);
+            Database.Exec(c, "DROP TABLE shortcuts_old;", tx);
             Database.Exec(c, "DELETE FROM schema_version WHERE version = 6;", tx);
             Database.Exec(c, "DELETE FROM schema_version WHERE version = 7;", tx);
             Database.Exec(c, "DELETE FROM schema_version WHERE version = 8;", tx);
+            Database.Exec(c, "DELETE FROM schema_version WHERE version = 9;", tx);
         });
         var migrated = new Database(path);
-        Assert.Equal(3, migrated.Migrate());
-        Assert.Equal(8, migrated.GetSchemaVersion());
+        Assert.Equal(4, migrated.Migrate());
+        Assert.Equal(9, migrated.GetSchemaVersion());
         var store = new DataStore(migrated);
         store.Load();
         var legacy = Assert.Single(store.Credentials);

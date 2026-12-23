@@ -14,6 +14,7 @@ namespace SessionCTRL.App.ViewModels;
 
 public sealed record ShortcutFilterOption(string Key, string Label);
 public sealed record ShortcutKindOption(ShortcutKind Kind, string Label);
+public sealed record ShortcutCategoryOption(string Key, string Label);
 
 /// <summary>View model for one shortcut card in the Shortcuts grid.</summary>
 public sealed partial class ShortcutCardViewModel : ObservableObject
@@ -52,6 +53,8 @@ public sealed partial class ShortcutCardViewModel : ObservableObject
     public bool HasIcon => Icon != null;
     public bool HasDescription => !string.IsNullOrWhiteSpace(_model.Description);
     public string Description => _model.Description ?? "";
+    public string CategoryLabel => _model.Category ?? "";
+    public bool HasCategory => !string.IsNullOrWhiteSpace(_model.Category);
     public bool IsCapturing { get; set; }
 
     [ObservableProperty] private ImageSource? _thumbnail;
@@ -93,8 +96,8 @@ public sealed partial class ShortcutCardViewModel : ObservableObject
 }
 
 /// <summary>
-/// Shortcuts manager: URL, file, folder and command cards with screenshot previews. Links dragged from a
-/// browser's address bar can be dropped anywhere on the page to add them.
+/// Links and Shortcuts manager: URL, file, folder and command cards with categories and screenshot previews.
+/// Links dragged from a browser's address bar (or .url shortcuts) can be dropped anywhere on the page to add them.
 /// </summary>
 public sealed partial class ShortcutsViewModel : TabViewModel
 {
@@ -107,19 +110,24 @@ public sealed partial class ShortcutsViewModel : TabViewModel
     {
         _main = main;
         _hub = hub;
-        Title = "Shortcuts";
+        Title = "Links and Shortcuts";
         Filters = new[] { new ShortcutFilterOption("all", "All"), new ShortcutFilterOption("url", "Links"), new ShortcutFilterOption("file", "Files"), new ShortcutFilterOption("folder", "Folders"), new ShortcutFilterOption("command", "Commands") };
         KindOptions = new[] { new ShortcutKindOption(ShortcutKind.Url, "Link (URL)"), new ShortcutKindOption(ShortcutKind.File, "File"), new ShortcutKindOption(ShortcutKind.Folder, "Folder"), new ShortcutKindOption(ShortcutKind.Command, "PowerShell command") };
         _selectedFilter = Filters[0];
         _editKind = KindOptions[0];
+        CategoryFilters.Add(new ShortcutCategoryOption("", "All categories"));
+        _selectedCategoryFilter = CategoryFilters[0];
         hub.Store.Changed += (_, e) => { if (e.Kind == DataKind.Shortcuts && !_suppressReload) Hub.OnUi(Reload); };
         Reload();
     }
 
     public override string IconKey => "Icon.Bookmark";
     public ObservableCollection<ShortcutCardViewModel> Cards { get; } = new();
+    public ObservableCollection<string> Categories { get; } = new();
+    public ObservableCollection<ShortcutCategoryOption> CategoryFilters { get; } = new();
     public IReadOnlyList<ShortcutFilterOption> Filters { get; }
     public IReadOnlyList<ShortcutKindOption> KindOptions { get; }
+    private bool _buildingCategories;
     public int TotalCount => _all.Count;
 
     [ObservableProperty] private string _search = "";
@@ -130,7 +138,9 @@ public sealed partial class ShortcutsViewModel : TabViewModel
     [ObservableProperty] private string _editName = "";
     [ObservableProperty] private string _editTarget = "";
     [ObservableProperty] private string _editDescription = "";
+    [ObservableProperty] private string _editCategory = "";
     [ObservableProperty] private ShortcutKindOption _editKind;
+    [ObservableProperty] private ShortcutCategoryOption _selectedCategoryFilter;
     [ObservableProperty] private string? _editError;
 
     public Hub Hub => _hub;
@@ -138,10 +148,10 @@ public sealed partial class ShortcutsViewModel : TabViewModel
     public bool IsEmpty => Cards.Count == 0;
     public bool HasAny => _all.Count > 0;
     public string CountLabel => _all.Count == 1 ? "1 shortcut" : $"{_all.Count} shortcuts";
-    public string EmptyTitle => HasAny ? "No matching shortcuts" : "Your shortcut deck is empty";
+    public string EmptyTitle => HasAny ? "No matching links or shortcuts" : "Your Links and Shortcuts deck is empty";
     public string EmptyMessage => HasAny
-        ? "Try a different search or filter."
-        : "Drag a URL from your browser's address bar and drop it anywhere on this page, or add a link, file, folder or PowerShell command.";
+        ? "Try a different search, category or type filter."
+        : "Drag a link from your browser's address bar (or a .url shortcut) and drop it anywhere on this page, or add a link, file, folder or PowerShell command.";
     public bool IsUrlEditing => EditKind?.Kind == ShortcutKind.Url;
     public string EditorTitle => EditingId == null ? "New shortcut" : "Edit shortcut";
     public string TargetLabel => EditKind?.Kind switch { ShortcutKind.Url => "URL", ShortcutKind.File => "File path", ShortcutKind.Folder => "Folder path", _ => "PowerShell command" };
@@ -150,6 +160,7 @@ public sealed partial class ShortcutsViewModel : TabViewModel
 
     partial void OnSearchChanged(string value) => ApplyFilter();
     partial void OnSelectedFilterChanged(ShortcutFilterOption value) { if (value != null) ApplyFilter(); }
+    partial void OnSelectedCategoryFilterChanged(ShortcutCategoryOption value) { if (value != null && !_buildingCategories) ApplyFilter(); }
     partial void OnEditKindChanged(ShortcutKindOption value)
     {
         OnPropertyChanged(nameof(IsUrlEditing)); OnPropertyChanged(nameof(TargetLabel)); OnPropertyChanged(nameof(TargetPlaceholder)); OnPropertyChanged(nameof(CanBrowse));
@@ -163,16 +174,57 @@ public sealed partial class ShortcutsViewModel : TabViewModel
         OnPropertyChanged(nameof(TotalCount));
         OnPropertyChanged(nameof(CountLabel));
         OnPropertyChanged(nameof(HasAny));
+        RebuildCategoryOptions();
         ApplyFilter();
+    }
+
+    private void RebuildCategoryOptions()
+    {
+        var currentKey = SelectedCategoryFilter?.Key ?? "";
+        var cats = _hub.Store.Shortcuts
+            .Select(s => s.Category)
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => c!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+        if (!Categories.SequenceEqual(cats, StringComparer.OrdinalIgnoreCase))
+        {
+            Categories.Clear();
+            foreach (var c in cats) Categories.Add(c);
+        }
+        _buildingCategories = true;
+        try
+        {
+            CategoryFilters.Clear();
+            CategoryFilters.Add(new ShortcutCategoryOption("", "All categories"));
+            foreach (var c in cats) CategoryFilters.Add(new ShortcutCategoryOption(c, c));
+            if (_all.Any(s => string.IsNullOrWhiteSpace(s.Model.Category)))
+                CategoryFilters.Add(new ShortcutCategoryOption("__none__", "Uncategorized"));
+            SelectedCategoryFilter = CategoryFilters.FirstOrDefault(o => string.Equals(o.Key, currentKey, StringComparison.OrdinalIgnoreCase)) ?? CategoryFilters[0];
+        }
+        finally { _buildingCategories = false; }
+    }
+
+    private string? CurrentCategory()
+    {
+        var key = SelectedCategoryFilter?.Key ?? "";
+        return key.Length > 0 && key != "__none__" ? ShortcutRules.NormalizeCategory(key) : null;
     }
 
     private void ApplyFilter()
     {
         var key = SelectedFilter?.Key ?? "all";
+        var categoryKey = SelectedCategoryFilter?.Key ?? "";
         Cards.Clear();
         foreach (var c in _all)
         {
             if (key != "all" && c.Kind.ToString().ToLowerInvariant() != key) continue;
+            if (categoryKey == "__none__")
+            {
+                if (!string.IsNullOrWhiteSpace(c.Model.Category)) continue;
+            }
+            else if (categoryKey.Length > 0 && !string.Equals(c.Model.Category ?? "", categoryKey, StringComparison.OrdinalIgnoreCase)) continue;
             if (!string.IsNullOrWhiteSpace(Search) && Fuzzy(Search, c)) continue;
             Cards.Add(c);
         }
@@ -187,20 +239,21 @@ public sealed partial class ShortcutsViewModel : TabViewModel
         if (s.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)) return false;
         if (s.Target.Contains(search, StringComparison.OrdinalIgnoreCase)) return false;
         if ((s.Description ?? "").Contains(search, StringComparison.CurrentCultureIgnoreCase)) return false;
-        return Core.Search.FuzzyMatcher.BestScore(search, (s.Name, 3), (s.Target, 1), (s.Description ?? "", 1)) <= 0;
+        if ((s.Category ?? "").Contains(search, StringComparison.CurrentCultureIgnoreCase)) return false;
+        return Core.Search.FuzzyMatcher.BestScore(search, (s.Name, 3), (s.Target, 1), (s.Description ?? "", 1), (s.Category ?? "", 2)) <= 0;
     }
 
     // ------------------------------------------------------------- drag and drop / adding
 
     /// <summary>Adds a dropped or pasted link. Duplicate URLs are not created twice.</summary>
-    public ShortcutCardViewModel? AddUrl(string url, string? title = null)
+    public ShortcutCardViewModel? AddUrl(string url, string? title = null, string? category = null)
     {
         if (!ShortcutRules.TryNormalizeUrl(url, out var uri)) return null;
         var canonical = uri.ToString();
         var existing = _hub.Store.Shortcuts.FirstOrDefault(s => s.Kind == ShortcutKind.Url && SameUrl(s.Target, canonical));
         if (existing != null)
         {
-            _hub.Notify.Info("Already in Shortcuts", $"“{existing.Name}” already points to {uri.Host}.");
+            _hub.Notify.Info("Already in Links and Shortcuts", $"“{existing.Name}” already points to {uri.Host}.");
             SelectedFilter = Filters[0];
             Search = "";
             return _all.FirstOrDefault(c => c.Model.Id == existing.Id);
@@ -211,6 +264,7 @@ public sealed partial class ShortcutsViewModel : TabViewModel
             Name = auto ? ShortcutRules.DefaultNameForUrl(uri) : title!.Trim(),
             Target = canonical,
             Kind = ShortcutKind.Url,
+            Category = ShortcutRules.NormalizeCategory(category) ?? CurrentCategory(),
             NameIsAuto = true,
             SortOrder = NextSortOrder(),
         };
@@ -233,6 +287,7 @@ public sealed partial class ShortcutsViewModel : TabViewModel
                 Name = cand.Name ?? ShortcutRules.DefaultNameForPath(cand.Target),
                 Target = cand.Target,
                 Kind = cand.Kind,
+                Category = CurrentCategory(),
                 SortOrder = NextSortOrder(),
             };
             SaveInternal(s);
@@ -278,6 +333,7 @@ public sealed partial class ShortcutsViewModel : TabViewModel
         EditName = "";
         EditTarget = "";
         EditDescription = "";
+        EditCategory = CurrentCategory() ?? "";
         EditKind = KindOptions[0];
         EditError = null;
         IsEditing = true;
@@ -291,6 +347,7 @@ public sealed partial class ShortcutsViewModel : TabViewModel
         EditName = s.Name;
         EditTarget = s.Target;
         EditDescription = s.Description ?? "";
+        EditCategory = s.Category ?? "";
         EditKind = KindOptions.FirstOrDefault(k => k.Kind == s.Kind) ?? KindOptions[0];
         EditError = null;
         IsEditing = true;
@@ -308,7 +365,7 @@ public sealed partial class ShortcutsViewModel : TabViewModel
     private void Save()
     {
         var kind = EditKind?.Kind ?? ShortcutKind.Url;
-        var error = ShortcutRules.Validate(kind, EditName, EditTarget);
+        var error = ShortcutRules.Validate(kind, EditName, EditTarget, EditCategory);
         if (error != null) { EditError = error; return; }
         var name = EditName.Trim();
         var target = EditTarget.Trim();
@@ -326,6 +383,7 @@ public sealed partial class ShortcutsViewModel : TabViewModel
         s.Target = target;
         s.Kind = kind;
         s.Description = string.IsNullOrWhiteSpace(EditDescription) ? null : EditDescription.Trim();
+        s.Category = ShortcutRules.NormalizeCategory(EditCategory);
         s.NameIsAuto = false;
         if (targetChanged) { s.IconPng = null; s.ThumbnailPng = null; }
         if (isNew) s.SortOrder = NextSortOrder();
@@ -416,7 +474,7 @@ public sealed partial class ShortcutsViewModel : TabViewModel
         _hub.Fire(async () =>
         {
             var s = _hub.Store.GetShortcut(card.Model.Id) ?? card.Model;
-            if (!await _hub.Dialogs.ConfirmAsync("Delete shortcut?", $"“{s.Name}” will be removed from Shortcuts.", "Delete", danger: true)) return;
+            if (!await _hub.Dialogs.ConfirmAsync("Delete shortcut?", $"“{s.Name}” will be removed from Links and Shortcuts.", "Delete", danger: true)) return;
             SaveDelete(s.Id);
         });
     }

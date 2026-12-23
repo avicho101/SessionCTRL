@@ -26,12 +26,12 @@
         </Style>
         <Style x:Key="DetailLabel" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="{DynamicResource Fs.12}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="DetailValue" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="{DynamicResource Fs.12}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
@@ -71,12 +71,12 @@
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">
                         <c:IconView Data="{StaticResource Icon.Services}" Width="22" Height="22" Margin="0,0,9,0" Foreground="{DynamicResource Brush.Accent}"/>
-                        <TextBlock Text="Services" Style="{StaticResource Text.Title}" FontSize="22" VerticalAlignment="Center"/>
+                        <TextBlock Text="Services" Style="{StaticResource Text.Title}" FontSize="{DynamicResource Fs.22}" VerticalAlignment="Center"/>
                         <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.AccentSoft}" Margin="10,0,0,0" VerticalAlignment="Center"
                                 ToolTip="Where these services are shown from: this local PC or a remote PC with its name">
                             <StackPanel Orientation="Horizontal">
                                 <c:IconView Data="{StaticResource Icon.Server}" Width="11" Height="11" Margin="0,0,5,0"/>
-                                <TextBlock Text="{Binding LocationLabel}" FontSize="11" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding LocationLabel}" FontSize="{DynamicResource Fs.11}" FontWeight="SemiBold"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -96,7 +96,7 @@
                 <ListBox ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" ItemContainerStyle="{StaticResource PillItem}" BorderThickness="0" Background="Transparent"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Service filters">
                     <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
-                    <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" FontSize="12"/></DataTemplate></ListBox.ItemTemplate>
+                    <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" FontSize="{DynamicResource Fs.12}"/></DataTemplate></ListBox.ItemTemplate>
                 </ListBox>
                 <TextBlock Grid.Column="1" Text="{Binding Summary}" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="16,0,0,0"/>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
@@ -112,7 +112,7 @@
                 Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
             <StackPanel>
                 <TextBlock Text="Could not load services" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Danger}"/>
-                <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Margin="0,3,0,0" FontSize="12"/>
+                <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Margin="0,3,0,0" FontSize="{DynamicResource Fs.12}"/>
             </StackPanel>
         </Border>
 
@@ -225,7 +225,7 @@
                                                 </Style>
                                             </Ellipse.Style>
                                         </Ellipse>
-                                        <TextBlock Text="{Binding SelectedService.State}" FontSize="11.5" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding SelectedService.State}" FontSize="{DynamicResource Fs.11_5}" FontWeight="SemiBold"/>
                                     </StackPanel>
                                 </Border>
                                 <Grid Margin="0,0,0,6">
