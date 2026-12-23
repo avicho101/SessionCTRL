@@ -28,20 +28,56 @@ public sealed partial class PingTargetViewModel : ObservableObject, IDisposable
     private readonly Hub _hub;
     private readonly PingViewModel _owner;
     private readonly PingTargetTracker _tracker = new();
+    private readonly object _routeGate = new();
     private CancellationTokenSource? _cts;
+    private PingRouteMode _routeMode;
+    private PingProxyEndpoint? _proxyEndpoint;
+    private PingProxyClient? _proxyClient;
     private string _lastAddress = "";
     private bool _disposed;
 
-    public PingTargetViewModel(string host, Hub hub, PingViewModel owner)
+    public PingTargetViewModel(string host, Hub hub, PingViewModel owner, PingRouteMode routeMode = PingRouteMode.Direct, PingProxyEndpoint? proxyEndpoint = null)
     {
         Host = host;
         _hub = hub;
         _owner = owner;
+        _routeMode = Enum.IsDefined(typeof(PingRouteMode), routeMode) ? routeMode : PingRouteMode.Direct;
+        _proxyEndpoint = _routeMode == PingRouteMode.Proxy ? proxyEndpoint : null;
+        _proxyClient = CreateProxyClient(_proxyEndpoint);
         _detailText = "Pinging…";
     }
 
     public string Host { get; }
     public PingTargetTracker Tracker => _tracker;
+    public PingRouteMode RouteMode { get { lock (_routeGate) return _routeMode; } }
+    public bool IsProxyRoute => RouteMode == PingRouteMode.Proxy;
+    public bool IsDirectRoute => RouteMode == PingRouteMode.Direct;
+    public string RouteBadgeText
+    {
+        get
+        {
+            PingRouteMode mode;
+            string? host;
+            lock (_routeGate) { mode = _routeMode; host = _proxyEndpoint?.Host; }
+            if (mode != PingRouteMode.Proxy) return "Direct · this PC";
+            return string.IsNullOrWhiteSpace(host) ? "Proxy · not configured" : $"Proxy · via {host}";
+        }
+    }
+    public string RouteTooltip
+    {
+        get
+        {
+            PingRouteMode mode;
+            string? host;
+            lock (_routeGate) { mode = _routeMode; host = _proxyEndpoint?.Host; }
+            if (mode != PingRouteMode.Proxy)
+                return "This target pings directly from this PC with local ICMP. Click the route badge to switch it to the proxy PC.";
+            return string.IsNullOrWhiteSpace(host)
+                ? "This target is set to use the proxy PC, but no proxy PC is configured. Click to switch to Direct, or configure Proxy PC in the header."
+                : $"This target pings through the proxy PC {host}. Click the route badge to switch it to Direct.";
+        }
+    }
+    public string RouteAutomationName => $"{Host} route: {RouteBadgeText}. Click to switch to {(IsProxyRoute ? "Direct" : "Proxy")}.";
 
     [ObservableProperty] private PingTargetStatus _state = PingTargetStatus.Pending;
     [ObservableProperty] private string _addressText = "";
@@ -54,7 +90,7 @@ public sealed partial class PingTargetViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _detailText;
     [ObservableProperty] private IReadOnlyList<PingSample> _history = Array.Empty<PingSample>();
     [ObservableProperty] private bool _isMonitoring;
-    [ObservableProperty] private string? _originText;
+    [ObservableProperty] private string? _routeError;
 
     public string StatusText => State switch
     {
@@ -123,6 +159,106 @@ public sealed partial class PingTargetViewModel : ObservableObject, IDisposable
         if (IsMonitoring) Start();
     }
 
+    /// <summary>
+    /// Changes this target's route (direct or through the proxy PC). Every target owns its own proxy client,
+    /// so changing one task never alters the routing or live session of another task.
+    /// </summary>
+    public void SetRoute(PingRouteMode mode, PingProxyEndpoint? proxyEndpoint, bool restart = true)
+    {
+        if (_disposed) return;
+        PingProxyClient? old;
+        lock (_routeGate)
+        {
+            old = _proxyClient;
+            _routeMode = Enum.IsDefined(typeof(PingRouteMode), mode) ? mode : PingRouteMode.Direct;
+            _proxyEndpoint = _routeMode == PingRouteMode.Proxy ? proxyEndpoint : null;
+            _proxyClient = CreateProxyClient(_proxyEndpoint);
+        }
+        try { old?.Dispose(); } catch (Exception) { }
+        RouteError = null;
+        OnPropertyChanged(nameof(RouteMode));
+        OnPropertyChanged(nameof(IsProxyRoute));
+        OnPropertyChanged(nameof(IsDirectRoute));
+        OnPropertyChanged(nameof(RouteBadgeText));
+        OnPropertyChanged(nameof(RouteTooltip));
+        OnPropertyChanged(nameof(RouteAutomationName));
+        if (restart && IsMonitoring) Restart();
+    }
+
+    /// <summary>Updates the proxy endpoint for a proxy-routed task; direct tasks ignore proxy profile changes.</summary>
+    public void UpdateProxyEndpoint(PingProxyEndpoint? proxyEndpoint)
+    {
+        if (_disposed) return;
+        bool proxy;
+        lock (_routeGate) proxy = _routeMode == PingRouteMode.Proxy;
+        if (!proxy) return;
+        SetRoute(PingRouteMode.Proxy, proxyEndpoint);
+    }
+
+    private static PingProxyClient? CreateProxyClient(PingProxyEndpoint? endpoint)
+    {
+        if (endpoint == null) return null;
+        try { return new PingProxyClient(endpoint.Host, endpoint.UserName, endpoint.Password, endpoint.Transport, endpoint.TempDir); }
+        catch (ArgumentException) { return null; }
+    }
+
+    internal async Task<PingOutcome> PingOnceAsync(int timeoutMs, CancellationToken ct)
+    {
+        PingRouteMode mode;
+        PingProxyClient? client;
+        PingProxyEndpoint? endpoint;
+        lock (_routeGate)
+        {
+            mode = _routeMode;
+            client = _proxyClient;
+            endpoint = _proxyEndpoint;
+        }
+        if (mode != PingRouteMode.Proxy)
+            return await PingViewModel.LocalPingAsync(Host, timeoutMs, ct).ConfigureAwait(false);
+
+        if (client == null)
+        {
+            var message = endpoint == null
+                ? "No proxy PC is configured. Open 'Proxy PC' in the header, or switch this target to Direct."
+                : $"The ping proxy {endpoint.Host} is not ready. Open 'Proxy PC' in the header and check the settings.";
+            ReportProxyResult(null, message);
+            return new PingOutcome(false, 0, "Proxy: " + message, null);
+        }
+        try
+        {
+            var outcome = await client.PingAsync(Host, timeoutMs, ct).ConfigureAwait(false);
+            ReportProxyResult(client, null);
+            return outcome;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (PingProxyException ex)
+        {
+            ReportProxyResult(client, ex.Message);
+            return new PingOutcome(false, 0, "Proxy: " + ex.Message, null);
+        }
+        catch (Exception ex)
+        {
+            ReportProxyResult(client, ex.Message);
+            return new PingOutcome(false, 0, "Proxy: " + ex.Message, null);
+        }
+    }
+
+    private void ReportProxyResult(PingProxyClient? client, string? error)
+    {
+        Hub.OnUi(() =>
+        {
+            if (_disposed) return;
+            bool current;
+            lock (_routeGate)
+                current = client == null
+                    ? _routeMode == PingRouteMode.Proxy && _proxyClient == null
+                    : ReferenceEquals(_proxyClient, client);
+            if (!current) return;
+            RouteError = error;
+            _owner.ReportProxyResult(client, error);
+        });
+    }
+
     private async Task RunLoopAsync(CancellationTokenSource cts)
     {
         var ct = cts.Token;
@@ -136,7 +272,7 @@ public sealed partial class PingTargetViewModel : ObservableObject, IDisposable
                 PingOutcome outcome;
                 try
                 {
-                    outcome = await _owner.PingOnceAsync(Host, timeout, ct).ConfigureAwait(false);
+                    outcome = await PingOnceAsync(timeout, ct).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
@@ -256,6 +392,9 @@ public sealed partial class PingTargetViewModel : ObservableObject, IDisposable
         _cts = null;
         IsMonitoring = false;
         try { cts?.Cancel(); } catch (Exception) { }
+        PingProxyClient? client;
+        lock (_routeGate) { client = _proxyClient; _proxyClient = null; }
+        try { client?.Dispose(); } catch (Exception) { }
     }
 }
 
@@ -275,7 +414,6 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
     private string _proxyPassword = "";
     private ServiceTransportPreference _proxyTransport = ServiceTransportPreference.Auto;
     private bool _proxyRemember = true;
-    private PingProxyClient? _proxyClient;
     private bool _disposed;
 
     public PingViewModel(MainViewModel main, Hub hub)
@@ -291,6 +429,7 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
         _selectedInterval = Intervals[0];
         Title = "Ping monitor";
         LoadProxyPrefs();
+        LoadTasks();
         UpdateSubtitle();
         UpdateProxyLabels();
     }
@@ -309,8 +448,8 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
     [ObservableProperty] private ServiceTransportUsed? _proxyUsedTransport;
 
     public bool ProxyEnabled => !string.IsNullOrWhiteSpace(_proxyHost);
-    public string ProxyButtonText => !ProxyEnabled ? "Ping from: This PC"
-        : ProxyConnecting ? $"Ping from: {_proxyHost} (connecting…)" : $"Ping from: {_proxyHost}";
+    public string ProxyButtonText => !ProxyEnabled ? "Proxy PC: not set"
+        : ProxyConnecting ? $"Proxy PC: {_proxyHost} (connecting…)" : $"Proxy PC: {_proxyHost}";
     public string ProxyBadgeText
     {
         get
@@ -321,13 +460,15 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
         }
     }
     public string ProxyTooltip => !ProxyEnabled
-        ? "Pings run directly from this PC with local ICMP. Click to run them through a proxy Windows computer instead."
-        : $"Pings run from {_proxyHost} ({( _proxyTransport == ServiceTransportPreference.Auto ? "Auto: WinRM, SMB agent fallback" : _proxyTransport == ServiceTransportPreference.WinRm ? "WinRM only" : "SMB agent only")}). Click to change the ping origin.";
+        ? "Configure a proxy Windows computer for ping tasks set to Proxy. Each target card chooses Direct or Proxy independently."
+        : $"Proxy tasks run from {_proxyHost} ({( _proxyTransport == ServiceTransportPreference.Auto ? "Auto: WinRM, SMB agent fallback" : _proxyTransport == ServiceTransportPreference.WinRm ? "WinRM only" : "SMB agent only")}). Each task card shows and chooses its own route (Direct or Proxy). Click to change the proxy PC settings.";
 
     public bool HasTargets => Targets.Count > 0;
     public bool IsEmpty => Targets.Count == 0;
     public bool CanClear => Targets.Count > 0;
     public string ToggleAllText => AllPaused ? "Resume all" : "Pause all";
+    public int ProxyTaskCount => Targets.Count(t => t.RouteMode == PingRouteMode.Proxy);
+    public int DirectTaskCount => Targets.Count(t => t.RouteMode == PingRouteMode.Direct);
     public string HeaderBadge => Targets.Count == 0
         ? "Idle"
         : $"{Targets.Count(t => t.State == PingTargetStatus.Online)} online · {Targets.Count(t => t.State == PingTargetStatus.Offline)} offline"
@@ -336,7 +477,7 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
     public string SummaryLine => (Targets.Count == 0
         ? "No targets yet"
         : $"{Targets.Count} target{(Targets.Count == 1 ? "" : "s")} · ping every {SelectedInterval.Label} in parallel · alerts on drop and recovery")
-        + (ProxyEnabled ? $" · via {_proxyHost}" : "");
+        + (Targets.Count == 0 ? "" : $" · {ProxyTaskCount} proxy · {DirectTaskCount} direct");
 
     partial void OnSelectedIntervalChanged(PingIntervalOption value)
     {
@@ -365,8 +506,14 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
     [RelayCommand]
     private void AddHost() => AddHosts(NewHost);
 
-    /// <summary>Adds one or more hosts (comma/space/semicolon separated) to the monitor and starts pinging them.</summary>
+    /// <summary>
+    /// Adds one or more hosts (comma/space/semicolon separated) to the monitor and starts pinging them.
+    /// New tasks default to Proxy when a proxy PC is configured (the previous global behavior) and Direct otherwise.
+    /// </summary>
     public int AddHosts(string? text, bool reportErrors = true)
+        => AddHosts(text, reportErrors, forcedRoute: null);
+
+    private int AddHosts(string? text, bool reportErrors, PingRouteMode? forcedRoute)
     {
         if (_disposed) return 0;
         if (reportErrors) InputError = null;
@@ -383,19 +530,50 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
         foreach (var host in hosts)
         {
             if (_targetsByHost.ContainsKey(host)) { duplicates++; continue; }
-            var target = new PingTargetViewModel(host, _hub, this) { OriginText = ProxyEnabled ? $"via {_proxyHost}" : null };
-            target.PropertyChanged += OnTargetPropertyChanged;
-            _targetsByHost[host] = target;
-            Targets.Add(target);
-            target.Start();
+            var mode = forcedRoute is { } m && Enum.IsDefined(typeof(PingRouteMode), m)
+                ? m
+                : PingTaskStateStore.DefaultMode(ProxyEnabled);
+            CreateTarget(host, mode).Start();
             added++;
         }
 
         if (reportErrors && added == 0 && duplicates > 0)
             InputError = duplicates == 1 ? $"{hosts[0]} is already being monitored." : "Those hosts are already being monitored.";
         if (added > 0 && reportErrors) NewHost = "";
+        if (added > 0) SaveTasks();
         RefreshSummary();
         return added;
+    }
+
+    private PingTargetViewModel CreateTarget(string host, PingRouteMode mode)
+    {
+        var target = new PingTargetViewModel(host, _hub, this, mode, mode == PingRouteMode.Proxy ? CurrentProxyEndpoint() : null);
+        target.PropertyChanged += OnTargetPropertyChanged;
+        _targetsByHost[host] = target;
+        Targets.Add(target);
+        return target;
+    }
+
+    private void LoadTasks()
+    {
+        IReadOnlyList<PingTaskState> saved;
+        try { saved = PingTaskStateStore.Deserialize(_hub.Store.GetState(PingTaskStateStore.StateKey), ProxyEnabled); }
+        catch (Exception) { return; }
+        foreach (var task in saved)
+        {
+            if (_targetsByHost.ContainsKey(task.Host)) continue;
+            CreateTarget(task.Host, task.Mode).Start();
+        }
+    }
+
+    private void SaveTasks()
+    {
+        try
+        {
+            var state = Targets.Select(t => new PingTaskState(t.Host, t.RouteMode)).ToList();
+            _hub.Store.SetState(PingTaskStateStore.StateKey, PingTaskStateStore.Serialize(state));
+        }
+        catch (Exception) { /* non-fatal task persistence */ }
     }
 
     [RelayCommand]
@@ -406,7 +584,40 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
         target.Dispose();
         Targets.Remove(target);
         _targetsByHost.Remove(target.Host);
+        SaveTasks();
         RefreshSummary();
+    }
+
+    [RelayCommand]
+    private async Task ToggleTargetRouteAsync(PingTargetViewModel? target)
+    {
+        if (target == null || _disposed) return;
+        if (target.RouteMode == PingRouteMode.Proxy)
+        {
+            SetTargetRoute(target, PingRouteMode.Direct);
+            return;
+        }
+        if (!ProxyEnabled)
+        {
+            var request = await _hub.Dialogs.ShowAsync(new PingProxyDialog(CurrentProxyRequest()));
+            if (request == null) return;
+            if (!request.UseProxy)
+            {
+                _hub.Notify.Info("Proxy PC not set", "Enter a proxy computer to route this target through it. The target stays direct.");
+                return;
+            }
+            await ApplyProxyAsync(request);
+        }
+        SetTargetRoute(target, PingRouteMode.Proxy);
+    }
+
+    private void SetTargetRoute(PingTargetViewModel target, PingRouteMode mode)
+    {
+        if (_disposed || target.RouteMode == mode) return;
+        target.SetRoute(mode, mode == PingRouteMode.Proxy ? CurrentProxyEndpoint() : null);
+        SaveTasks();
+        RefreshSummary();
+        RefreshProxyError();
     }
 
     [RelayCommand]
@@ -433,77 +644,41 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
         Targets.Clear();
         _targetsByHost.Clear();
         InputError = null;
+        SaveTasks();
         RefreshSummary();
     }
 
     private void OnTargetPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(PingTargetViewModel.State) or nameof(PingTargetViewModel.IsMonitoring)) RefreshSummary();
+        else if (e.PropertyName is nameof(PingTargetViewModel.RouteMode) or nameof(PingTargetViewModel.RouteError)) RefreshSummary();
     }
 
     private void RefreshSummary()
     {
         if (_disposed) return;
         AllPaused = Targets.Count > 0 && Targets.All(t => !t.IsMonitoring);
+        OnPropertyChanged(nameof(ProxyTaskCount));
+        OnPropertyChanged(nameof(DirectTaskCount));
         OnPropertyChanged(nameof(HasTargets));
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(CanClear));
         OnPropertyChanged(nameof(HeaderBadge));
         OnPropertyChanged(nameof(SummaryLine));
+        RefreshProxyError();
         UpdateSubtitle();
     }
 
     private void UpdateSubtitle()
     {
-        var proxy = ProxyEnabled ? $" · via {_proxyHost}" : "";
+        var routes = Targets.Count == 0 ? "" : $" · {ProxyTaskCount} proxy · {DirectTaskCount} direct";
         Subtitle = (Targets.Count == 0
             ? "Continuous ping to multiple hosts"
-            : $"{Targets.Count} target{(Targets.Count == 1 ? "" : "s")} · {Targets.Count(t => t.State == PingTargetStatus.Online)} online · {Targets.Count(t => t.State == PingTargetStatus.Offline)} offline") + proxy;
+            : $"{Targets.Count} target{(Targets.Count == 1 ? "" : "s")} · {Targets.Count(t => t.State == PingTargetStatus.Online)} online · {Targets.Count(t => t.State == PingTargetStatus.Offline)} offline") + routes;
     }
 
-    /// <summary>Runs one ping attempt from this PC or through the configured proxy session.</summary>
-    public async Task<PingOutcome> PingOnceAsync(string host, int timeoutMs, CancellationToken ct)
-    {
-        if (!ProxyEnabled) return await LocalPingAsync(host, timeoutMs, ct).ConfigureAwait(false);
-        var client = _proxyClient;
-        if (client == null)
-        {
-            var message = string.IsNullOrEmpty(_proxyUserName)
-                ? "The ping proxy is not ready. Open 'Ping from' and check the proxy settings."
-                : $"Enter the proxy password for {_proxyUserName} on {_proxyHost}: open 'Ping from', enter the password and apply.";
-            Hub.OnUi(() => { if (ProxyEnabled) ProxyError = message; });
-            return new PingOutcome(false, 0, message, null);
-        }
-        try
-        {
-            var outcome = await client.PingAsync(host, timeoutMs, ct).ConfigureAwait(false);
-            Hub.OnUi(() =>
-            {
-                if (!ReferenceEquals(_proxyClient, client)) return;
-                ProxyError = null;
-                ProxyUsedTransport = client.UsedTransport;
-            });
-            return outcome;
-        }
-        catch (OperationCanceledException) { throw; }
-        catch (PingProxyException ex)
-        {
-            Hub.OnUi(() =>
-            {
-                if (!ReferenceEquals(_proxyClient, client)) return;
-                ProxyError = ex.Message;
-                ProxyUsedTransport = client.UsedTransport;
-            });
-            return new PingOutcome(false, 0, "Proxy: " + ex.Message, null);
-        }
-        catch (Exception ex)
-        {
-            Hub.OnUi(() => { if (ReferenceEquals(_proxyClient, client)) ProxyError = ex.Message; });
-            return new PingOutcome(false, 0, "Proxy: " + ex.Message, null);
-        }
-    }
-
-    private static async Task<PingOutcome> LocalPingAsync(string host, int timeoutMs, CancellationToken ct)
+    /// <summary>Runs one ping attempt directly from this PC with local ICMP.</summary>
+    internal static async Task<PingOutcome> LocalPingAsync(string host, int timeoutMs, CancellationToken ct)
     {
         try
         {
@@ -517,6 +692,36 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (PingException ex) { return new PingOutcome(false, 0, PingTargetViewModel.DescribeException(ex), null); }
         catch (Exception ex) { return new PingOutcome(false, 0, ex.Message, null); }
+    }
+
+    internal void ReportProxyResult(PingProxyClient? client, string? error)
+    {
+        if (_disposed) return;
+        if (client?.UsedTransport is { } used) ProxyUsedTransport = used;
+        ProxyConnecting = false;
+        RefreshProxyError();
+    }
+
+    private void RefreshProxyError()
+    {
+        if (_disposed) return;
+        var message = Targets
+            .Where(t => t.RouteMode == PingRouteMode.Proxy && !string.IsNullOrWhiteSpace(t.RouteError))
+            .Select(t => t.RouteError!)
+            .FirstOrDefault();
+        if (!string.Equals(ProxyError, message, StringComparison.Ordinal)) ProxyError = message;
+        if (ProxyConnecting && Targets.All(t => t.RouteMode != PingRouteMode.Proxy || !t.IsMonitoring)) ProxyConnecting = false;
+    }
+
+    private PingProxyEndpoint? CurrentProxyEndpoint()
+    {
+        if (!ProxyEnabled) return null;
+        return new PingProxyEndpoint(
+            _proxyHost,
+            string.IsNullOrWhiteSpace(_proxyUserName) ? null : _proxyUserName,
+            string.IsNullOrEmpty(_proxyUserName) ? "" : _proxyPassword,
+            _proxyTransport,
+            Path.Combine(_hub.Paths.DataRoot, "temp"));
     }
 
     [RelayCommand]
@@ -551,12 +756,7 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
             _proxyUserName = (prefs.UserName ?? "").Trim();
             _proxyTransport = Enum.IsDefined(typeof(ServiceTransportPreference), prefs.Transport) ? prefs.Transport : ServiceTransportPreference.Auto;
             _proxyRemember = prefs.Remember;
-            if (string.IsNullOrEmpty(_proxyUserName))
-            {
-                try { _proxyClient = new PingProxyClient(_proxyHost, _proxyUserName, "", _proxyTransport, Path.Combine(_hub.Paths.DataRoot, "temp")); }
-                catch (ArgumentException) { _proxyHost = ""; _proxyUserName = ""; }
-            }
-            // A remembered user name needs its password again after a restart; the dialog asks for it.
+            // A remembered user name needs its password again after a restart; proxy tasks ask for it in the banner.
         }
         catch (JsonException) { /* ignore corrupt preference */ }
     }
@@ -576,9 +776,8 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
         catch (Exception) { /* non-fatal preference save */ }
     }
 
-    private async Task ApplyProxyAsync(PingProxyRequest request)
+    private Task ApplyProxyAsync(PingProxyRequest request)
     {
-        var old = _proxyClient;
         if (request.UseProxy)
         {
             _proxyHost = request.Host.Trim();
@@ -593,77 +792,26 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
         }
         _proxyTransport = request.Transport;
         _proxyRemember = request.Remember;
-        PingProxyClient? client = null;
-        if (ProxyEnabled && (string.IsNullOrEmpty(_proxyUserName) || !string.IsNullOrEmpty(_proxyPassword)))
-        {
-            try { client = new PingProxyClient(_proxyHost, _proxyUserName, _proxyPassword, _proxyTransport, Path.Combine(_hub.Paths.DataRoot, "temp")); }
-            catch (ArgumentException ex)
-            {
-                ProxyError = ex.Message;
-                _hub.Notify.Error("Invalid ping proxy", ex.Message);
-                return;
-            }
-        }
-        _proxyClient = client;
+        SaveProxyPrefs();
+        var endpoint = CurrentProxyEndpoint();
         ProxyError = null;
         ProxyUsedTransport = null;
-        ProxyConnecting = client != null;
-        SaveProxyPrefs();
+        var proxyTargets = Targets.Where(t => t.RouteMode == PingRouteMode.Proxy).ToList();
+        ProxyConnecting = ProxyEnabled && proxyTargets.Any(t => t.IsMonitoring);
         UpdateProxyLabels();
-        foreach (var t in Targets.ToList())
-        {
-            t.OriginText = ProxyEnabled ? $"via {_proxyHost}" : null;
-            t.Restart();
-        }
-        old?.Dispose();
+        // Only tasks that actually use the proxy are updated/restarted; direct tasks keep their live loops untouched.
+        foreach (var t in proxyTargets) t.UpdateProxyEndpoint(endpoint);
         if (!ProxyEnabled)
         {
-            _hub.Notify.Info("Ping origin: this PC", "Pings now run directly from this computer.");
-            return;
+            _hub.Notify.Info("Proxy PC cleared", proxyTargets.Count > 0
+                ? "Tasks set to Proxy need a proxy PC again, or switch them to Direct. Direct tasks are unchanged."
+                : "New ping targets will run directly unless you configure a proxy PC.");
+            return Task.CompletedTask;
         }
-        if (client == null)
-        {
-            ProxyError = string.IsNullOrEmpty(_proxyUserName)
-                ? "The ping proxy is not ready. Open 'Ping from' and check the proxy settings."
-                : $"Enter the proxy password for {_proxyUserName} on {_proxyHost}.";
-            UpdateProxyLabels();
-            return;
-        }
-        try
-        {
-            await client.ConnectAsync();
-            if (ReferenceEquals(_proxyClient, client))
-            {
-                ProxyUsedTransport = client.UsedTransport;
-                ProxyError = null;
-                _hub.Notify.Success("Ping proxy connected", $"{_proxyHost} via {ServiceTransport.Label(client.UsedTransport ?? ServiceTransportUsed.WinRm)}");
-            }
-        }
-        catch (PingProxyException ex)
-        {
-            if (ReferenceEquals(_proxyClient, client))
-            {
-                ProxyError = ex.Message;
-                _hub.Notify.Error("Ping proxy unavailable", ex.Message);
-            }
-        }
-        catch (Exception ex)
-        {
-            if (ReferenceEquals(_proxyClient, client))
-            {
-                ProxyError = ex.Message;
-                _hub.Notify.Error("Ping proxy unavailable", ex.Message);
-            }
-        }
-        finally
-        {
-            if (ReferenceEquals(_proxyClient, client))
-            {
-                ProxyConnecting = false;
-                ProxyUsedTransport = client.UsedTransport;
-                UpdateProxyLabels();
-            }
-        }
+        _hub.Notify.Info("Proxy PC saved", proxyTargets.Count > 0
+            ? $"Proxy tasks now run from {_proxyHost}. Direct tasks are unchanged."
+            : $"New ping targets will use {_proxyHost} by default. Click a task's route badge to switch it to Proxy or Direct.");
+        return Task.CompletedTask;
     }
 
     private void UpdateProxyLabels()
@@ -727,11 +875,11 @@ public sealed partial class PingViewModel : TabViewModel, IDisposable
         }
         Targets.Clear();
         _targetsByHost.Clear();
-        var client = _proxyClient;
-        _proxyClient = null;
-        try { client?.Dispose(); } catch (Exception) { }
     }
 }
+
+/// <summary>Immutable snapshot of the ping proxy PC profile captured by one proxy-routed ping task (kept in memory only).</summary>
+public sealed record PingProxyEndpoint(string Host, string? UserName, string Password, ServiceTransportPreference Transport, string TempDir);
 
 public sealed record PingProxyTransportOption(ServiceTransportPreference Value, string Label)
 {
@@ -740,12 +888,12 @@ public sealed record PingProxyTransportOption(ServiceTransportPreference Value, 
 
 public sealed record PingProxyRequest(bool UseProxy, string Host, string? UserName, string? Password, ServiceTransportPreference Transport, bool Remember);
 
-/// <summary>Dialog for choosing whether pings run from this PC or through another Windows computer (proxy).</summary>
+/// <summary>Dialog for configuring the proxy Windows computer used by ping tasks whose route is set to Proxy.</summary>
 public sealed partial class PingProxyDialog : DialogBase<PingProxyRequest>
 {
     public PingProxyDialog(PingProxyRequest? current = null)
     {
-        Title = "Ping origin (proxy)";
+        Title = "Ping proxy PC";
         Width = 600;
         TransportOptions = new[]
         {
@@ -754,7 +902,7 @@ public sealed partial class PingProxyDialog : DialogBase<PingProxyRequest>
             new PingProxyTransportOption(ServiceTransportPreference.SmbAgent, "SMB agent only (TCP 445 + administrator credentials)"),
         };
         _transport = TransportOptions.FirstOrDefault(o => o.Value == (current?.Transport ?? ServiceTransportPreference.Auto)) ?? TransportOptions[0];
-        _useProxy = current?.UseProxy ?? true;
+        _useProxy = current == null || (current.UseProxy || string.IsNullOrWhiteSpace(current.Host));
         _proxyHost = current?.Host ?? "";
         _proxyUserName = current?.UserName ?? "";
         InitialPassword = current?.Password ?? "";

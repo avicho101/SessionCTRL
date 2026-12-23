@@ -228,7 +228,7 @@
                 <TextBlock Style="{StaticResource Text.Small}" TextAlignment="Center" Margin="0,14,0,0"
                            Text="Tip: right-click a saved host in the Sessions pane and choose Ping host to start monitoring it right away."/>
                 <TextBlock Style="{StaticResource Text.Small}" TextAlignment="Center" Margin="0,5,0,0"
-                           Text="Cannot reach a host from this PC? Choose Ping from: This PC in the header and enter a proxy PC on the same network to run the pings there instead."/>
+                           Text="Cannot reach a host from this PC? Click Proxy PC in the header to enter a proxy computer, then click a target's route badge to switch that task between Direct and Proxy. Each task keeps its own route."/>
             </StackPanel>
 
             <!-- Targets -->
@@ -263,8 +263,23 @@
                                                 <TextBlock Text="{Binding AddressText}" Style="{StaticResource Text.Small}" FontFamily="{StaticResource Font.Mono}" VerticalAlignment="Center"
                                                            Margin="7,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="106" ToolTip="{Binding AddressText}"/>
                                             </StackPanel>
-                                            <TextBlock Text="{Binding OriginText}" Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.Accent}" FontSize="{DynamicResource Fs.10_5}" Margin="0,2,0,0"
-                                                       Visibility="{Binding OriginText, Converter={StaticResource NullToVis}}" TextTrimming="CharacterEllipsis" ToolTip="{Binding OriginText}"/>
+                                            <Button Style="{StaticResource Button.Ghost}" HorizontalAlignment="Left" Margin="0,4,0,0" Padding="5,2" MinHeight="22"
+                                                    Command="{Binding DataContext.ToggleTargetRouteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}" ToolTip="{Binding RouteTooltip}"
+                                                    AutomationProperties.Name="{Binding RouteAutomationName}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <c:IconView Data="{StaticResource Icon.Desktop}" Width="11" Height="11" Margin="0,0,5,0" Foreground="{DynamicResource Brush.Accent}"
+                                                                Visibility="{Binding IsDirectRoute, Converter={StaticResource BoolToVis}}"/>
+                                                    <c:IconView Data="{StaticResource Icon.Server}" Width="11" Height="11" Margin="0,0,5,0" Foreground="{DynamicResource Brush.Accent}"
+                                                                Visibility="{Binding IsProxyRoute, Converter={StaticResource BoolToVis}}"/>
+                                                    <TextBlock Text="{Binding RouteBadgeText}" FontSize="{DynamicResource Fs.10_5}" FontWeight="SemiBold" MaxWidth="168"
+                                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding RouteBadgeText}" VerticalAlignment="Center"/>
+                                                    <c:IconView Data="{StaticResource Icon.ChevronDown}" Width="8" Height="8" Margin="5,1,0,0"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <TextBlock Text="{Binding RouteError}" Style="{StaticResource Text.Error}" FontSize="{DynamicResource Fs.10_5}" Margin="2,3,0,0" MaxWidth="214"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding RouteError}"
+                                                       Visibility="{Binding RouteError, Converter={StaticResource NullToVis}}"/>
                                         </StackPanel>
                                     </DockPanel>
 

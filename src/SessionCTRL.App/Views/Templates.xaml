@@ -787,9 +787,9 @@
     <DataTemplate DataType="{x:Type vm:PingProxyDialog}">
         <StackPanel>
             <TextBlock Style="{StaticResource Text.Muted}" TextWrapping="Wrap"
-                       Text="When this PC cannot reach a target over ICMP, run the pings from another Windows computer (a proxy) on the same network. The proxy sends the echo requests; reply times, loss, history and drop alerts still appear here."/>
+                       Text="Configure a proxy Windows computer for ping tasks whose route is Proxy. Each target card chooses Direct or Proxy independently; changing this proxy PC only affects tasks set to Proxy (direct tasks keep running directly). The proxy sends the echo requests; reply times, loss, history and drop alerts still appear here."/>
             <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                <RadioButton GroupName="PingOrigin" Content="This PC (direct ping)" IsChecked="{Binding UseDirect, Mode=TwoWay}" Margin="0,0,22,0"/>
+                <RadioButton GroupName="PingOrigin" Content="No proxy PC" IsChecked="{Binding UseDirect, Mode=TwoWay}" Margin="0,0,22,0"/>
                 <RadioButton GroupName="PingOrigin" Content="Proxy computer" IsChecked="{Binding UseProxy, Mode=TwoWay}"/>
             </StackPanel>
             <StackPanel Visibility="{Binding UseProxy, Converter={StaticResource BoolToVis}}" Margin="0,12,0,0">

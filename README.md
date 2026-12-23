@@ -3,7 +3,9 @@
 SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**, **SSH** and **SFTP/SCP** sessions in one tabbed workspace, with built-in **PowerShell consoles**, **network and Windows administration tools**, a **professional password vault** and visual **shortcuts**. Everything stays on your PC: no account, cloud service or telemetry, and secrets stay encrypted.
 
 **Website:** [sessionctrl.pages.dev](https://sessionctrl.pages.dev) — what SessionCTRL does, screenshots and feature tour.  
-**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.107.1**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.108.0**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+
+**New in 0.108.0:** **per-task ping routing** in the Ping monitor: every task card now shows and chooses its own route — **Direct · this PC** (local ICMP) or **Proxy · via &lt;proxy PC&gt;** — so proxied and direct ping tasks can run side by side, fully isolated with their own session. Each task's route is saved with the task across restarts; existing proxy configurations and newly added tasks keep the previous default (Proxy when a proxy PC is configured, otherwise Direct).
 
 **Fixed in 0.107.1:** the SMB remote agent used by remote PowerShell, Services and Ping Monitor’s proxy fallback now compiles reliably when SessionCTRL runs from its installed or published folder. The compiler is invoked with /noconfig and absolute .NET Framework reference paths from its own directory (System.dll, System.Core.dll, System.ServiceProcess.dll) and a clean working directory, so .NET 8 facade assemblies in the app folder can no longer shadow the framework assemblies and cause CS1070 errors (ServiceBase, NamedPipeServerStream, ServiceController, HashSet). The cache key was revised to force a fresh, validated agent build and failed builds no longer leave files behind.
 
@@ -36,7 +38,7 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
 
 ### Built-in tools and remote administration
 - Built-in tools: **Network tools** (ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN in one diagnostics page), a **TFTP server with a built-in GET/PUT client**, and **fast SMB file copy** to, from or between Windows PCs with SHA-256 verification, retry of failed files, recent path history and a Sync/mirror mode
-- **Ping monitor**: continuously ping several hosts or IP addresses in parallel (like many ping -t windows in one list), with live reply time, packet loss, min/max/average latency, consecutive-reply streak and a history strip per target, plus notifications when a host that was replying drops and when it recovers. **Ping from a proxy PC**: when this computer cannot reach a target over ICMP, choose *Ping from* in the header and enter another Windows PC on the network; pings run there over WinRM, or over the SessionCTRL SMB agent (TCP 445 + administrator credentials), with automatic WinRM -> SMB agent fallback, and reply times, loss, history and drop/recovery alerts still appear here
+- **Ping monitor**: continuously ping several hosts or IP addresses in parallel (like many ping -t windows in one list), with live reply time, packet loss, min/max/average latency, consecutive-reply streak and a history strip per target, plus notifications when a host that was replying drops and when it recovers. **Per-task Direct or Proxy routing**: each target card shows and chooses its own route — **Direct · this PC** or **Proxy · via <proxy PC>** — so proxied and direct tasks can run concurrently without affecting each other, and each task's route is saved across restarts. A proxy PC runs pings over WinRM or over the SessionCTRL SMB agent (TCP 445 + administrator credentials), with automatic WinRM -> SMB agent fallback, and reply times, loss, history and drop/recovery alerts still appear here
 - **Services section**: lists and controls Windows services on this PC or a saved remote PC over **WinRM** or the **SMB remote agent** (TCP 445 + saved administrator password, no WinRM needed; Auto falls back from WinRM to the SMB agent), with an explicit LOCAL/REMOTE computer-name badge plus the transport used (*via WinRM* / *via SMB agent*) and search, status filters, details and Start/Stop/Restart
 - **PowerShell sessions section**: interactive ConPTY PowerShell consoles rendered with xterm.js and PSReadLine (colours, history, Tab completion menu, inline suggestions, Ctrl+C) plus an ISE-style script editor with PowerShell syntax highlighting, word completion (Ctrl+Space / Tab) and F5/F8 run; foldable quick-command categories, saved scripts, working-folder picker, embedded elevated sessions through UAC with no external PowerShell window, clear LOCAL/REMOTE location badges, and remote PowerShell from any session's context menu (elevated saved credential via the SessionCTRL SMB remote agent, non-elevated current user over WinRM)
 - **AD-UserStatus** (the Active Directory account inspector, built in as a workspace tab): account lookup with lockout/disabled/password state, who disabled it and when, lockout source computer, per-DC non-replicated values, signed-in console/RDP/SMB sessions and safe actions (unlock, enable, reset password, sign off); a domain-wide **Users with issues** scan (locked, expired passwords, disabled, long-idle sessions) with filtering, sorting and CSV export; an audit log and connection settings. The header has a live **English / עברית** switch with full right-to-left layout; self-test/demo modes are not included.
@@ -64,9 +66,9 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
 
 <p align="center">
   <img src="docs/screenshots/ping-monitor.png" alt="Ping monitor — parallel continuous pings with latency, loss and history strips" width="62%">
-  <img src="docs/screenshots/ping-proxy-dialog.png" alt="Ping origin (proxy) dialog — run pings through another Windows PC over WinRM or the SMB agent" width="33%">
+  <img src="docs/screenshots/ping-proxy-dialog.png" alt="Ping proxy PC dialog — run Proxy-routed ping tasks through another Windows PC over WinRM or the SMB agent" width="33%">
   <br>
-  <em>Ping monitor — parallel pings with live latency, loss and history</em> &nbsp;·&nbsp; <em>Ping from a proxy PC (WinRM or SMB agent)</em>
+  <em>Ping monitor — parallel pings with live latency, loss and history</em> &nbsp;·&nbsp; <em>Ping proxy PC (WinRM or SMB agent)</em>
 </p>
 
 <p align="center">
@@ -312,18 +314,23 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
   average latency and failure reason), a tray balloon if the tray icon is shown, and logs it; when the
   host replies again a **Ping restored** notification reports how long it was down and the new reply
   time. Targets that never answered stay offline without a drop alert until they answer first.
-  **Proxy ping:** click **Ping from: This PC** in the header and choose *Proxy computer* to run the pings
-  from another Windows PC on the network when this computer cannot reach the target. Enter the proxy
-  hostname or IP, pick a transport (*Auto: WinRM first, fall back to SMB agent*, *WinRM only* or *SMB agent
-  only*) and optionally a user name and password; leave both empty to use your current Windows user over
-  WinRM. The SMB agent uses TCP 445 and a local administrator account, copies a temporary agent that
-  serves ping requests as LocalSystem and removes it when the proxy is changed or the tab closes; WinRM
-  needs PowerShell Remoting on the proxy (TCP 5985, `Enable-PSRemoting -Force`). One live proxy session
-  serves every target, each target card shows *via <proxy>* and the header badge shows the active
-  transport, credentials stay in memory only (the password is never saved), and if the proxy cannot be
-  reached a red banner shows the reason while targets stay offline with *Proxy:* in the last reply detail.
-  Connection settings (address, user name, transport) can be remembered across restarts; switching the
-  origin restarts the target loops.
+  **Per-task routing (direct or proxy):** every target card shows a route badge — **Direct · this PC**
+  (local ICMP) or **Proxy · via <proxy PC>** — and clicking the badge switches just that task between
+  direct and proxy. Multiple tasks can run concurrently with different routes (for example one proxied
+  target and one direct target); each task keeps its own isolated ping loop and, when proxied, its own
+  proxy session, so changing or stopping one task never affects another. Click **Proxy PC** in the
+  header to configure the proxy Windows computer used by Proxy tasks: enter the proxy hostname or IP,
+  pick a transport (*Auto: WinRM first, fall back to SMB agent*, *WinRM only* or *SMB agent only*) and
+  optionally a user name and password; leave both empty to use your current Windows user over WinRM.
+  The SMB agent uses TCP 445 and a local administrator account, copies a temporary agent that serves
+  ping requests as LocalSystem and removes it when the task switches to Direct, the proxy changes or
+  the tab closes; WinRM needs PowerShell Remoting on the proxy (TCP 5985, `Enable-PSRemoting -Force`).
+  Each target's route choice is persisted with the task and restored after restarting SessionCTRL;
+  proxy credentials stay in memory only (the password is never saved), and connection settings
+  (address, user name, transport) can be remembered across restarts. Changing the proxy PC updates and
+  restarts only tasks set to Proxy; direct tasks keep running untouched. If a proxy task cannot reach
+  the proxy, its card shows the error (and the header banner shows the reason), while direct tasks
+  keep working.
 - **Remote PowerShell from the explorer.** Right-click a saved session in the Sessions pane and choose
   *Open remote PowerShell*. *Elevated — saved credential* opens a real console on the remote computer through
   the SessionCTRL **SMB remote agent**: the session's saved username/password (a saved Password credential is
@@ -1000,14 +1007,19 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       (or stop the server): a toast reports the drop/reconnect with *Show*; with *Notification sounds*
       on a beep plays; turning the setting off keeps the toasts but silences the sound. A transfer that
       takes 15 s or more produces a *Long upload/download finished* toast with *Show transfers*.
-- [ ] Proxy ping: open Ping monitor and click *Ping from: This PC* in the header. Choose *Proxy
+- [ ] Per-task ping routing: open Ping monitor and click **Proxy PC** in the header. Choose *Proxy
       computer*, enter a proxy (for example a Windows PC running PowerShell Remoting), leave the user
       name and password empty for the current Windows user or enter a local administrator and password
-      for the SMB agent, and press *Apply*. The header button and badge show *Ping from: <proxy>*; add a
-      target the proxy can reach - its card shows *via <proxy>* with live reply time/loss/history and
-      drop/recovery alerts as usual. With an unreachable proxy or wrong credentials a red error banner
-      explains the failure and targets stay offline. Switch back to *This PC (direct ping)* and apply:
-      the proxy cleanup runs and ping loops return to local ICMP.
+      for the SMB agent, and press *Apply*. The header button shows *Proxy PC: <proxy>* and the summary
+      shows proxy/direct counts. Add a target the proxy can reach — new tasks default to Proxy while a
+      proxy PC is configured and their card shows **Proxy · via <proxy>** with live reply time, loss,
+      history and drop/recovery alerts as usual. Add or switch another target to **Direct · this PC**:
+      both tasks run concurrently, each card clearly shows its own route badge, and the direct task
+      keeps replying while the proxied task uses the proxy. Click a card's route badge to switch that
+      task only; restart SessionCTRL and confirm each task returns with its saved route. With an
+      unreachable proxy or wrong credentials the card shows the error in red (and the header banner
+      explains the failure) while direct tasks stay online. Remove the proxy PC and confirm Proxy tasks
+      report the missing proxy while Direct tasks keep running.
 - [ ] Cisco device icon: open a session's editor (right-click > Edit session), find **Device type
       (Sessions panel icon)** and pick *Cisco router* then save. The Sessions library shows the Cisco
       bridge icon on that session's row in the Workspace tree, its Favorite/Recent rows, and the row
