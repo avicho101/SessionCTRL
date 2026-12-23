@@ -180,6 +180,15 @@ public sealed class Database
                 last_result TEXT NULL
             );
             """),
+        (6, "Password vault metadata", """
+            ALTER TABLE credentials ADD COLUMN folder TEXT NULL;
+            ALTER TABLE credentials ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]';
+            ALTER TABLE credentials ADD COLUMN url TEXT NULL;
+            ALTER TABLE credentials ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE credentials ADD COLUMN created_utc TEXT NULL;
+            ALTER TABLE credentials ADD COLUMN password_changed_utc TEXT NULL;
+            ALTER TABLE credentials ADD COLUMN last_used_utc TEXT NULL;
+            """),
     };
 
     public static int LatestVersion => Migrations[^1].Version;

@@ -466,6 +466,8 @@ public sealed class ImportExportService
                 Name = name, Kind = CredentialKind.Password,
                 Username = userName.Length > 0 ? userName : null,
                 Notes = noteLines.Count > 0 ? Truncate(string.Join("\n", noteLines), 4000) : null,
+                Url = Truncate(string.IsNullOrWhiteSpace(entry.Url) ? null : entry.Url.Trim(), 2000),
+                Folder = Truncate(string.IsNullOrWhiteSpace(entry.GroupPath) ? null : entry.GroupPath.Trim(), 200),
             };
             var saved = _credentials.Save(profile, string.IsNullOrEmpty(entry.Password) ? null : entry.Password);
             report.Credentials++;

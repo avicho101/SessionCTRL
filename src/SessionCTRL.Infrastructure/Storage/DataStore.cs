@@ -61,6 +61,8 @@ public sealed class DataStore
             {
                 Id = r.G("id"), Name = r.S("name"), Kind = (CredentialKind)r.I("kind"), Username = r.Str("username"), Domain = r.Str("domain"),
                 PasswordSecretId = r.GN("password_secret_id"), KeyId = r.GN("key_id"), Notes = r.Str("notes"), UpdatedUtc = r.D("updated_utc"),
+                Folder = r.Str("folder"), Tags = FromJson<List<string>>(r.S("tags_json")) ?? new(), Url = r.Str("url"), IsFavorite = r.B("is_favorite"),
+                CreatedUtc = r.DN("created_utc") ?? r.D("updated_utc"), PasswordChangedUtc = r.DN("password_changed_utc"), LastUsedUtc = r.DN("last_used_utc"),
             });
             var keys = Database.Query(c, "SELECT * FROM ssh_keys;", r => new SshKeyEntry
             {
@@ -295,14 +297,32 @@ public sealed class DataStore
         if (string.IsNullOrWhiteSpace(cred.Name)) throw new ArgumentException("Credential name is required.");
         var copy = cred.Clone();
         copy.UpdatedUtc = DateTimeOffset.UtcNow;
+        if (copy.CreatedUtc == default) copy.CreatedUtc = copy.UpdatedUtc;
         _db.Write((c, tx) => Database.Exec(c, """
-            INSERT INTO credentials (id, name, kind, username, domain, password_secret_id, key_id, notes, updated_utc)
-            VALUES ($id, $n, $k, $u, $d, $p, $key, $notes, $up)
-            ON CONFLICT(id) DO UPDATE SET name = $n, kind = $k, username = $u, domain = $d, password_secret_id = $p, key_id = $key, notes = $notes, updated_utc = $up;
+            INSERT INTO credentials (id, name, kind, username, domain, password_secret_id, key_id, notes, updated_utc,
+                folder, tags_json, url, is_favorite, created_utc, password_changed_utc, last_used_utc)
+            VALUES ($id, $n, $k, $u, $d, $p, $key, $notes, $up, $folder, $tags, $url, $fav, $cr, $pc, $lu)
+            ON CONFLICT(id) DO UPDATE SET name = $n, kind = $k, username = $u, domain = $d, password_secret_id = $p, key_id = $key, notes = $notes,
+                updated_utc = $up, folder = $folder, tags_json = $tags, url = $url, is_favorite = $fav, created_utc = $cr, password_changed_utc = $pc, last_used_utc = $lu;
             """, tx, ("$id", copy.Id.ToString()), ("$n", copy.Name), ("$k", (int)copy.Kind), ("$u", copy.Username), ("$d", copy.Domain),
-            ("$p", copy.PasswordSecretId.Db()), ("$key", copy.KeyId.Db()), ("$notes", copy.Notes), ("$up", copy.UpdatedUtc.Iso())));
+            ("$p", copy.PasswordSecretId.Db()), ("$key", copy.KeyId.Db()), ("$notes", copy.Notes), ("$up", copy.UpdatedUtc.Iso()),
+            ("$folder", string.IsNullOrWhiteSpace(copy.Folder) ? null : copy.Folder.Trim()), ("$tags", ToJson(copy.Tags ?? new List<string>())),
+            ("$url", string.IsNullOrWhiteSpace(copy.Url) ? null : copy.Url.Trim()), ("$fav", copy.IsFavorite ? 1 : 0),
+            ("$cr", copy.CreatedUtc.Iso()), ("$pc", copy.PasswordChangedUtc?.Iso()), ("$lu", copy.LastUsedUtc?.Iso())));
         lock (_gate) _credentials[copy.Id] = copy;
         Raise(DataKind.Credentials, copy.Id);
+    }
+
+    /// <summary>Updates only the "last used" timestamp (copying a secret, opening the URL) without marking the entry as edited.</summary>
+    public void TouchCredentialUsed(Guid id)
+    {
+        var now = DateTimeOffset.UtcNow;
+        _db.Write((c, tx) => Database.Exec(c, "UPDATE credentials SET last_used_utc = $lu WHERE id = $id;", tx, ("$lu", now.Iso()), ("$id", id.ToString())));
+        lock (_gate)
+        {
+            if (_credentials.TryGetValue(id, out var cred)) cred.LastUsedUtc = now;
+        }
+        Raise(DataKind.Credentials, id);
     }
 
     public void DeleteCredential(Guid id)

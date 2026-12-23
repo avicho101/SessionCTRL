@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using SessionCTRL.Core.Models;
+using SessionCTRL.Core.Vault;
 using SessionCTRL.Infrastructure.Security;
 using SessionCTRL.Infrastructure.Ssh;
 using SessionCTRL.Infrastructure.Storage;
@@ -24,24 +25,81 @@ public sealed class CredentialService
     public CredentialProfile Save(CredentialProfile profile, string? newPassword)
     {
         var copy = profile.Clone();
+        var now = DateTimeOffset.UtcNow;
+        copy.UpdatedUtc = now;
+        if (copy.CreatedUtc == default) copy.CreatedUtc = now;
+        copy.Tags = TagList.Parse(string.Join(",", copy.Tags ?? new List<string>()));
         if (copy.Kind != CredentialKind.Password && copy.PasswordSecretId != null)
         {
             _vault.Delete(copy.PasswordSecretId);
             copy.PasswordSecretId = null;
         }
-        if (copy.Kind == CredentialKind.Password && newPassword != null)
+        if (copy.Kind == CredentialKind.Password)
         {
-            if (newPassword.Length == 0)
+            if (newPassword != null)
             {
-                _vault.Delete(copy.PasswordSecretId);
-                copy.PasswordSecretId = null;
+                if (newPassword.Length == 0)
+                {
+                    _vault.Delete(copy.PasswordSecretId);
+                    copy.PasswordSecretId = null;
+                    copy.PasswordChangedUtc = null;
+                }
+                else
+                {
+                    copy.PasswordSecretId = _vault.StoreString("credential-password", newPassword, copy.PasswordSecretId);
+                    copy.PasswordChangedUtc = now;
+                }
             }
-            else copy.PasswordSecretId = _vault.StoreString("credential-password", newPassword, copy.PasswordSecretId);
+            else if (copy.PasswordSecretId == null || !_vault.Exists(copy.PasswordSecretId))
+            {
+                copy.PasswordChangedUtc = null;
+            }
         }
+        else copy.PasswordChangedUtc = null;
         if (copy.Kind != CredentialKind.PrivateKey) copy.KeyId = null;
         _store.SaveCredential(copy);
         return copy;
     }
+
+    /// <summary>Marks a credential as just used (copied secret or opened URL) without changing its edited timestamp.</summary>
+    public void MarkUsed(Guid id) => _store.TouchCredentialUsed(id);
+
+    /// <summary>
+    /// Imports password entries (from CSV, JSON or KeePass) as credential profiles. Entries whose name and user name
+    /// already exist are skipped. Returns the number imported and skipped.
+    /// </summary>
+    public (int Imported, int Skipped) ImportEntries(IReadOnlyList<VaultExportEntry> entries)
+    {
+        var imported = 0;
+        var skipped = 0;
+        foreach (var entry in entries)
+        {
+            var title = Truncate((entry.Name ?? "").Trim(), 200);
+            var user = Truncate((entry.Username ?? "").Trim(), 256);
+            if (string.IsNullOrEmpty(title)) title = string.IsNullOrEmpty(user) ? "Imported credential" : user;
+            if (_store.Credentials.Any(c => c.Name.Equals(title, StringComparison.OrdinalIgnoreCase)
+                                            && string.Equals(c.Username ?? "", user, StringComparison.OrdinalIgnoreCase)))
+            {
+                skipped++;
+                continue;
+            }
+            var profile = new CredentialProfile
+            {
+                Name = title, Kind = CredentialKind.Password,
+                Username = string.IsNullOrEmpty(user) ? null : user,
+                Url = Truncate(string.IsNullOrWhiteSpace(entry.Url) ? null : entry.Url.Trim(), 2000),
+                Folder = Truncate(string.IsNullOrWhiteSpace(entry.Folder) ? null : entry.Folder.Trim(), 200),
+                Tags = TagList.Parse(string.Join(",", entry.Tags ?? Array.Empty<string>())),
+                Notes = Truncate(string.IsNullOrWhiteSpace(entry.Notes) ? null : entry.Notes.Trim(), 4000),
+                IsFavorite = entry.Favorite,
+            };
+            Save(profile, string.IsNullOrEmpty(entry.Password) ? null : entry.Password);
+            imported++;
+        }
+        return (imported, skipped);
+    }
+
+    private static string? Truncate(string? value, int max) => value == null ? null : value.Length <= max ? value : value[..max];
 
     public bool HasPassword(CredentialProfile profile) => profile.PasswordSecretId is { } id && _vault.Exists(id);
 

@@ -49,16 +49,24 @@
         <!-- Header with target selector and unambiguous local/remote location badge -->
         <Border Background="{DynamicResource Brush.Chrome}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="26,18,26,14">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Computer" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <ComboBox Width="360" ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget}" DisplayMemberPath="Label"
-                              AutomationProperties.Name="Services target computer" ToolTip="Choose this PC (local) or a saved remote Windows computer"/>
-                    <Button Style="{StaticResource Button.Ghost}" Command="{Binding RefreshCommand}" Margin="8,0,0,0" ToolTip="Reload services from the selected computer">
-                        <StackPanel Orientation="Horizontal">
-                            <c:IconView Data="{StaticResource Icon.Refresh}" Width="12" Height="12" Margin="0,0,6,0"/>
-                            <TextBlock Text="Refresh"/>
-                        </StackPanel>
-                    </Button>
+                <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <TextBlock Text="Computer" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox Width="360" ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget}" DisplayMemberPath="Label"
+                                  AutomationProperties.Name="Services target computer" ToolTip="Choose this PC (local) or a saved remote Windows computer"/>
+                        <Button Style="{StaticResource Button.Ghost}" Command="{Binding RefreshCommand}" Margin="8,0,0,0" ToolTip="Reload services from the selected computer">
+                            <StackPanel Orientation="Horizontal">
+                                <c:IconView Data="{StaticResource Icon.Refresh}" Width="12" Height="12" Margin="0,0,6,0"/>
+                                <TextBlock Text="Refresh"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                        <TextBlock Text="Transport" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox Width="360" ItemsSource="{Binding TransportOptions}" SelectedItem="{Binding SelectedTransport}" DisplayMemberPath="Label"
+                                  IsEnabled="{Binding TransportControlsEnabled}" AutomationProperties.Name="Services transport"
+                                  ToolTip="WinRM (PowerShell remoting), the SMB agent (TCP 445 + saved administrator password, no WinRM), or Auto which tries WinRM and falls back to the SMB agent"/>
+                    </StackPanel>
                 </StackPanel>
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">
@@ -176,7 +184,7 @@
                     <!-- Loading overlay -->
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}">
                         <ProgressBar IsIndeterminate="True" Width="190" Height="5"/>
-                        <TextBlock Text="Loading services…" Style="{StaticResource Text.Muted}" HorizontalAlignment="Center" Margin="0,12,0,0"/>
+                        <TextBlock Text="{Binding LoadingStatus, TargetNullValue='Loading services...', FallbackValue='Loading services...'}" Style="{StaticResource Text.Muted}" HorizontalAlignment="Center" Margin="0,12,0,0"/>
                     </StackPanel>
 
                     <!-- Empty state -->

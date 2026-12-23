@@ -10,6 +10,7 @@ using SessionCTRL.Infrastructure.Windows;
 namespace SessionCTRL.App.ViewModels;
 
 public sealed record ServicesFilterOption(string Key, string Label);
+public sealed record ServiceTransportOption(ServiceTransportPreference Value, string Label);
 
 /// <summary>Where the Services tab is looking: this PC or a saved remote Windows computer.</summary>
 public sealed class ServicesTarget
@@ -23,6 +24,7 @@ public sealed class ServicesTarget
     public Guid? SessionId { get; init; }
     public string LocationLabel => IsLocal ? $"LOCAL PC · {ComputerName}" : $"REMOTE PC · {ComputerName} ({Host})";
     public string ShortLocation => IsLocal ? $"{ComputerName} (local)" : $"{ComputerName} (remote)";
+    public bool HasSavedCredential => !string.IsNullOrWhiteSpace(UserName) && !string.IsNullOrEmpty(Password);
     public override string ToString() => Label;
 }
 
@@ -43,12 +45,18 @@ public sealed partial class ServicesViewModel : TabViewModel
         _hub = hub;
         Filters = new[] { new ServicesFilterOption("all", "All"), new ServicesFilterOption("running", "Running"), new ServicesFilterOption("stopped", "Stopped") };
         _selectedFilter = Filters[0];
+        TransportOptions = new[]
+        {
+            new ServiceTransportOption(ServiceTransportPreference.Auto, "Auto: WinRM, fall back to SMB agent"),
+            new ServiceTransportOption(ServiceTransportPreference.WinRm, "WinRM only (PowerShell remoting)"),
+            new ServiceTransportOption(ServiceTransportPreference.SmbAgent, "SMB agent only (TCP 445 + saved admin password)"),
+        };
+        _selectedTransport = TransportOptions[0];
         RebuildTargets(null);
         _suppressReload = true;
         SelectedTarget = Targets[0];
         _suppressReload = false;
-        Title = $"Services · {SelectedTarget.ShortLocation}";
-        Subtitle = SelectedTarget.LocationLabel;
+        UpdateLabels();
         _ = ReloadAsync();
     }
 
@@ -56,6 +64,7 @@ public sealed partial class ServicesViewModel : TabViewModel
     public ObservableCollection<ServicesTarget> Targets { get; } = new();
     public ObservableCollection<WindowsServiceInfo> Services { get; } = new();
     public IReadOnlyList<ServicesFilterOption> Filters { get; }
+    public IReadOnlyList<ServiceTransportOption> TransportOptions { get; }
 
     [ObservableProperty] private ServicesTarget? _selectedTarget;
     [ObservableProperty] private ServicesFilterOption _selectedFilter;
@@ -67,10 +76,23 @@ public sealed partial class ServicesViewModel : TabViewModel
     [ObservableProperty] private string? _lastUpdated;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private string? _actionMessage;
+    [ObservableProperty] private ServiceTransportOption _selectedTransport;
+    [ObservableProperty] private ServiceTransportUsed? _usedTransport;
+    [ObservableProperty] private string? _loadingStatus;
 
     public bool IsLocal => SelectedTarget?.IsLocal == true;
     public bool IsRemote => SelectedTarget is { IsLocal: false };
-    public string LocationLabel => SelectedTarget?.LocationLabel ?? $"LOCAL PC · {Environment.MachineName}";
+    public bool TransportControlsEnabled => IsRemote;
+    public string LocationLabel
+    {
+        get
+        {
+            var baseLabel = SelectedTarget?.LocationLabel ?? ("LOCAL PC - " + Environment.MachineName);
+            if (SelectedTarget is { IsLocal: false } && UsedTransport is { } used && used != ServiceTransportUsed.Local)
+                return baseLabel + " via " + ServiceTransport.Label(used);
+            return baseLabel;
+        }
+    }
     public bool HasSelection => SelectedService != null;
     public bool ShowEmpty => !IsLoading && Services.Count == 0 && ErrorMessage == null;
     public bool ShowList => ErrorMessage == null;
@@ -79,17 +101,51 @@ public sealed partial class ServicesViewModel : TabViewModel
     public bool CanStartSelected => SelectedService is { IsRunning: false } && !IsBusy;
     public bool CanStopSelected => SelectedService is { IsRunning: true } && !IsBusy;
     public bool CanRestartSelected => SelectedService is { IsRunning: true } && !IsBusy;
-    public string TargetKindHint => IsLocal
-        ? "Showing services on this PC (local machine). Start/Stop/Restart need SessionCTRL to be run as administrator."
-        : "Showing services on a remote PC over WinRM. The saved session credential is used when it has a password, otherwise your current Windows user.";
+    public string TargetKindHint
+    {
+        get
+        {
+            if (IsLocal) return "Showing services on this PC (local machine). Start/Stop/Restart need SessionCTRL to be run as administrator.";
+            var target = SelectedTarget;
+            var cred = target?.HasSavedCredential == true ? "A saved password is available for the SMB agent." : "This session has no saved password, so the SMB agent is unavailable.";
+            return SelectedTransport?.Value switch
+            {
+                ServiceTransportPreference.WinRm => "Remote services over WinRM (PowerShell remoting, TCP 5985). Uses the saved credential when present, otherwise your current Windows user. " + cred,
+                ServiceTransportPreference.SmbAgent => "Remote services over the SMB agent: copies a temporary LocalSystem agent over TCP 445 (SMB), starts and deletes a temporary service, and needs the saved administrator password. WinRM is not required. " + cred,
+                _ => "Remote services: Auto tries WinRM first and falls back to the SMB agent when WinRM is unavailable or cannot connect. WinRM needs TCP 5985 / 'Enable-PSRemoting -Force'; the SMB agent needs TCP 445 (SMB / File and Printer Sharing) and an administrator password. " + cred,
+            };
+        }
+    }
 
     partial void OnSelectedTargetChanged(ServicesTarget? value)
     {
-        OnPropertyChanged(nameof(IsLocal)); OnPropertyChanged(nameof(IsRemote)); OnPropertyChanged(nameof(LocationLabel)); OnPropertyChanged(nameof(TargetKindHint));
+        UsedTransport = null;
+        UpdateLabels();
         if (value == null) return;
-        Title = $"Services · {value.ShortLocation}";
-        Subtitle = value.LocationLabel;
         if (!_suppressReload) _ = ReloadAsync();
+    }
+
+    partial void OnUsedTransportChanged(ServiceTransportUsed? value) => UpdateLabels();
+
+    partial void OnSelectedTransportChanged(ServiceTransportOption value)
+    {
+        OnPropertyChanged(nameof(TargetKindHint));
+        if (_suppressReload || SelectedTarget is not { IsLocal: false }) return;
+        UsedTransport = null;
+        _ = ReloadAsync();
+    }
+
+    private void UpdateLabels()
+    {
+        OnPropertyChanged(nameof(IsLocal));
+        OnPropertyChanged(nameof(IsRemote));
+        OnPropertyChanged(nameof(TransportControlsEnabled));
+        OnPropertyChanged(nameof(LocationLabel));
+        OnPropertyChanged(nameof(TargetKindHint));
+        if (SelectedTarget is not { } target) return;
+        var suffix = !target.IsLocal && UsedTransport is { } used && used != ServiceTransportUsed.Local ? " via " + ServiceTransport.Label(used) : "";
+        Title = "Services - " + target.ShortLocation + suffix;
+        Subtitle = LocationLabel;
     }
 
     partial void OnSelectedServiceChanged(WindowsServiceInfo? value)
@@ -164,22 +220,30 @@ public sealed partial class ServicesViewModel : TabViewModel
         var target = SelectedTarget;
         if (target == null) return;
         IsLoading = true;
+        LoadingStatus = null;
         ErrorMessage = null;
         ActionMessage = null;
+        var preference = SelectedTransport?.Value ?? ServiceTransportPreference.Auto;
+        var progress = new Progress<string>(message =>
+        {
+            if (!cts.IsCancellationRequested && ReferenceEquals(target, SelectedTarget)) LoadingStatus = message;
+        });
         try
         {
-            var (list, error) = await _hub.WindowsServices.ListAsync(target.Host, target.UserName, target.Password, cts.Token);
+            var result = await _hub.WindowsServices.ListWithTransportAsync(target.Host, target.UserName, target.Password, preference, cts.Token, progress);
             if (cts.IsCancellationRequested || !ReferenceEquals(target, SelectedTarget)) return;
-            if (error != null)
+            UsedTransport = result.Transport;
+            if (result.Error != null)
             {
                 _all = new List<WindowsServiceInfo>();
                 Services.Clear();
-                ErrorMessage = error;
+                ErrorMessage = result.Error;
                 Summary = null;
                 LastUpdated = null;
                 OnPropertyChanged(nameof(ShowEmpty));
                 return;
             }
+            var list = result.Services;
             var keep = SelectedService?.Name;
             _all = list.OrderBy(s => s.DisplayName, StringComparer.CurrentCultureIgnoreCase).ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToList();
             var running = _all.Count(s => s.IsRunning);
@@ -194,7 +258,7 @@ public sealed partial class ServicesViewModel : TabViewModel
         }
         finally
         {
-            if (ReferenceEquals(_reloadCts, cts)) { IsLoading = false; _reloadCts = null; }
+            if (ReferenceEquals(_reloadCts, cts)) { IsLoading = false; LoadingStatus = null; _reloadCts = null; }
         }
     }
 
@@ -242,15 +306,18 @@ public sealed partial class ServicesViewModel : TabViewModel
         ActionMessage = $"{verb}ing {service.Name}…";
         try
         {
-            var (ok, status, error) = await _hub.WindowsServices.ChangeStateAsync(target.Host, target.UserName, target.Password, service.Name, action);
-            if (!ok)
+            var change = await _hub.WindowsServices.ChangeStateWithTransportAsync(target.Host, target.UserName, target.Password, service.Name, action,
+                SelectedTransport?.Value ?? ServiceTransportPreference.Auto);
+            if (ReferenceEquals(target, SelectedTarget)) UsedTransport = change.Transport;
+            if (!change.Ok)
             {
                 ActionMessage = null;
-                _hub.Notify.Error($"{verb} failed for {service.Name} on {target.LocationLabel}", error);
+                _hub.Notify.Error($"{verb} failed for {service.Name} on {LocationLabel}", change.Error);
                 return;
             }
-            _hub.Notify.Success($"{service.Name}: {(string.IsNullOrEmpty(status) ? action + " requested" : status)}", $"{target.LocationLabel}");
-            _hub.Audit.Record(AuditKind.SessionChanged, $"{verb} service {service.Name} on {target.LocationLabel}");
+            var status = change.Status;
+            _hub.Notify.Success($"{service.Name}: {(string.IsNullOrEmpty(status) ? action + " requested" : status)}", LocationLabel);
+            _hub.Audit.Record(AuditKind.SessionChanged, $"{verb} service {service.Name} on {LocationLabel}");
         }
         finally
         {

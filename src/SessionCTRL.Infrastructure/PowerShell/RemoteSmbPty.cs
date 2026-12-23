@@ -1,7 +1,4 @@
 using System.IO.Pipes;
-using System.Security.Cryptography;
-using System.Security.Principal;
-using SessionCTRL.Infrastructure.Smb;
 using SessionCTRL.Infrastructure.Windows;
 
 namespace SessionCTRL.Infrastructure.PowerShell;
@@ -24,10 +21,7 @@ public sealed class RemoteSmbPty : IPowerShellPty
 
     private readonly NamedPipeClientStream _inPipe;
     private readonly NamedPipeClientStream _outPipe;
-    private readonly RemoteSmbTarget _target;
-    private readonly string _serviceName;
-    private readonly IDisposable _cShare;
-    private readonly IDisposable _ipcShare;
+    private readonly RemoteAgentConnection _connection;
     private readonly object _writeGate = new();
     private readonly object _finishGate = new();
     private readonly object _outputGate = new();
@@ -39,15 +33,11 @@ public sealed class RemoteSmbPty : IPowerShellPty
     private volatile bool _finished;
     private volatile bool _running = true;
 
-    private RemoteSmbPty(RemoteSmbTarget target, string serviceName, NamedPipeClientStream inPipe, NamedPipeClientStream outPipe,
-        IDisposable cShare, IDisposable ipcShare)
+    private RemoteSmbPty(RemoteAgentConnection connection)
     {
-        _target = target;
-        _serviceName = serviceName;
-        _inPipe = inPipe;
-        _outPipe = outPipe;
-        _cShare = cShare;
-        _ipcShare = ipcShare;
+        _connection = connection;
+        _inPipe = connection.Input;
+        _outPipe = connection.Output;
         var reader = new Thread(ReadLoop) { IsBackground = true, Name = "SessionCTRL remote PowerShell reader" };
         reader.Start();
     }
@@ -94,146 +84,18 @@ public sealed class RemoteSmbPty : IPowerShellPty
     public string ShellName => "Windows PowerShell (remote)";
     public int ProcessId => 0;
     public bool IsRunning => _running && !_disposed && !_finished;
-    public string ServiceName => _serviceName;
+    public string ServiceName => _connection.ServiceName;
 
     /// <summary>
     /// Connects to <paramref name="target"/> over SMB, uploads the agent, starts the temporary service, and returns a
     /// connected terminal. Throws with a clear message when SMB, the service manager, or the agent is unavailable.
     /// </summary>
     public static Task<RemoteSmbPty> ConnectAsync(RemoteSmbTarget target, uint cols, uint rows, CancellationToken ct, Action<string>? progress = null)
-        => Task.Run(() => Connect(target, cols, rows, ct, progress), ct);
-
-    private static RemoteSmbPty Connect(RemoteSmbTarget target, uint cols, uint rows, CancellationToken ct, Action<string>? progress)
-    {
-        ct.ThrowIfCancellationRequested();
-        progress?.Invoke("Preparing remote agent…");
-        var agentExe = RemoteAgentCompiler.EnsureCompiled();
-        var user = RemoteCredentialFile.FormatUserName(target.UserName, target.Domain);
-
-        progress?.Invoke("Connecting to " + target.DisplayName + "…");
-        var cShare = WindowsSmbConnector.Instance.Connect($@"\\{target.Host}\C$", user, target.Password);
-        IDisposable? ipcShare = null;
-        ScmClient? scm = null;
-        byte[]? scmHandle = null, serviceHandle = null;
-        NamedPipeClientStream? inPipe = null, outPipe = null;
-        var serviceName = "SCTRL" + Guid.NewGuid().ToString("N")[..12];
-        var pipeBase = "SessionCTRL-" + Guid.NewGuid().ToString("N");
-        var serviceCreated = false;
-        try
+        => Task.Run(() =>
         {
-            ipcShare = WindowsSmbConnector.Instance.Connect($@"\\{target.Host}\IPC$", user, target.Password);
-
-            progress?.Invoke("Copying remote agent…");
-            var agentName = UploadAgent(target.Host, agentExe);
-            var binaryPath = $@"""C:\Windows\Temp\{agentName}"" --pipe {pipeBase} --service {serviceName} --cols {cols} --rows {rows}";
-
-            progress?.Invoke("Starting remote agent service…");
-            scm = new ScmClient(target.Host);
-            scm.Bind();
-            scmHandle = scm.OpenScManager();
-            serviceHandle = scm.CreateService(scmHandle, serviceName, "SessionCTRL Remote PowerShell (temporary)", binaryPath);
-            serviceCreated = true;
-            scm.StartService(serviceHandle);
-            scm.CloseHandle(serviceHandle);
-            serviceHandle = null;
-            scm.CloseHandle(scmHandle);
-            scmHandle = null;
-            scm.Dispose();
-            scm = null;
-
-            progress?.Invoke("Connecting to remote console…");
-            var deadline = DateTime.UtcNow.AddSeconds(20);
-            Exception? last = null;
-            while (DateTime.UtcNow < deadline)
-            {
-                ct.ThrowIfCancellationRequested();
-                try
-                {
-                    var input = new NamedPipeClientStream(target.Host, pipeBase + "-in", PipeDirection.Out, PipeOptions.None, TokenImpersonationLevel.Impersonation);
-                    input.Connect(700);
-                    var output = new NamedPipeClientStream(target.Host, pipeBase + "-out", PipeDirection.In, PipeOptions.None, TokenImpersonationLevel.Impersonation);
-                    try { output.Connect(5000); }
-                    catch { input.Dispose(); throw; }
-                    inPipe = input;
-                    outPipe = output;
-                    break;
-                }
-                catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException)
-                {
-                    last = ex;
-                    Thread.Sleep(200);
-                }
-            }
-            if (inPipe == null || outPipe == null)
-                throw new InvalidOperationException("The remote agent started but did not accept the console connection"
-                    + (last?.Message is { Length: > 0 } m ? " (" + m + ")" : "") + ".");
-
-            var pty = new RemoteSmbPty(target, serviceName, inPipe, outPipe, cShare, ipcShare!);
-            cShare = null!;
-            ipcShare = null;
-            return pty;
-        }
-        catch
-        {
-            try { inPipe?.Dispose(); } catch (Exception) { }
-            try { outPipe?.Dispose(); } catch (Exception) { }
-            if (serviceCreated)
-            {
-                try
-                {
-                    if (scm == null || scmHandle == null)
-                    {
-                        scm?.Dispose();
-                        scm = new ScmClient(target.Host);
-                        scm.Bind();
-                        scmHandle = scm.OpenScManager();
-                    }
-                    var handle = scm!.OpenService(scmHandle!, serviceName, ScmClient.ServiceStop | ScmClient.Delete);
-                    if (handle != null)
-                    {
-                        try { scm.ControlService(handle, ScmClient.ServiceControlStop); } catch (Exception) { }
-                        try { scm.DeleteService(handle); } catch (Exception) { }
-                        scm.CloseHandle(handle);
-                    }
-                }
-                catch (Exception) { }
-            }
-            try { scm?.CloseHandle(serviceHandle); } catch (Exception) { }
-            try { scm?.CloseHandle(scmHandle); } catch (Exception) { }
-            try { scm?.Dispose(); } catch (Exception) { }
-            try { ipcShare?.Dispose(); } catch (Exception) { }
-            try { cShare.Dispose(); } catch (Exception) { }
-            throw;
-        }
-    }
-
-    /// <summary>Copies the compiled agent to C:\Windows\Temp under a content-hash name and returns the file name.</summary>
-    private static string UploadAgent(string host, string localExe)
-    {
-        var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(localExe)))[..8].ToLowerInvariant();
-        var name = $"SessionCtrlRemoteAgent-{hash}.exe";
-        var remote = $@"\\{host}\C$\Windows\Temp\{name}";
-        var localLength = new FileInfo(localExe).Length;
-        try
-        {
-            var info = new FileInfo(remote);
-            if (info.Exists && info.Length == localLength) return name;
-        }
-        catch (Exception) { }
-
-        try
-        {
-            File.Copy(localExe, remote, true);
-            return name;
-        }
-        catch (IOException)
-        {
-            // Another agent process may be holding the file open; use a unique copy instead.
-            var unique = $"SessionCtrlRemoteAgent-{hash}-{Guid.NewGuid():N}.exe";
-            File.Copy(localExe, $@"\\{host}\C$\Windows\Temp\{unique}", true);
-            return unique;
-        }
-    }
+            var connection = RemoteAgentConnection.Connect(target, $"--cols {cols} --rows {rows}", "SessionCTRL Remote PowerShell (temporary)", ct, progress);
+            return new RemoteSmbPty(connection);
+        }, ct);
 
     public void Write(byte[] data)
     {
@@ -355,34 +217,7 @@ public sealed class RemoteSmbPty : IPowerShellPty
         if (_disposed) return;
         _disposed = true;
         _running = false;
-        try { _inPipe.Dispose(); } catch (Exception) { }
-        try { _outPipe.Dispose(); } catch (Exception) { }
-        var target = _target;
-        var serviceName = _serviceName;
-        _ = Task.Run(() => CleanupRemote(target, serviceName));
-    }
-
-    /// <summary>Stops and deletes the temporary service (the agent also self-deletes when its pipes close), then
-    /// closes the temporary SMB connections.</summary>
-    private void CleanupRemote(RemoteSmbTarget target, string serviceName)
-    {
-        try
-        {
-            using var scm = new ScmClient(target.Host, connectTimeoutMs: 4000);
-            scm.Bind();
-            var scmHandle = scm.OpenScManager();
-            var handle = scm.OpenService(scmHandle, serviceName, ScmClient.ServiceStop | ScmClient.Delete);
-            if (handle != null)
-            {
-                try { scm.ControlService(handle, ScmClient.ServiceControlStop); } catch (Exception) { }
-                Thread.Sleep(150);
-                try { scm.DeleteService(handle); } catch (Exception) { }
-                scm.CloseHandle(handle);
-            }
-            scm.CloseHandle(scmHandle);
-        }
-        catch (Exception) { /* the agent removes itself when it sees the closed pipes */ }
-        try { _ipcShare.Dispose(); } catch (Exception) { }
-        try { _cShare.Dispose(); } catch (Exception) { }
+        _connection.DisposePipes();
+        _ = Task.Run(() => _connection.CleanupRemote());
     }
 }

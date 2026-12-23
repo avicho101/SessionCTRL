@@ -6,6 +6,7 @@ using SessionCTRL.App.Services;
 using SessionCTRL.Core;
 using SessionCTRL.Core.Models;
 using SessionCTRL.Core.Security;
+using SessionCTRL.Core.Vault;
 using SessionCTRL.Infrastructure.Ssh;
 
 namespace SessionCTRL.App.ViewModels;
@@ -534,17 +535,22 @@ public sealed partial class CredentialDialog : DialogBase<CredentialProfile>
     private readonly Hub _hub;
     private readonly CredentialProfile _profile;
 
-    public CredentialDialog(Hub hub, CredentialProfile? existing, CredentialKind? suggested)
+    public CredentialDialog(Hub hub, CredentialProfile? existing, CredentialKind? suggested, string? initialPassword = null)
     {
         _hub = hub;
         _profile = existing?.Clone() ?? new CredentialProfile { Kind = suggested ?? CredentialKind.Password };
+        InitialPassword = initialPassword;
         IsNew = existing == null;
-        Title = IsNew ? "New credential" : $"Edit credential — {existing!.Name}";
-        Width = 520;
+        Title = IsNew ? "New credential" : $"Edit credential - {existing!.Name}";
+        Width = 580;
         _name = _profile.Name;
         _username = _profile.Username ?? "";
         _domain = _profile.Domain ?? "";
         _notes = _profile.Notes ?? "";
+        _folder = _profile.Folder ?? "";
+        _url = _profile.Url ?? "";
+        _tagsText = TagList.Format(_profile.Tags);
+        _favorite = _profile.IsFavorite;
         _kind = _profile.Kind;
         Keys = hub.Store.Keys.Select(k => new SettingOption(k.Id, $"{k.Name}  · {k.Algorithm}{(k.Certificate != null ? " + certificate" : "")}")).ToList();
         _key = Keys.FirstOrDefault(k => (Guid)k.Value! == _profile.KeyId) ?? Keys.FirstOrDefault();
@@ -553,9 +559,10 @@ public sealed partial class CredentialDialog : DialogBase<CredentialProfile>
         AgentAvailable = hub.Connector.Agent.IsAvailable;
     }
 
-    public static Task<CredentialProfile?> CreateAsync(Hub hub, CredentialProfile? existing, CredentialKind? suggested)
-        => hub.Dialogs.ShowAsync(new CredentialDialog(hub, existing, suggested));
+    public static Task<CredentialProfile?> CreateAsync(Hub hub, CredentialProfile? existing, CredentialKind? suggested, string? initialPassword = null)
+        => hub.Dialogs.ShowAsync(new CredentialDialog(hub, existing, suggested, initialPassword));
 
+    internal string? InitialPassword { get; }
     public bool IsNew { get; }
     public bool HasStoredPassword { get; }
     public int UsageCount { get; }
@@ -568,6 +575,11 @@ public sealed partial class CredentialDialog : DialogBase<CredentialProfile>
     [ObservableProperty] private string _username;
     [ObservableProperty] private string _domain;
     [ObservableProperty] private string _notes;
+    [ObservableProperty] private string _folder;
+    [ObservableProperty] private string _url;
+    [ObservableProperty] private string _tagsText;
+    [ObservableProperty] private bool _favorite;
+    [ObservableProperty] private string? _passwordStrengthText;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsPassword), nameof(IsKey), nameof(IsAgent), nameof(KindHelp))] private CredentialKind _kind;
     [ObservableProperty] private SettingOption? _key;
     [ObservableProperty] private bool _clearPassword;
@@ -604,11 +616,17 @@ public sealed partial class CredentialDialog : DialogBase<CredentialProfile>
         length = Math.Clamp(length, PasswordGenerator.MinLength, PasswordGenerator.MaxLength);
         GeneratorLengthText = length.ToString();
         var password = PasswordGenerator.Generate(new PasswordGeneratorOptions { Length = length, Symbols = GeneratorSymbols });
-        GeneratedInfo = PasswordGenerator.Describe(password) + (GeneratorSymbols ? "" : " (symbols off)");
+        var description = PasswordGenerator.Describe(password) + (GeneratorSymbols ? "" : " (symbols off)");
+        GeneratedInfo = description;
+        PasswordStrengthText = description;
         ClearPassword = false;
         Error = null;
         return password;
     }
+
+    /// <summary>Updates the live strength line while the password box changes.</summary>
+    internal void UpdatePasswordStrength(string password)
+        => PasswordStrengthText = string.IsNullOrEmpty(password) ? null : PasswordGenerator.Describe(password);
 
     internal void CopyPasswordForEditor(string password)
     {
@@ -629,6 +647,10 @@ public sealed partial class CredentialDialog : DialogBase<CredentialProfile>
         _profile.Username = string.IsNullOrWhiteSpace(Username) ? null : Username.Trim();
         _profile.Domain = string.IsNullOrWhiteSpace(Domain) ? null : Domain.Trim();
         _profile.Notes = string.IsNullOrWhiteSpace(Notes) ? null : Notes;
+        _profile.Folder = string.IsNullOrWhiteSpace(Folder) ? null : Folder.Trim();
+        _profile.Url = string.IsNullOrWhiteSpace(Url) ? null : Url.Trim();
+        _profile.Tags = TagList.Parse(TagsText);
+        _profile.IsFavorite = Favorite;
         _profile.KeyId = IsKey ? (Guid?)Key!.Value : null;
         string? newPassword = null;
         if (IsPassword)

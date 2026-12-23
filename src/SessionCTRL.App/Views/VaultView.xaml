@@ -8,6 +8,33 @@
             <Setter Property="Margin" Value="0,60,0,0"/>
             <Setter Property="MaxWidth" Value="440"/>
         </Style>
+        <Style x:Key="PillItem" TargetType="ListBoxItem">
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="B" Background="{DynamicResource Brush.SurfaceAlt}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="14" Padding="11,4">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.Hover}"/></Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.AccentSoft}"/>
+                                <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SectionLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
+            <Setter Property="Margin" Value="0,12,0,3"/>
+        </Style>
     </UserControl.Resources>
     <DockPanel Background="{DynamicResource Brush.Window}">
         <StackPanel DockPanel.Dock="Top" Margin="28,22,28,6">
@@ -19,46 +46,270 @@
         </StackPanel>
         <TabControl Style="{StaticResource SubTabs}" SelectedIndex="{Binding SectionIndex}" Margin="28,6,28,20">
             <!-- Credentials -->
-            <TabItem Header="Credential profiles">
+            <TabItem Header="Credential vault">
                 <DockPanel Margin="0,12,0,0">
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <!-- Toolbar -->
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button Command="{Binding ImportKeePassCommand}" Margin="0,0,8,0" ToolTip="Import credentials (and optionally sessions) from a KeePass or KeePassXC .kdbx database"
+                            <Button Command="{Binding OpenGeneratorCommand}" Margin="0,0,6,0" ToolTip="Generate a strong random password or passphrase"
+                                    AutomationProperties.Name="Password generator">
+                                <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Sparkle}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Generator"/></StackPanel>
+                            </Button>
+                            <Button Command="{Binding ImportVaultFileCommand}" Margin="0,0,6,0" ToolTip="Import credentials from CSV, JSON or an encrypted SessionCTRL vault export"
+                                    AutomationProperties.Name="Import vault file">
+                                <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Import}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Import file…"/></StackPanel>
+                            </Button>
+                            <Button Command="{Binding ImportKeePassCommand}" Margin="0,0,6,0" ToolTip="Import credentials (and optionally sessions) from a KeePass or KeePassXC .kdbx database"
                                     AutomationProperties.Name="Import from KeePass">
-                                <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Key}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Import from KeePass…"/></StackPanel>
+                                <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Key}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Import KeePass…"/></StackPanel>
+                            </Button>
+                            <Button Command="{Binding ExportEncryptedJsonCommand}" Margin="0,0,6,0" ToolTip="Export the selected credentials (or all) to an encrypted JSON backup protected by a passphrase"
+                                    AutomationProperties.Name="Export encrypted vault">
+                                <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Export}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Export…"/></StackPanel>
+                            </Button>
+                            <Button Command="{Binding ExportPlainCsvCommand}" Style="{StaticResource Button.Ghost}" Margin="0,0,8,0" ToolTip="Export a readable CSV with passwords in plain text (asks for confirmation first)"
+                                    AutomationProperties.Name="Export plaintext CSV">
+                                <TextBlock Text="CSV"/>
                             </Button>
                             <Button Command="{Binding NewCredentialCommand}" Style="{StaticResource Button.Primary}" AutomationProperties.Name="New credential">
                                 <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Plus}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="New credential"/></StackPanel>
                             </Button>
                         </StackPanel>
-                        <TextBox Style="{StaticResource TextBox.Search}" Width="260" HorizontalAlignment="Left" Text="{Binding CredentialFilter, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="Filter credentials" AutomationProperties.Name="Filter credentials"/>
+                        <TextBox x:Name="CredentialSearchBox" Style="{StaticResource TextBox.Search}" Width="300" HorizontalAlignment="Left"
+                                 Text="{Binding CredentialFilter, UpdateSourceTrigger=PropertyChanged, Delay=100}" c:Ui.Placeholder="Search name, user, URL, folder, tags, notes (Ctrl+F)"
+                                 AutomationProperties.Name="Search credentials"/>
                     </DockPanel>
-                    <Grid>
-                        <StackPanel Style="{StaticResource Empty}" Visibility="{Binding CredentialsEmpty, Converter={StaticResource BoolToVis}}">
-                            <c:IconView Data="{StaticResource Icon.Key}" Width="34" Height="34" HorizontalAlignment="Center" Foreground="{DynamicResource Brush.TextFaint}"/>
-                            <TextBlock Text="No credential profiles yet" Style="{StaticResource Text.Subtitle}" HorizontalAlignment="Center" Margin="0,10,0,4"/>
-                            <TextBlock Style="{StaticResource Text.Muted}" TextWrapping="Wrap" TextAlignment="Center" Text="A credential profile holds a user name plus a password, key or agent choice. Many sessions can share one profile."/>
+
+                    <!-- Health dashboard, filters and sort -->
+                    <Border DockPanel.Dock="Top" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8">
+                        <StackPanel>
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                    <Border Background="{DynamicResource Brush.AccentSoft}" CornerRadius="8" Padding="10,4" Margin="0,0,10,0" ToolTip="Overall vault health score">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding HealthScore}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,6,0"/>
+                                            <TextBlock Text="{Binding HealthScoreLabel}" VerticalAlignment="Bottom" FontWeight="SemiBold" Margin="0,0,0,2"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock Text="{Binding HealthSummary}" Style="{StaticResource Text.Small}" VerticalAlignment="Center" MaxWidth="340" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <WrapPanel>
+                                    <TextBlock Text="Folder" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <ComboBox Width="150" ItemsSource="{Binding Folders}" SelectedItem="{Binding SelectedFolderFilter}" AutomationProperties.Name="Filter by folder" Margin="0,0,12,0"/>
+                                    <TextBlock Text="Tag" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <ComboBox Width="130" ItemsSource="{Binding Tags}" SelectedItem="{Binding SelectedTagFilter}" AutomationProperties.Name="Filter by tag" Margin="0,0,12,0"/>
+                                    <ComboBox Width="210" ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSort}" DisplayMemberPath="Label" AutomationProperties.Name="Sort credentials"/>
+                                </WrapPanel>
+                            </DockPanel>
+                            <ListBox ItemsSource="{Binding HealthFilters}" SelectedItem="{Binding SelectedHealthFilter}" ItemContainerStyle="{StaticResource PillItem}" BorderThickness="0" Background="Transparent" Margin="0,8,0,0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Password health filters">
+                                <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                                <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" FontSize="12" ToolTip="{Binding ToolTip}"/></DataTemplate></ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="{Binding CredentialStatus}" Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.Accent}" Margin="2,8,0,0" TextWrapping="Wrap"
+                                       Visibility="{Binding CredentialStatus, Converter={StaticResource NullToVis}}"/>
                         </StackPanel>
-                        <ListView ItemsSource="{Binding Credentials}" SelectedItem="{Binding SelectedCredential}" Visibility="{Binding CredentialsEmpty, Converter={StaticResource BoolToVisInv}}"
-                                  AutomationProperties.Name="Credential profiles" MouseDoubleClick="OnCredentialDoubleClick" KeyDown="OnCredentialKey">
-                            <ListView.View>
-                                <GridView>
-                                    <GridViewColumn Header="Name" Width="220" DisplayMemberBinding="{Binding Name}"/>
-                                    <GridViewColumn Header="User" Width="180" DisplayMemberBinding="{Binding User}"/>
-                                    <GridViewColumn Header="Type" Width="150" DisplayMemberBinding="{Binding KindText}"/>
-                                    <GridViewColumn Header="Secret" Width="170" DisplayMemberBinding="{Binding SecretText}"/>
-                                    <GridViewColumn Header="Used by" Width="100" DisplayMemberBinding="{Binding UsageText}"/>
-                                </GridView>
-                            </ListView.View>
-                            <ListView.ContextMenu>
-                                <ContextMenu>
-                                    <MenuItem Header="Copy password (clears after 30 s)" Command="{Binding CopyPasswordCommand}" CommandParameter="{Binding SelectedCredential}"
-                                              IsEnabled="{Binding SelectedCredential.HasPassword}" ToolTip="Copy the saved password; the clipboard is cleared automatically after 30 seconds"/>
-                                    <MenuItem Header="Edit…" Command="{Binding EditCredentialCommand}" CommandParameter="{Binding SelectedCredential}" InputGestureText="Enter"/>
-                                    <MenuItem Header="Delete…" Command="{Binding DeleteCredentialCommand}" CommandParameter="{Binding SelectedCredential}" InputGestureText="Del"/>
-                                </ContextMenu>
-                            </ListView.ContextMenu>
-                        </ListView>
+                    </Border>
+
+                    <!-- Bulk actions -->
+                    <Border DockPanel.Dock="Top" Background="{DynamicResource Brush.AccentSoft}" CornerRadius="8" Padding="10,6" Margin="0,0,0,8"
+                            Visibility="{Binding HasBulkSelection, Converter={StaticResource BoolToVis}}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Move to folder…" Command="{Binding MoveSelectedToFolderCommand}" Padding="9,3" MinHeight="26" Margin="0,0,6,0" AutomationProperties.Name="Move selected credentials to folder"/>
+                                <Button Content="Add tags…" Command="{Binding AddTagsToSelectedCommand}" Padding="9,3" MinHeight="26" Margin="0,0,6,0" AutomationProperties.Name="Add tags to selected credentials"/>
+                                <Button Content="Favorite" Command="{Binding FavoriteSelectedCommand}" Padding="9,3" MinHeight="26" Margin="0,0,6,0" AutomationProperties.Name="Favorite selected credentials"/>
+                                <Button Content="Unfavorite" Command="{Binding UnfavoriteSelectedCommand}" Padding="9,3" MinHeight="26" Margin="0,0,6,0" AutomationProperties.Name="Unfavorite selected credentials"/>
+                                <Button Content="Delete selected" Command="{Binding DeleteSelectedCommand}" Style="{StaticResource Button.Danger}" Padding="9,3" MinHeight="26" AutomationProperties.Name="Delete selected credentials"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding BulkLabel}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- List, empty states and details preview -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="420"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="350"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
+                            <Grid>
+                                <StackPanel Style="{StaticResource Empty}" Visibility="{Binding CredentialsEmpty, Converter={StaticResource BoolToVis}}">
+                                    <c:IconView Data="{StaticResource Icon.Shield}" Width="34" Height="34" HorizontalAlignment="Center" Foreground="{DynamicResource Brush.TextFaint}"/>
+                                    <TextBlock Text="Your vault is empty" Style="{StaticResource Text.Subtitle}" HorizontalAlignment="Center" Margin="0,10,0,4"/>
+                                    <TextBlock Style="{StaticResource Text.Muted}" TextWrapping="Wrap" TextAlignment="Center"
+                                               Text="Passwords are encrypted with AES-256-GCM in the Windows-protected vault. Use New credential, Import KeePass… or Import file… to add your first entry."/>
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Empty}" Visibility="{Binding NoMatches, Converter={StaticResource BoolToVis}}" Background="{DynamicResource Brush.Surface}">
+                                    <c:IconView Data="{StaticResource Icon.Search}" Width="30" Height="30" HorizontalAlignment="Center" Foreground="{DynamicResource Brush.TextFaint}"/>
+                                    <TextBlock Text="No credentials match" Style="{StaticResource Text.Subtitle}" HorizontalAlignment="Center" Margin="0,10,0,4"/>
+                                    <TextBlock Style="{StaticResource Text.Muted}" TextWrapping="Wrap" TextAlignment="Center" Text="Try another search, folder, tag or password health filter."/>
+                                    <Button Content="Clear filters" Command="{Binding ClearVaultFiltersCommand}" HorizontalAlignment="Center" Margin="0,10,0,0" AutomationProperties.Name="Clear vault filters"/>
+                                </StackPanel>
+                                <ListView x:Name="CredentialList" ItemsSource="{Binding Credentials}" SelectedItem="{Binding SelectedCredential}" SelectionMode="Extended"
+                                          Visibility="{Binding CredentialsEmpty, Converter={StaticResource BoolToVisInv}}" AutomationProperties.Name="Credential vault"
+                                          SelectionChanged="OnCredentialSelectionChanged" MouseDoubleClick="OnCredentialDoubleClick" KeyDown="OnCredentialKey">
+                                    <ListView.ItemContainerStyle>
+                                        <Style TargetType="ListViewItem" BasedOn="{StaticResource {x:Type ListViewItem}}">
+                                            <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                        </Style>
+                                    </ListView.ItemContainerStyle>
+                                    <ListView.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Copy password (clears after 30 s)" Command="{Binding CopyPasswordCommand}" CommandParameter="{Binding SelectedCredential}"
+                                                      IsEnabled="{Binding SelectedCredential.HasPassword}" ToolTip="Copy the saved password; the clipboard is cleared automatically after 30 seconds"/>
+                                            <MenuItem Header="Copy user name" Command="{Binding CopyUsernameCommand}" CommandParameter="{Binding SelectedCredential}"/>
+                                            <MenuItem Header="Copy URL" Command="{Binding CopyUrlCommand}" CommandParameter="{Binding SelectedCredential}" IsEnabled="{Binding SelectedCredential.HasUrl}"/>
+                                            <MenuItem Header="Open URL in browser" Command="{Binding OpenUrlCommand}" CommandParameter="{Binding SelectedCredential}" IsEnabled="{Binding SelectedCredential.HasUrl}"/>
+                                            <Separator/>
+                                            <MenuItem Header="Toggle favorite" Command="{Binding ToggleFavoriteCommand}" CommandParameter="{Binding SelectedCredential}"/>
+                                            <MenuItem Header="Move to folder…" Command="{Binding MoveSelectedToFolderCommand}"/>
+                                            <MenuItem Header="Add tags…" Command="{Binding AddTagsToSelectedCommand}"/>
+                                            <Separator/>
+                                            <MenuItem Header="Edit…" Command="{Binding EditCredentialCommand}" CommandParameter="{Binding SelectedCredential}" InputGestureText="Enter"/>
+                                            <MenuItem Header="Delete…" Command="{Binding DeleteSelectedCommand}" InputGestureText="Del"/>
+                                        </ContextMenu>
+                                    </ListView.ContextMenu>
+                                    <ListView.View>
+                                        <GridView>
+                                            <GridViewColumn Width="34">
+                                                <GridViewColumn.CellTemplate><DataTemplate>
+                                                    <Button Content="{Binding FavoriteGlyph}" Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                                            Style="{StaticResource Button.Ghost}" Width="26" Height="24" MinHeight="24" Padding="0" FontSize="14" ToolTip="{Binding FavoriteLabel}"
+                                                            AutomationProperties.Name="{Binding Name, StringFormat='Pin or unpin {0}'}"/>
+                                                </DataTemplate></GridViewColumn.CellTemplate>
+                                            </GridViewColumn>
+                                            <GridViewColumn Header="Name" Width="200">
+                                                <GridViewColumn.CellTemplate><DataTemplate>
+                                                    <StackPanel Margin="0,1">
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis">
+                                                            <Run Text="{Binding FolderText, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding TagsText, Mode=OneWay}"/>
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                </DataTemplate></GridViewColumn.CellTemplate>
+                                            </GridViewColumn>
+                                            <GridViewColumn Header="User" Width="130" DisplayMemberBinding="{Binding User}"/>
+                                            <GridViewColumn Header="URL" Width="140">
+                                                <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Url}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Url}"/></DataTemplate></GridViewColumn.CellTemplate>
+                                            </GridViewColumn>
+                                            <GridViewColumn Header="Type" Width="82" DisplayMemberBinding="{Binding KindText}"/>
+                                            <GridViewColumn Header="Health" Width="84">
+                                                <GridViewColumn.CellTemplate><DataTemplate>
+                                                    <TextBlock Text="{Binding HealthLabel}" FontWeight="SemiBold" FontSize="12">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding HealthLabel}" Value="Weak"><Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding HealthLabel}" Value="Reused"><Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding HealthLabel}" Value="Old"><Setter Property="Foreground" Value="{DynamicResource Brush.Warning}"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding HealthLabel}" Value="Fair"><Setter Property="Foreground" Value="{DynamicResource Brush.Accent}"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding HealthLabel}" Value="Strong"><Setter Property="Foreground" Value="{DynamicResource Brush.Success}"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding HealthLabel}" Value="Good"><Setter Property="Foreground" Value="{DynamicResource Brush.Success}"/></DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </DataTemplate></GridViewColumn.CellTemplate>
+                                            </GridViewColumn>
+                                            <GridViewColumn Header="Changed" Width="78" DisplayMemberBinding="{Binding ChangedText}"/>
+                                            <GridViewColumn Header="Used by" Width="60" DisplayMemberBinding="{Binding UsageText}"/>
+                                        </GridView>
+                                    </ListView.View>
+                                </ListView>
+                            </Grid>
+                        </Border>
+
+                        <!-- Details / preview pane -->
+                        <Border Grid.Column="2" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="10" Padding="16,14">
+                            <Grid>
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding HasAnySelection, Converter={StaticResource BoolToVisInv}}">
+                                    <c:IconView Data="{StaticResource Icon.Key}" Width="30" Height="30" Foreground="{DynamicResource Brush.TextFaint}" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="Select a credential" Style="{StaticResource Text.Subtitle}" HorizontalAlignment="Center" Margin="0,10,0,4"/>
+                                    <TextBlock Style="{StaticResource Text.Muted}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="260"
+                                               Text="Choose an entry to see its details, health, user name, URL and actions. Ctrl or Shift-click selects several entries for bulk actions."/>
+                                </StackPanel>
+                                <DockPanel Visibility="{Binding HasSelectedCredential, Converter={StaticResource BoolToVis}}">
+                                    <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                                        <Button Content="Edit…" Command="{Binding EditCredentialCommand}" CommandParameter="{Binding SelectedCredential}" Style="{StaticResource Button.Primary}" Margin="0,0,8,8" AutomationProperties.Name="Edit selected credential"/>
+                                        <Button Content="{Binding SelectedFavoriteGlyph}" Command="{Binding ToggleFavoriteCommand}" CommandParameter="{Binding SelectedCredential}" ToolTip="Pin or unpin this credential as a favorite" AutomationProperties.Name="Toggle favorite" Margin="0,0,8,8"/>
+                                        <Button Content="Delete" Command="{Binding DeleteCredentialCommand}" CommandParameter="{Binding SelectedCredential}" Style="{StaticResource Button.Danger}" Margin="0,0,0,8" AutomationProperties.Name="Delete selected credential"/>
+                                    </WrapPanel>
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding SelectedCredential.Name}" Style="{StaticResource Text.Subtitle}" TextWrapping="Wrap"/>
+                                            <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                                <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.SurfaceAlt}" Margin="0,0,6,0">
+                                                    <TextBlock Text="{Binding SelectedKindText}" FontSize="11" FontWeight="SemiBold"/>
+                                                </Border>
+                                                <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.AccentSoft}">
+                                                    <TextBlock Text="{Binding SelectedHealthLabel}" FontSize="11" FontWeight="SemiBold">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding SelectedHealthLabel}" Value="Weak"><Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding SelectedHealthLabel}" Value="Reused"><Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding SelectedHealthLabel}" Value="Old"><Setter Property="Foreground" Value="{DynamicResource Brush.Warning}"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding SelectedHealthLabel}" Value="Strong"><Setter Property="Foreground" Value="{DynamicResource Brush.Success}"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding SelectedHealthLabel}" Value="Good"><Setter Property="Foreground" Value="{DynamicResource Brush.Success}"/></DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Border>
+                                            </StackPanel>
+
+                                            <TextBlock Text="USER NAME" Style="{StaticResource SectionLabel}"/>
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="Copy" Command="{Binding CopyUsernameCommand}" Margin="6,0,0,0" Padding="9,3" MinHeight="26" ToolTip="Copy user name" AutomationProperties.Name="Copy user name"/>
+                                                <TextBlock Text="{Binding SelectedUsernameText, TargetNullValue=''}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Mono}"/>
+                                            </DockPanel>
+
+                                            <TextBlock Text="PASSWORD" Style="{StaticResource SectionLabel}"/>
+                                            <DockPanel>
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="6,0,0,0">
+                                                    <Button Content="{Binding RevealButtonText}" Command="{Binding ToggleRevealPasswordCommand}" Padding="9,3" MinHeight="26" Margin="0,0,6,0" ToolTip="Reveal or mask the saved password" AutomationProperties.Name="Reveal or hide password"/>
+                                                    <Button Content="Copy" Command="{Binding CopyPasswordCommand}" Padding="9,3" MinHeight="26" ToolTip="Copy password; clipboard clears after 30 seconds" AutomationProperties.Name="Copy password"/>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding PasswordDisplay}" FontFamily="{StaticResource Font.Mono}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding SelectedHealthDetail}" Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                                            <TextBlock Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.TextFaint}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                       Text="{Binding SelectedStrengthText, StringFormat='Strength: {0}'}"/>
+
+                                            <StackPanel Visibility="{Binding SelectedHasUrl, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="URL" Style="{StaticResource SectionLabel}"/>
+                                                <TextBlock Text="{Binding SelectedUrlText}" TextWrapping="Wrap" FontFamily="{StaticResource Font.Mono}" FontSize="12"/>
+                                                <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                                    <Button Content="Copy URL" Command="{Binding CopyUrlCommand}" Padding="9,3" MinHeight="26" Margin="0,0,6,0" AutomationProperties.Name="Copy URL"/>
+                                                    <Button Content="Open in browser" Command="{Binding OpenUrlCommand}" Padding="9,3" MinHeight="26" AutomationProperties.Name="Open URL in browser"/>
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <TextBlock Text="FOLDER" Style="{StaticResource SectionLabel}"/>
+                                            <TextBlock Text="{Binding SelectedFolderText}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="TAGS" Style="{StaticResource SectionLabel}"/>
+                                            <TextBlock Text="{Binding SelectedTagsText}" TextWrapping="Wrap"/>
+
+                                            <TextBlock Text="NOTES" Style="{StaticResource SectionLabel}"/>
+                                            <TextBlock Text="{Binding SelectedNotesText}" TextWrapping="Wrap"/>
+
+                                            <TextBlock Text="DETAILS" Style="{StaticResource SectionLabel}"/>
+                                            <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap"><Run Text="Changed: " Foreground="{DynamicResource Brush.TextMuted}"/><Run Text="{Binding SelectedChangedText, Mode=OneWay}"/></TextBlock>
+                                            <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap"><Run Text="Created: " Foreground="{DynamicResource Brush.TextMuted}"/><Run Text="{Binding SelectedCreatedText, Mode=OneWay}"/></TextBlock>
+                                            <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap"><Run Text="Last used: " Foreground="{DynamicResource Brush.TextMuted}"/><Run Text="{Binding SelectedLastUsedText, Mode=OneWay}"/></TextBlock>
+                                            <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap"><Run Text="Age: " Foreground="{DynamicResource Brush.TextMuted}"/><Run Text="{Binding SelectedAgeText, Mode=OneWay}"/></TextBlock>
+                                            <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap"><Run Text="Used by: " Foreground="{DynamicResource Brush.TextMuted}"/><Run Text="{Binding SelectedUsageText, Mode=OneWay}"/></TextBlock>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </DockPanel>
+                            </Grid>
+                        </Border>
                     </Grid>
                 </DockPanel>
             </TabItem>

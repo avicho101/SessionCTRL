@@ -139,9 +139,26 @@ public sealed class CredentialProfile
     /// <summary>Key manager entry (PrivateKey kind).</summary>
     public Guid? KeyId { get; set; }
     public string? Notes { get; set; }
+    /// <summary>Optional vault folder/category (for example "Work/Production").</summary>
+    public string? Folder { get; set; }
+    /// <summary>Free-form tags for searching and filtering (never secret).</summary>
+    public List<string> Tags { get; set; } = new();
+    /// <summary>Website or login URL associated with the entry.</summary>
+    public string? Url { get; set; }
+    public bool IsFavorite { get; set; }
+    public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
+    /// <summary>When the stored password was last changed (null when the credential has no saved password).</summary>
+    public DateTimeOffset? PasswordChangedUtc { get; set; }
+    /// <summary>Last time the credential was copied/used, for the "Recently used" view.</summary>
+    public DateTimeOffset? LastUsedUtc { get; set; }
     public DateTimeOffset UpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
 
-    public CredentialProfile Clone() => (CredentialProfile)MemberwiseClone();
+    public CredentialProfile Clone()
+    {
+        var copy = (CredentialProfile)MemberwiseClone();
+        copy.Tags = new List<string>(Tags ?? new List<string>());
+        return copy;
+    }
 }
 
 /// <summary>An SSH key in the key manager. Private material lives only in the vault.</summary>

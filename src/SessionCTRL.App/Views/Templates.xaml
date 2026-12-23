@@ -552,14 +552,21 @@
 
     <DataTemplate DataType="{x:Type vm:CredentialDialog}">
         <StackPanel>
-            <TextBlock Text="Name" Style="{StaticResource Text.Label}"/>
-            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" c:Ui.FocusOnLoad="True" c:Ui.Placeholder="e.g. Production admin" AutomationProperties.Name="Credential name"/>
-            <TextBlock Text="Type" Style="{StaticResource Text.Label}" Margin="0,10,0,0"/>
-            <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" AutomationProperties.Name="Credential type">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate><TextBlock Text="{Binding Converter={StaticResource CredentialKindText}}"/></DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition Width="180"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Name" Style="{StaticResource Text.Label}"/>
+                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" c:Ui.FocusOnLoad="True" c:Ui.Placeholder="e.g. Production admin" AutomationProperties.Name="Credential name"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Type" Style="{StaticResource Text.Label}"/>
+                    <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" AutomationProperties.Name="Credential type">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding Converter={StaticResource CredentialKindText}}"/></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </StackPanel>
+            </Grid>
             <TextBlock Text="{Binding KindHelp}" Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,6,0,0"/>
             <Grid Margin="0,10,0,0">
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition Width="140"/></Grid.ColumnDefinitions>
@@ -572,24 +579,46 @@
                     <TextBox Text="{Binding Domain, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Domain"/>
                 </StackPanel>
             </Grid>
+            <Grid Margin="0,10,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Website / URL" Style="{StaticResource Text.Label}"/>
+                    <TextBox Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="https://example.com or ssh://host" AutomationProperties.Name="Website or URL"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Folder / category" Style="{StaticResource Text.Label}"/>
+                    <TextBox Text="{Binding Folder, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="e.g. Work/Production" AutomationProperties.Name="Folder or category"/>
+                </StackPanel>
+            </Grid>
+            <TextBlock Text="Tags (comma separated)" Style="{StaticResource Text.Label}" Margin="0,10,0,0"/>
+            <DockPanel>
+                <CheckBox DockPanel.Dock="Right" Content="Favorite (pin)" IsChecked="{Binding Favorite}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="Favorite (pin)"/>
+                <TextBox Text="{Binding TagsText, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="e.g. prod, admin, wifi" AutomationProperties.Name="Tags"/>
+            </DockPanel>
             <StackPanel Visibility="{Binding IsPassword, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
                 <TextBlock Text="Password" Style="{StaticResource Text.Label}"/>
-                <PasswordBox x:Name="Secret" c:Ui.TrackPassword="True" AutomationProperties.Name="Password"/>
+                <Grid>
+                    <PasswordBox x:Name="Secret" c:Ui.TrackPassword="True" AutomationProperties.Name="Password"/>
+                    <TextBox x:Name="SecretText" Visibility="Collapsed" FontFamily="{StaticResource Font.Mono}" AutomationProperties.Name="Password (visible)" ToolTip="Visible password text; click Hide to mask it again"/>
+                </Grid>
                 <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0" Visibility="{Binding HasStoredPassword, Converter={StaticResource BoolToVis}}" Text="A password is saved. Leave empty to keep it."/>
                 <CheckBox Content="Remove the saved password" IsChecked="{Binding ClearPassword}" Margin="0,6,0,0" Visibility="{Binding HasStoredPassword, Converter={StaticResource BoolToVis}}"/>
-                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <WrapPanel Margin="0,8,0,0">
+                    <Button Content="Show" Tag="ToggleReveal" Padding="10,4" MinHeight="28" Margin="0,0,10,0" ToolTip="Show or hide the password text in this dialog" AutomationProperties.Name="Show or hide password"/>
                     <TextBlock Text="Length" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBox Text="{Binding GeneratorLengthText, UpdateSourceTrigger=PropertyChanged}" Width="44" Margin="0,0,10,0" AutomationProperties.Name="Generated password length" ToolTip="Password length (8–128)"/>
+                    <TextBox Text="{Binding GeneratorLengthText, UpdateSourceTrigger=PropertyChanged}" Width="44" Margin="0,0,10,0" AutomationProperties.Name="Generated password length" ToolTip="Password length (8-128)"/>
                     <CheckBox Content="Symbols" IsChecked="{Binding GeneratorSymbols}" VerticalAlignment="Center" Margin="0,0,10,0" ToolTip="Include symbols such as ! @ # $ % in generated passwords"/>
                     <Button Content="Generate" Tag="GeneratePassword" Padding="10,4" MinHeight="28" ToolTip="Fill the password box with a new strong random password" AutomationProperties.Name="Generate strong password"/>
                     <Button Content="Copy" Tag="CopyPassword" Padding="10,4" MinHeight="28" Margin="6,0,0,0" ToolTip="Copy the password text; the clipboard clears after 30 seconds" AutomationProperties.Name="Copy password (clears after 30 seconds)"/>
-                </StackPanel>
-                <TextBlock Text="{Binding GeneratedInfo}" Style="{StaticResource Text.Small}" Margin="0,5,0,0" TextWrapping="Wrap" Visibility="{Binding HasGeneratedInfo, Converter={StaticResource BoolToVis}}"/>
+                </WrapPanel>
+                <TextBlock Text="{Binding PasswordStrengthText}" Style="{StaticResource Text.Small}" Margin="0,6,0,0" TextWrapping="Wrap" Visibility="{Binding PasswordStrengthText, Converter={StaticResource NullToVis}}"/>
+                <TextBlock Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.TextFaint}" Margin="0,4,0,0" TextWrapping="Wrap"
+                           Text="Generated passwords use a cryptographic random generator. Copied passwords are cleared from the clipboard after 30 seconds."/>
             </StackPanel>
             <StackPanel Visibility="{Binding IsKey, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
                 <TextBlock Text="SSH key" Style="{StaticResource Text.Label}"/>
                 <ComboBox ItemsSource="{Binding Keys}" SelectedItem="{Binding Key}" DisplayMemberPath="Label" IsEnabled="{Binding HasKeys}" AutomationProperties.Name="SSH key"/>
-                <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0" Visibility="{Binding HasKeys, Converter={StaticResource BoolToVisInv}}" Text="No keys yet. Import or generate one under Vault › SSH keys."/>
+                <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0" Visibility="{Binding HasKeys, Converter={StaticResource BoolToVisInv}}" Text="No keys yet. Import or generate one under Vault > SSH keys."/>
             </StackPanel>
             <TextBlock Text="Notes" Style="{StaticResource Text.Label}" Margin="0,10,0,0"/>
             <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource TextBox.Multiline}" MinHeight="48" AutomationProperties.Name="Notes"/>
@@ -600,6 +629,42 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
                 <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
                 <Button Content="Save" Tag="Accept" IsDefault="True" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" MinWidth="88"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:PasswordGeneratorDialog}">
+        <StackPanel>
+            <TextBlock Text="Mode" Style="{StaticResource Text.Label}"/>
+            <ComboBox ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode}" DisplayMemberPath="Label" AutomationProperties.Name="Generator mode"/>
+            <StackPanel Visibility="{Binding IsPasswordMode, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
+                <WrapPanel>
+                    <TextBlock Text="Length" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Text="{Binding LengthText, UpdateSourceTrigger=PropertyChanged}" Width="48" Margin="0,0,12,0" AutomationProperties.Name="Generator length" ToolTip="Length from 8 to 128 characters"/>
+                    <CheckBox Content="A-Z" IsChecked="{Binding Uppercase}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <CheckBox Content="a-z" IsChecked="{Binding Lowercase}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <CheckBox Content="0-9" IsChecked="{Binding Digits}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <CheckBox Content="Symbols" IsChecked="{Binding Symbols}" VerticalAlignment="Center"/>
+                </WrapPanel>
+            </StackPanel>
+            <StackPanel Visibility="{Binding IsPassphrase, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
+                <WrapPanel>
+                    <TextBlock Text="Words" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Text="{Binding WordCountText, UpdateSourceTrigger=PropertyChanged}" Width="48" Margin="0,0,12,0" AutomationProperties.Name="Passphrase word count" ToolTip="Number of words (3-12)"/>
+                    <TextBlock Text="Separator" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Text="{Binding Separator, UpdateSourceTrigger=PropertyChanged}" Width="48" Margin="0,0,12,0" AutomationProperties.Name="Passphrase separator"/>
+                    <CheckBox Content="Add a two-digit number" IsChecked="{Binding PassphraseNumber}" VerticalAlignment="Center"/>
+                </WrapPanel>
+            </StackPanel>
+            <TextBlock Text="Generated password" Style="{StaticResource Text.Label}" Margin="0,12,0,0"/>
+            <TextBox Text="{Binding GeneratedPassword, Mode=OneWay}" IsReadOnly="True" FontFamily="{StaticResource Font.Mono}" FontSize="15" Padding="8,6" AutomationProperties.Name="Generated password"/>
+            <TextBlock Text="{Binding StrengthText}" Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+            <TextBlock Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.TextFaint}" TextWrapping="Wrap" Margin="0,4,0,0"
+                       Text="Copy puts the generated password on the clipboard and clears it after 30 seconds. Use in new credential opens the credential editor with this password prefilled."/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="Close" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="Copy" Command="{Binding CopyCommand}" Margin="8,0,0,0" MinWidth="88" AutomationProperties.Name="Copy generated password"/>
+                <Button Content="Use in new credential" Command="{Binding UseCommand}" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" AutomationProperties.Name="Use generated password for a new credential"/>
             </StackPanel>
         </StackPanel>
     </DataTemplate>
