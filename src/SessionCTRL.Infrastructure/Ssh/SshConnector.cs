@@ -146,6 +146,16 @@ public sealed class SshConnector
         return await ConnectWithAuthAsync(session, resolved, credential, username!, null, factory, chain, connectHost, connectPort, logicalHost, logicalPort, timeout, route, ct).ConfigureAwait(false);
     }
 
+    private void RecordDetectedDevice(Session session, string? serverVersion)
+    {
+        try
+        {
+            var detected = DeviceIdentification.FromSshBanner(serverVersion);
+            if (detected != DetectedDeviceKind.None) _store.RecordDetectedDevice(session.Id, detected);
+        }
+        catch (Exception ex) { _log.Warn("ssh", $"Could not record device type for {session.Name}: {ex.Message}"); }
+    }
+
     private async Task<SshLink<T>> ConnectWithAuthAsync<T>(Session session, SettingsBag resolved, CredentialProfile? credential, string username, string? promptedPassword,
         Func<ConnectionInfo, T> factory, List<IDisposable> chain, string connectHost, int connectPort, string logicalHost, int logicalPort, TimeSpan timeout, string route,
         CancellationToken ct) where T : BaseClient
@@ -193,6 +203,7 @@ public sealed class SshConnector
                 await client.ConnectAsync(timeoutCts.Token).ConfigureAwait(false);
                 foreach (var d in disposables) chain.Add(d);
                 if (savePrompted && password != null) SavePromptedPassword(session, credential, username, password);
+                RecordDetectedDevice(session, client.ConnectionInfo?.ServerVersion);
                 _log.Info("ssh", $"Connected to {session.Name} ({route}) as {username}");
                 return new SshLink<T>(client, chain, route);
             }

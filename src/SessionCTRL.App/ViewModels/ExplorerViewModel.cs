@@ -67,6 +67,8 @@ public sealed partial class SessionNode : ExplorerNode
     public override Guid Id => Session.Id;
     public string? FolderPath { get; }
     public string HostLabel => Session.Port is { } p ? $"{Session.Host}:{p}" : Session.Host;
+    public bool IsCiscoDevice => DeviceIdentification.IsCisco(Session.DeviceKind, Session.DetectedDevice);
+    public string DeviceLabel => DeviceIdentification.Label(Session.DeviceKind, Session.DetectedDevice);
     public string TagsText => string.Join("  ", Session.Tags.Select(t => "#" + t));
     [ObservableProperty] private ConnectionState? _state;
     [ObservableProperty] private int _score;

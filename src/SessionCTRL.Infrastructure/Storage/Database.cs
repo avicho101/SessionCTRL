@@ -190,6 +190,10 @@ public sealed class Database
             ALTER TABLE credentials ADD COLUMN last_used_utc TEXT NULL;
             """),
         (7, "KeePass entry links", "ALTER TABLE credentials ADD COLUMN keepass_uuid TEXT NULL;"),
+        (8, "Session device identification (Cisco router/switch icon)", """
+            ALTER TABLE sessions ADD COLUMN device_kind INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE sessions ADD COLUMN detected_device INTEGER NOT NULL DEFAULT 0;
+            """),
     };
 
     public static int LatestVersion => Migrations[^1].Version;

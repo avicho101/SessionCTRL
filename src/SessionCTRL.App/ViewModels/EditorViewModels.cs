@@ -49,6 +49,19 @@ public sealed record ProtocolChoice(ConnectionProtocol Value, string Label, stri
     public override string ToString() => Label;
 }
 
+/// <summary>Device type choice for the Sessions panel badge (Auto uses the SSH banner, manual overrides it).</summary>
+public sealed record DeviceChoice(SessionDeviceKind Value, string Label)
+{
+    public static IReadOnlyList<DeviceChoice> All { get; } = new[]
+    {
+        new DeviceChoice(SessionDeviceKind.Auto, "Auto-detect (SSH banner)"),
+        new DeviceChoice(SessionDeviceKind.CiscoRouter, "Cisco router"),
+        new DeviceChoice(SessionDeviceKind.CiscoSwitch, "Cisco switch"),
+        new DeviceChoice(SessionDeviceKind.None, "No device icon"),
+    };
+    public override string ToString() => Label;
+}
+
 /// <summary>Create or edit a session in a tab. Changes are applied only on Save.</summary>
 public sealed partial class SessionEditorViewModel : TabViewModel
 {
@@ -70,6 +83,7 @@ public sealed partial class SessionEditorViewModel : TabViewModel
         _host = session.Host;
         _port = session.Port?.ToString() ?? "";
         _macAddress = session.MacAddress ?? "";
+        _device = DeviceChoice.All.FirstOrDefault(d => d.Value == session.DeviceKind) ?? DeviceChoice.All[0];
         _protocol = ProtocolChoice.All.First(p => p.Value == session.Protocol);
         _folder = Folders.FirstOrDefault(f => f.Id == session.FolderId) ?? Folders[0];
         _tagsText = string.Join(", ", session.Tags);
@@ -89,6 +103,7 @@ public sealed partial class SessionEditorViewModel : TabViewModel
     public bool IsNew { get; }
     public override string IconKey => "Icon.Edit";
     public IReadOnlyList<ProtocolChoice> Protocols => ProtocolChoice.All;
+    public IReadOnlyList<DeviceChoice> Devices => DeviceChoice.All;
     public List<FolderChoice> Folders { get; private set; }
     public SettingsEditorModel Editor { get; }
     public ObservableCollection<PortForwardRule> PortForwards { get; } = new();
@@ -98,6 +113,7 @@ public sealed partial class SessionEditorViewModel : TabViewModel
     [ObservableProperty] private string _host;
     [ObservableProperty] private string _port;
     [ObservableProperty] private string _macAddress;
+    [ObservableProperty] private DeviceChoice _device;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsSsh), nameof(IsRdp), nameof(PortPlaceholder), nameof(CanTestLogin))] private ProtocolChoice _protocol;
     [ObservableProperty] private FolderChoice _folder;
     [ObservableProperty] private string _tagsText;
@@ -116,6 +132,8 @@ public sealed partial class SessionEditorViewModel : TabViewModel
     [ObservableProperty] private PortForwardRule? _selectedForward;
 
     public bool IsSsh => Protocol.Value == ConnectionProtocol.Ssh;
+    public string DetectedDeviceText => DeviceIdentification.DetectedText(_hub.Store.GetSession(SessionId)?.DetectedDevice ?? DetectedDeviceKind.None);
+    public bool HasDetectedDevice => DetectedDeviceText.Length > 0;
     public bool IsRdp => Protocol.Value == ConnectionProtocol.Rdp;
     public bool HasPortForwards => PortForwards.Count > 0;
     public string PortPlaceholder => Session.DefaultPort(Protocol.Value).ToString();
@@ -126,6 +144,7 @@ public sealed partial class SessionEditorViewModel : TabViewModel
     partial void OnHostChanged(string value) { HostError = null; MarkDirty(); }
     partial void OnPortChanged(string value) { PortError = null; MarkDirty(); }
     partial void OnMacAddressChanged(string value) { MacError = null; MarkDirty(); }
+    partial void OnDeviceChanged(DeviceChoice value) => MarkDirty();
     partial void OnProtocolChanged(ProtocolChoice value) { Editor.SetContext(Folder.Id, value.Value); MarkDirty(); }
     partial void OnFolderChanged(FolderChoice value) { Editor.SetContext(value?.Id, Protocol.Value); MarkDirty(); }
     partial void OnTagsTextChanged(string value) => MarkDirty();
@@ -162,6 +181,8 @@ public sealed partial class SessionEditorViewModel : TabViewModel
             else if (e.Kind is Infrastructure.Storage.DataKind.Credentials or Infrastructure.Storage.DataKind.Sessions)
             {
                 Editor.RefreshOptions();
+                OnPropertyChanged(nameof(DetectedDeviceText));
+                OnPropertyChanged(nameof(HasDetectedDevice));
             }
         });
     }
@@ -179,6 +200,7 @@ public sealed partial class SessionEditorViewModel : TabViewModel
         if (macText.Length == 0) s.MacAddress = null;
         else if (Core.Networking.WakeOnLan.TryParseMac(macText, out var macBytes)) s.MacAddress = Core.Networking.WakeOnLan.FormatMac(macBytes);
         else { MacError = "Enter a MAC address like AA:BB:CC:DD:EE:FF (or leave it empty)."; return null; }
+        s.DeviceKind = Device.Value;
         s.Tags = TagsText.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(t => t.TrimStart('#')).Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         s.IsFavorite = IsFavorite;

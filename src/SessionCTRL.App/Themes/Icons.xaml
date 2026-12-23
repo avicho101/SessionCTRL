@@ -79,5 +79,6 @@
     <Geometry x:Key="Icon.Services">M2.5,4 H13.5 M2.5,8 H13.5 M2.5,12 H13.5 M5,2.3 V5.7 M10.5,6.3 V9.7 M7,10.3 V13.7</Geometry>
     <Geometry x:Key="Icon.Lightning">M9,1.5 L3.8,9 H7.4 L6.6,14.5 L13,6.8 H9 Z</Geometry>
     <Geometry x:Key="Icon.Ping">M8,2.2 A5.8,5.8 0 1 1 7.99,2.2 M8,8 L11.8,4.2 M9.4,8 A1.4,1.4 0 1 1 9.39,8</Geometry>
+    <Geometry x:Key="Icon.Cisco">M0.9,10.1 H2.45 V14.5 H0.9 Z M3.02,7.6 H4.57 V14.5 H3.02 Z M5.14,5.1 H6.69 V14.5 H5.14 Z M7.26,3.5 H8.81 V14.5 H7.26 Z M9.38,5.1 H10.93 V14.5 H9.38 Z M11.5,7.6 H13.05 V14.5 H11.5 Z M13.62,10.1 H15.17 V14.5 H13.62 Z</Geometry>
     <Geometry x:Key="Icon.Pin">M5.2,2 H10.8 M6,2 L5.2,6 L3.4,8 H12.6 L10.8,6 L10,2 Z M8,8 V14.2</Geometry>
 </ResourceDictionary>

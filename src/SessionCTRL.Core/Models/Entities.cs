@@ -74,6 +74,10 @@ public sealed class Session
     public int? Port { get; set; }
     /// <summary>Optional network card MAC address used by Wake-on-LAN ("Wake PC").</summary>
     public string? MacAddress { get; set; }
+    /// <summary>Device type shown in the Sessions panel; Auto uses the SSH banner detection.</summary>
+    public SessionDeviceKind DeviceKind { get; set; }
+    /// <summary>Vendor detected automatically from the last successful SSH connection.</summary>
+    public DetectedDeviceKind DetectedDevice { get; set; }
     public List<string> Tags { get; set; } = new();
     public bool IsFavorite { get; set; }
     public bool IsTemplate { get; set; }
@@ -93,6 +97,7 @@ public sealed class Session
     public Session Clone() => new()
     {
         Id = Id, FolderId = FolderId, Name = Name, Protocol = Protocol, Host = Host, Port = Port, MacAddress = MacAddress,
+        DeviceKind = DeviceKind, DetectedDevice = DetectedDevice,
         Tags = new List<string>(Tags), IsFavorite = IsFavorite, IsTemplate = IsTemplate, Notes = Notes,
         ColorTag = ColorTag, SortOrder = SortOrder, CreatedUtc = CreatedUtc, LastConnectedUtc = LastConnectedUtc,
         ConnectCount = ConnectCount, Settings = Settings.Clone(),
