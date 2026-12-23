@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:cv="clr-namespace:SessionCTRL.App.Converters">
+                    xmlns:cv="clr-namespace:SessionCTRL.App.Converters"
+                    xmlns:adcv="clr-namespace:ADUserStatus.Infrastructure">
     <cv:BoolToVisibilityConverter x:Key="BoolToVis"/>
     <cv:BoolToVisibilityConverter x:Key="BoolToVisInv" Invert="True"/>
     <cv:InvertBoolConverter x:Key="Not"/>
@@ -16,4 +17,11 @@
     <cv:EqualsConverter x:Key="Equals"/>
     <cv:CredentialKindTextConverter x:Key="CredentialKindText"/>
     <cv:EnumTextConverter x:Key="EnumText"/>
+    <!-- AD-UserStatus feature converters -->
+    <adcv:AdDateConverter x:Key="AdDateFmt"/>
+    <adcv:AdSpanConverter x:Key="AdSpanFmt"/>
+    <adcv:AdDateSecondsConverter x:Key="AdDateSecFmt"/>
+    <adcv:AdIndexToBoolConverter x:Key="AdPageIs"/>
+    <adcv:LocValueConverter x:Key="AdLocVal"/>
+    <adcv:LtrTextConverter x:Key="AdLtr"/>
 </ResourceDictionary>

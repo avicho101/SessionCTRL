@@ -1,0 +1,103 @@
+<UserControl x:Class="SessionCTRL.App.Views.AdSettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:SessionCTRL.App.Controls"
+             xmlns:l="clr-namespace:ADUserStatus.Infrastructure">
+    <UserControl.Resources>
+        <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource Text.Small}">
+            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <StackPanel Margin="0,16,0,22" MaxWidth="860" HorizontalAlignment="Left">
+            <TextBlock Text="{l:T Nav.Settings}" Style="{StaticResource Text.Title}" FontSize="21"/>
+            <TextBlock Text="{l:T Settings.Subtitle}" Style="{StaticResource Text.Muted}" FontSize="12.5" Margin="0,4,0,14"/>
+
+            <!-- Directory connection -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="18,16">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                        <c:IconView Data="{StaticResource Icon.AdUser}" Width="15" Height="15" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{l:T Settings.Directory}" Style="{StaticResource Text.Subtitle}"/>
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource Text.Small}" Margin="0,0,0,14">
+                        <Run Text="{l:T Settings.RunningAs}"/><Run Text="{Binding RunningAs, Mode=OneWay}" FontWeight="SemiBold"/><Run Text="{l:T Settings.RunningAsTail}"/>
+                    </TextBlock>
+                    <TextBlock Text="{l:T Settings.Server}" Style="{StaticResource FieldLabel}"/>
+                    <TextBox Text="{Binding Server, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12" AutomationProperties.Name="Domain or domain controller"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="{l:T Settings.AltUser}" Style="{StaticResource FieldLabel}"/>
+                            <TextBox Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" AutomationProperties.Name="Alternate user"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="{l:T Settings.Password}" Style="{StaticResource FieldLabel}"/>
+                            <PasswordBox x:Name="Pwd" c:Ui.TrackPassword="True" PasswordChanged="Pwd_PasswordChanged" AutomationProperties.Name="Alternate password"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Style="{StaticResource Text.Small}" Margin="0,10,0,0" Text="{l:T Settings.AltNote}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Lookup and scan -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="18,16">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                        <c:IconView Data="{StaticResource Icon.Search}" Width="15" Height="15" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{l:T Settings.LookupScan}" Style="{StaticResource Text.Subtitle}"/>
+                    </StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="{l:T Settings.LookBack}" Style="{StaticResource FieldLabel}"/>
+                            <TextBox Text="{Binding EventLookBackDays}" AutomationProperties.Name="Lockout history days"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="{l:T Settings.Parallel}" Style="{StaticResource FieldLabel}"/>
+                            <TextBox Text="{Binding ScanParallelism}" AutomationProperties.Name="Parallel connections"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="{l:T Settings.Stale}" Style="{StaticResource FieldLabel}"/>
+                            <TextBox Text="{Binding StaleComputerDays}" AutomationProperties.Name="Skip inactive computers days"/>
+                        </StackPanel>
+                    </Grid>
+                    <CheckBox Content="{l:T Settings.Smb}" IsChecked="{Binding IncludeFileShareSessions}" Margin="0,14,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Language -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14" Padding="18,16">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                        <c:IconView Data="{StaticResource Icon.Globe}" Width="15" Height="15" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{l:T Settings.Language}" Style="{StaticResource Text.Subtitle}"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton GroupName="adlang" Content="English" IsChecked="{Binding IsEnglish, Mode=TwoWay}" Margin="0,0,24,0" VerticalContentAlignment="Center" AutomationProperties.Name="English"/>
+                        <RadioButton GroupName="adlang" Content="עברית" IsChecked="{Binding IsHebrew, Mode=TwoWay}" VerticalContentAlignment="Center" AutomationProperties.Name="Hebrew"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Button Style="{StaticResource Button.Primary}" Command="{Binding SaveCommand}" HorizontalAlignment="Left" Padding="18,8" AutomationProperties.Name="Save settings and reconnect">
+                <StackPanel Orientation="Horizontal">
+                    <c:IconView Data="{StaticResource Icon.Save}" Width="13" Height="13" Margin="0,0,7,0"/>
+                    <TextBlock Text="{l:T Settings.Save}"/>
+                </StackPanel>
+            </Button>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

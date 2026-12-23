@@ -19,6 +19,7 @@
     <Geometry x:Key="Icon.Key">M4.6,8.8 A2.4,2.4 0 1 1 4.59,8.8 M6.3,9.5 L13.2,2.6 M9.3,6.5 L10.7,7.9 M10.9,4.9 L12.4,6.4</Geometry>
     <Geometry x:Key="Icon.Shield">M8,1.8 L13,3.8 V7.8 C13,10.8 10.8,13 8,14.2 C5.2,13 3,10.8 3,7.8 V3.8 Z M5.8,8 L7.4,9.6 L10.4,6.4</Geometry>
     <Geometry x:Key="Icon.User">M8,2.5 A2.8,2.8 0 1 1 7.99,2.5 M2.8,14 C3.4,10.6 5.4,9.3 8,9.3 C10.6,9.3 12.6,10.6 13.2,14</Geometry>
+    <Geometry x:Key="Icon.AdUser">M6.2,2.4 A2.4,2.4 0 1 1 6.19,2.4 M1.8,13.2 C2.4,10.2 4,8.9 6.2,8.9 C7.1,8.9 7.9,9.1 8.6,9.5 M10.6,10.2 L12.1,11.7 L14.7,8.6</Geometry>
     <Geometry x:Key="Icon.Upload">M8,11 V3 M4.8,6 L8,2.8 L11.2,6 M3,13.5 H13</Geometry>
     <Geometry x:Key="Icon.Download">M8,2.5 V10.5 M4.8,7.5 L8,10.7 L11.2,7.5 M3,13.5 H13</Geometry>
     <Geometry x:Key="Icon.Transfer">M3,5.5 H12.5 M10,3 L12.5,5.5 L10,8 M13,10.5 H3.5 M6,8 L3.5,10.5 L6,13</Geometry>

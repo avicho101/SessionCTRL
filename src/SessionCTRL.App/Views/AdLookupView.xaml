@@ -1,0 +1,442 @@
+<UserControl x:Class="SessionCTRL.App.Views.AdLookupView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:SessionCTRL.App.Controls"
+             xmlns:l="clr-namespace:ADUserStatus.Infrastructure">
+    <UserControl.Resources>
+        <Style x:Key="LtrCell" TargetType="TextBlock">
+            <Setter Property="FlowDirection" Value="LeftToRight"/>
+        </Style>
+        <Style x:Key="CardTitleIcon" TargetType="Border">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+        </Style>
+        <Style x:Key="CardTitleText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <!-- one "Label : Value" row inside a status card; Tone follows the live SessionCTRL theme through triggers -->
+        <DataTemplate x:Key="InfoRowTemplate">
+            <Grid Margin="0,0,0,10" ToolTip="{Binding Hint}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="112"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" VerticalAlignment="Top" FontSize="12"/>
+                <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="12.5">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Tone}" Value="Good"><Setter Property="Foreground" Value="{DynamicResource Brush.Success}"/></DataTrigger>
+                                <DataTrigger Binding="{Binding Tone}" Value="Warn"><Setter Property="Foreground" Value="{DynamicResource Brush.Warning}"/></DataTrigger>
+                                <DataTrigger Binding="{Binding Tone}" Value="Bad"><Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/></DataTrigger>
+                                <DataTrigger Binding="{Binding Tone}" Value="Neutral"><Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/></DataTrigger>
+                                <DataTrigger Binding="{Binding Tone}" Value="Accent"><Setter Property="Foreground" Value="{DynamicResource Brush.Accent}"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <StackPanel Margin="0,16,0,22">
+
+            <!-- title + search -->
+            <TextBlock Text="{l:T Nav.Lookup}" Style="{StaticResource Text.Title}" FontSize="21"/>
+            <TextBlock Text="{l:T Lookup.Subtitle}" Style="{StaticResource Text.Muted}" FontSize="12.5" Margin="0,4,0,16"/>
+
+            <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="700"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid>
+                    <TextBox x:Name="SearchBox" Style="{StaticResource TextBox.Search}" Height="40" FontSize="14" Padding="34,8,12,8"
+                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                             c:Ui.Placeholder="{l:T Lookup.Placeholder}" AutomationProperties.Name="User name"
+                             PreviewKeyDown="SearchBox_PreviewKeyDown"/>
+                    <Popup IsOpen="{Binding ShowSuggestions}" PlacementTarget="{Binding ElementName=SearchBox}" Placement="Bottom" StaysOpen="False"
+                           Width="{Binding ActualWidth, ElementName=SearchBox}" AllowsTransparency="True" VerticalOffset="4">
+                        <Border Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="12" Padding="5" Margin="0,0,8,10">
+                            <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.24" Color="{DynamicResource Color.Shadow}"/></Border.Effect>
+                            <ListBox x:Name="SuggestionList" ItemsSource="{Binding Suggestions}" MaxHeight="340" PreviewKeyDown="SuggestionList_PreviewKeyDown" MouseLeftButtonUp="SuggestionList_MouseUp"
+                                     AutomationProperties.Name="User suggestions">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="2,1">
+                                            <Border DockPanel.Dock="Right" Style="{StaticResource Badge}" Background="{DynamicResource Brush.DangerSoft}" BorderBrush="{DynamicResource Brush.Danger}" VerticalAlignment="Center"
+                                                    Visibility="{Binding IsEnabled, Converter={StaticResource BoolToVisInv}}">
+                                                <TextBlock Text="{l:T State.Disabled}" FontSize="10.5" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold"/>
+                                            </Border>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"/>
+                                                <TextBlock Foreground="{DynamicResource Brush.TextMuted}" FontSize="11.5">
+                                                    <Run Text="{Binding SamAccountName, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding Department, Mode=OneWay}"/>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+                    </Popup>
+                </Grid>
+                <Button Grid.Column="1" Style="{StaticResource Button.Primary}" Height="40" Padding="18,0" Command="{Binding SearchCommand}" AutomationProperties.Name="Look up" Margin="10,0,0,0">
+                    <StackPanel Orientation="Horizontal">
+                        <c:IconView Data="{StaticResource Icon.Search}" Width="14" Height="14" Margin="0,0,8,0"/>
+                        <TextBlock Text="{l:T Lookup.Button}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <ProgressBar IsIndeterminate="True" Margin="0,-8,0,10" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}"/>
+
+            <!-- not found -->
+            <Border Style="{StaticResource Card}" Visibility="{Binding NotFoundText, Converter={StaticResource NullToVis}}" Margin="0,0,0,14" Padding="16,13">
+                <StackPanel Orientation="Horizontal">
+                    <c:IconView Data="{StaticResource Icon.Warning}" Width="18" Height="18" Foreground="{DynamicResource Brush.Warning}" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding NotFoundText}" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="13" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+            <!-- empty state -->
+            <Border Style="{StaticResource Card}" Padding="36,44" Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisInv}}">
+                <StackPanel HorizontalAlignment="Center">
+                    <Border Width="64" Height="64" CornerRadius="32" Background="{DynamicResource Brush.AccentSoft}" HorizontalAlignment="Center">
+                        <Grid Width="28" Height="28">
+                            <c:IconView Data="{StaticResource Icon.AdUser}" Foreground="{DynamicResource Brush.Accent}"/>
+                        </Grid>
+                    </Border>
+                    <TextBlock Text="{l:T Lookup.EmptyTitle}" Style="{StaticResource Text.Subtitle}" FontSize="17" HorizontalAlignment="Center" Margin="0,14,0,6"/>
+                    <TextBlock Style="{StaticResource Text.Muted}" TextAlignment="Center" MaxWidth="600" Text="{l:T Lookup.EmptyText}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- account result -->
+            <StackPanel Visibility="{Binding HasStatus, Converter={StaticResource BoolToVis}}">
+
+                <!-- account header card -->
+                <Border Style="{StaticResource Card}" Padding="20,18" Margin="0,0,0,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Width="64" Height="64" CornerRadius="32" VerticalAlignment="Top" Background="{DynamicResource Brush.AccentGradient}">
+                            <TextBlock Text="{Binding Initials}" Foreground="White" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="16,0,14,0">
+                            <TextBlock Text="{Binding Status.DisplayName}" Style="{StaticResource Text.Title}" FontSize="20" TextWrapping="Wrap"/>
+                            <TextBlock Foreground="{DynamicResource Brush.TextMuted}" Margin="0,3,0,0" TextWrapping="Wrap" FontSize="12.5">
+                                <Run Text="{Binding Status.SamAccountName, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text}"/>
+                                <Run Text="  ·  "/><Run Text="{Binding Status.UserPrincipalName, Mode=OneWay}"/>
+                                <Run Text="  ·  "/><Run Text="{Binding Status.Title, Mode=OneWay}"/>
+                                <Run Text="  ·  "/><Run Text="{Binding Status.Department, Mode=OneWay}"/>
+                            </TextBlock>
+                            <TextBlock Text="{Binding Status.DistinguishedName, Converter={StaticResource AdLtr}}" Foreground="{DynamicResource Brush.TextFaint}" FontSize="11.5" Margin="0,4,0,0"
+                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Status.DistinguishedName}" FlowDirection="LeftToRight"/>
+                            <ItemsControl ItemsSource="{Binding Chips}" Margin="0,10,0,0" Focusable="False">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border CornerRadius="13" Padding="10,4,12,4" Margin="0,0,8,6" BorderThickness="1">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource Brush.SurfaceAlt}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Tone}" Value="Good"><Setter Property="Background" Value="{DynamicResource Brush.SuccessSoft}"/><Setter Property="BorderBrush" Value="{DynamicResource Brush.Success}"/></DataTrigger>
+                                                        <DataTrigger Binding="{Binding Tone}" Value="Warn"><Setter Property="Background" Value="{DynamicResource Brush.WarningSoft}"/><Setter Property="BorderBrush" Value="{DynamicResource Brush.Warning}"/></DataTrigger>
+                                                        <DataTrigger Binding="{Binding Tone}" Value="Bad"><Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}"/><Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}"/></DataTrigger>
+                                                        <DataTrigger Binding="{Binding Tone}" Value="Accent"><Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}"/><Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/></DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Tone}" Value="Good"><Setter Property="Foreground" Value="{DynamicResource Brush.Success}"/></DataTrigger>
+                                                                <DataTrigger Binding="{Binding Tone}" Value="Warn"><Setter Property="Foreground" Value="{DynamicResource Brush.Warning}"/></DataTrigger>
+                                                                <DataTrigger Binding="{Binding Tone}" Value="Bad"><Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/></DataTrigger>
+                                                                <DataTrigger Binding="{Binding Tone}" Value="Accent"><Setter Property="Foreground" Value="{DynamicResource Brush.Accent}"/></DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding Text}" Margin="6,0,0,0" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Tone}" Value="Good"><Setter Property="Foreground" Value="{DynamicResource Brush.Success}"/></DataTrigger>
+                                                                <DataTrigger Binding="{Binding Tone}" Value="Warn"><Setter Property="Foreground" Value="{DynamicResource Brush.Warning}"/></DataTrigger>
+                                                                <DataTrigger Binding="{Binding Tone}" Value="Bad"><Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/></DataTrigger>
+                                                                <DataTrigger Binding="{Binding Tone}" Value="Accent"><Setter Property="Foreground" Value="{DynamicResource Brush.Accent}"/></DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <WrapPanel Grid.Column="2" VerticalAlignment="Top" Orientation="Horizontal" MaxWidth="340" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource Button.Primary}" Command="{Binding UnlockCommand}" Margin="0,0,8,8" Padding="12,5" ToolTip="{l:T Lookup.UnlockTip}" AutomationProperties.Name="{l:T Action.Unlock}">
+                                <StackPanel Orientation="Horizontal">
+                                    <c:IconView Data="{StaticResource Icon.Lock}" Width="13" Height="13" Margin="0,0,6,0"/>
+                                    <TextBlock Text="{l:T Action.Unlock}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding EnableCommand}" Margin="0,0,8,8" Padding="12,5" ToolTip="{l:T Lookup.EnableTip}" AutomationProperties.Name="{l:T Action.Enable}">
+                                <StackPanel Orientation="Horizontal">
+                                    <c:IconView Data="{StaticResource Icon.Check}" Width="13" Height="13" Margin="0,0,6,0"/>
+                                    <TextBlock Text="{l:T Action.Enable}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding ResetPasswordCommand}" Margin="0,0,8,8" Padding="12,5" AutomationProperties.Name="Reset password">
+                                <StackPanel Orientation="Horizontal">
+                                    <c:IconView Data="{StaticResource Icon.Key}" Width="13" Height="13" Margin="0,0,6,0"/>
+                                    <TextBlock Text="{l:T Action.ResetPassword}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource Button.Ghost}" Command="{Binding RefreshCommand}" Width="32" Height="32" MinHeight="32" Padding="0" Margin="0,0,0,8" ToolTip="{l:T Lookup.RefreshTip}" AutomationProperties.Name="Refresh">
+                                <c:IconView Data="{StaticResource Icon.Refresh}" Width="14" Height="14"/>
+                            </Button>
+                        </WrapPanel>
+                    </Grid>
+                </Border>
+
+                <!-- account / lockout / password status cards -->
+                <UniformGrid Columns="3" Margin="-6,0,-6,12">
+                    <Border Style="{StaticResource Card}" Margin="6,6" Padding="16,15">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                                <Border Style="{StaticResource CardTitleIcon}"><c:IconView Data="{StaticResource Icon.AdUser}" Width="15" Height="15" Foreground="{DynamicResource Brush.Accent}"/></Border>
+                                <TextBlock Text="{l:T Card.Account}" Style="{StaticResource CardTitleText}"/>
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding AccountRows}" ItemTemplate="{StaticResource InfoRowTemplate}" Focusable="False"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="6,6" Padding="16,15">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                                <Border Style="{StaticResource CardTitleIcon}"><c:IconView Data="{StaticResource Icon.Lock}" Width="15" Height="15" Foreground="{DynamicResource Brush.Accent}"/></Border>
+                                <TextBlock Text="{l:T Card.Lockout}" Style="{StaticResource CardTitleText}"/>
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding LockoutRows}" ItemTemplate="{StaticResource InfoRowTemplate}" Focusable="False"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="6,6" Padding="16,15">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                                <Border Style="{StaticResource CardTitleIcon}"><c:IconView Data="{StaticResource Icon.Key}" Width="15" Height="15" Foreground="{DynamicResource Brush.Accent}"/></Border>
+                                <TextBlock Text="{l:T Card.Password}" Style="{StaticResource CardTitleText}"/>
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding PasswordRows}" ItemTemplate="{StaticResource InfoRowTemplate}" Focusable="False"/>
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <!-- details: sessions, lockout sources, domain controllers -->
+                <Border Style="{StaticResource Card}" Padding="16,8,16,14">
+                    <TabControl SelectedIndex="{Binding SelectedTab}" Style="{StaticResource SubTabs}" Padding="0">
+
+                        <!-- signed-in sessions -->
+                        <TabItem AutomationProperties.Name="Signed-in sessions">
+                            <TabItem.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{l:T Tab.Sessions}"/>
+                                    <Border CornerRadius="9" Background="{DynamicResource Brush.AccentSoft}" Padding="7,0" Margin="7,0,0,0" Visibility="{Binding Sessions.Count, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="{Binding Sessions.Count}" FontSize="11" Foreground="{DynamicResource Brush.Accent}" FontWeight="SemiBold"/>
+                                    </Border>
+                                </StackPanel>
+                            </TabItem.Header>
+                            <StackPanel Margin="0,12,0,0">
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox ItemsSource="{Binding Scopes}" SelectedItem="{Binding SelectedScope}" DisplayMemberPath="Label" Width="265"/>
+                                    <CheckBox Grid.Column="1" Content="{l:T Sessions.IncludeSources}" IsChecked="{Binding IncludeLockoutSources}" Margin="14,0,0,0" VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="3" Orientation="Horizontal">
+                                        <Button Style="{StaticResource Button.Primary}" Command="{Binding ScanCommand}" Visibility="{Binding IsScanning, Converter={StaticResource BoolToVisInv}}" Padding="14,6" AutomationProperties.Name="Find sessions">
+                                            <StackPanel Orientation="Horizontal">
+                                                <c:IconView Data="{StaticResource Icon.Search}" Width="13" Height="13" Margin="0,0,7,0"/>
+                                                <TextBlock Text="{l:T Sessions.Find}"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Command="{Binding CancelScanCommand}" Visibility="{Binding IsScanning, Converter={StaticResource BoolToVis}}" Content="{l:T Sessions.CancelScan}"/>
+                                        <Button Style="{StaticResource Button.Danger}" Margin="8,0,0,0" Command="{Binding LogoffSelectedCommand}" CommandParameter="{Binding SelectedItems, ElementName=SessionGrid}"
+                                                Visibility="{Binding Sessions.Count, Converter={StaticResource BoolToVis}}" ToolTip="{l:T Sessions.SignOffSelectedTip}" AutomationProperties.Name="Sign off selected" Padding="12,5">
+                                            <StackPanel Orientation="Horizontal">
+                                                <c:IconView Data="{StaticResource Icon.Unplug}" Width="13" Height="13" Margin="0,0,7,0"/>
+                                                <TextBlock Text="{l:T Sessions.SignOffSelected}"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel Visibility="{Binding IsCustomScope, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
+                                    <TextBlock Text="{l:T Sessions.ComputersCaption}" Style="{StaticResource Text.Small}" Margin="0,0,0,5"/>
+                                    <TextBox Text="{Binding CustomComputers, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource TextBox.Multiline}" Height="76" FlowDirection="LeftToRight" FontFamily="{StaticResource Font.Mono}" FontSize="12"/>
+                                </StackPanel>
+
+                                <ProgressBar Value="{Binding ScanDone}" Maximum="{Binding ScanTotal}" Margin="0,0,0,8" Visibility="{Binding IsScanning, Converter={StaticResource BoolToVis}}"/>
+                                <TextBlock Text="{Binding ScanStatusText}" Style="{StaticResource Text.Small}" Margin="0,0,0,9" Visibility="{Binding ScanStatusText, Converter={StaticResource NullToVis}}"/>
+
+                                <DataGrid x:Name="SessionGrid" ItemsSource="{Binding Sessions}" SelectionMode="Extended" MinHeight="110" MaxHeight="430" AutomationProperties.Name="Signed-in sessions">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="{l:T Col.Computer}" Binding="{Binding Computer}" Width="2*" FontWeight="SemiBold" ElementStyle="{StaticResource LtrCell}"/>
+                                        <DataGridTextColumn Header="{l:T Col.Type}" Binding="{Binding KindDisplay, Converter={StaticResource AdLocVal}}" Width="1.3*"/>
+                                        <DataGridTemplateColumn Header="{l:T Col.State}" Width="1.1*">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <Border x:Name="B" CornerRadius="10" Padding="8,2" HorizontalAlignment="Left" Background="{DynamicResource Brush.SurfaceAlt}" BorderThickness="1" BorderBrush="{DynamicResource Brush.Border}">
+                                                        <TextBlock x:Name="T" Text="{Binding State, Converter={StaticResource AdLocVal}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}"/>
+                                                    </Border>
+                                                    <DataTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding State}" Value="Active">
+                                                            <Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.SuccessSoft}"/>
+                                                            <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Brush.Success}"/>
+                                                            <Setter TargetName="T" Property="Foreground" Value="{DynamicResource Brush.Success}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding State}" Value="Disconnected">
+                                                            <Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.WarningSoft}"/>
+                                                            <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Brush.Warning}"/>
+                                                            <Setter TargetName="T" Property="Foreground" Value="{DynamicResource Brush.Warning}"/>
+                                                        </DataTrigger>
+                                                    </DataTemplate.Triggers>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTextColumn Header="{l:T Col.Id}" Binding="{Binding SessionId}" Width="50"/>
+                                        <DataGridTextColumn Header="{l:T Col.Client}" Binding="{Binding ClientName}" Width="1.2*" ElementStyle="{StaticResource LtrCell}"/>
+                                        <DataGridTextColumn Header="{l:T Col.SignedIn}" Binding="{Binding LogonTime, Converter={StaticResource AdDateFmt}}" Width="1.5*"/>
+                                        <DataGridTextColumn Header="{l:T Col.Idle}" Binding="{Binding IdleTime, Converter={StaticResource AdSpanFmt}}" Width="100"/>
+                                        <DataGridTemplateColumn Width="112">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <Button Style="{StaticResource Button.Danger}" Padding="9,3" MinHeight="26" FontSize="11.5"
+                                                            Command="{Binding DataContext.LogoffCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <c:IconView Data="{StaticResource Icon.Unplug}" Width="11" Height="11" Margin="0,0,5,0"/>
+                                                            <TextBlock Text="{l:T Sessions.SignOff}"/>
+                                                        </StackPanel>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+
+                                <Expander Margin="0,12,0,0" Visibility="{Binding ScanErrors.Count, Converter={StaticResource BoolToVis}}">
+                                    <Expander.Header>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding ScanErrors.Count}" Foreground="{DynamicResource Brush.Warning}" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{l:T Sessions.CouldNotCheck}" Foreground="{DynamicResource Brush.Warning}" FontWeight="SemiBold"/>
+                                        </StackPanel>
+                                    </Expander.Header>
+                                    <DataGrid ItemsSource="{Binding ScanErrors}" MaxHeight="200" Margin="0,8,0,0">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="{l:T Col.Computer}" Binding="{Binding Computer}" Width="*" ElementStyle="{StaticResource LtrCell}"/>
+                                            <DataGridTextColumn Header="{l:T Col.Reason}" Binding="{Binding Message, Converter={StaticResource AdLtr}}" Width="2.4*" ElementStyle="{StaticResource LtrCell}"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </Expander>
+
+                                <TextBlock Style="{StaticResource Text.Small}" Margin="0,12,0,0" Text="{l:T Sessions.Note}"/>
+                            </StackPanel>
+                        </TabItem>
+
+                        <!-- lockout source events -->
+                        <TabItem>
+                            <TabItem.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{l:T Tab.LockoutSources}"/>
+                                    <Border CornerRadius="9" Background="{DynamicResource Brush.DangerSoft}" Padding="7,0" Margin="7,0,0,0" Visibility="{Binding LockoutEvents.Count, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="{Binding LockoutEvents.Count}" FontSize="11" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold"/>
+                                    </Border>
+                                </StackPanel>
+                            </TabItem.Header>
+                            <StackPanel Margin="0,12,0,0">
+                                <ProgressBar IsIndeterminate="True" Margin="0,0,0,10" Visibility="{Binding IsEventsLoading, Converter={StaticResource BoolToVis}}"/>
+                                <Border CornerRadius="8" Background="{DynamicResource Brush.SurfaceAlt}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Padding="11,8" Margin="0,0,0,10"
+                                        Visibility="{Binding EventsNote, Converter={StaticResource NullToVis}}">
+                                    <TextBlock Text="{Binding EventsNote}" Style="{StaticResource Text.Small}"/>
+                                </Border>
+                                <DataGrid ItemsSource="{Binding LockoutEvents}" MinHeight="100" MaxHeight="380" AutomationProperties.Name="Lockout events">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="{l:T Col.LockedOutAt}" Binding="{Binding TimeCreated, Converter={StaticResource AdDateFmt}}" Width="*"/>
+                                        <DataGridTextColumn Header="{l:T Col.SourceComputer}" Binding="{Binding CallerComputer}" Width="1.4*" FontWeight="SemiBold" ElementStyle="{StaticResource LtrCell}"/>
+                                        <DataGridTextColumn Header="{l:T Col.ReportedBy}" Binding="{Binding DomainController}" Width="1.4*" ElementStyle="{StaticResource LtrCell}"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Style="{StaticResource Text.Small}" Margin="0,12,0,0" Text="{l:T Events.Note}"/>
+                            </StackPanel>
+                        </TabItem>
+
+                        <!-- per-DC replication-sensitive values -->
+                        <TabItem Header="{l:T Tab.Dcs}">
+                            <StackPanel Margin="0,12,0,0">
+                                <ProgressBar IsIndeterminate="True" Margin="0,0,0,10" Visibility="{Binding IsDcLoading, Converter={StaticResource BoolToVis}}"/>
+                                <DataGrid ItemsSource="{Binding DcInfo}" MinHeight="100" MaxHeight="400" AutomationProperties.Name="Domain controllers">
+                                    <DataGrid.Columns>
+                                        <DataGridTemplateColumn Header="{l:T Col.Dc}" Width="2*">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding DomainController}" FontWeight="SemiBold" FlowDirection="LeftToRight"/>
+                                                        <Border CornerRadius="5" Padding="5,1" Margin="8,0,0,0" Background="{DynamicResource Brush.AccentSoft}" Visibility="{Binding IsPdcEmulator, Converter={StaticResource BoolToVis}}">
+                                                            <TextBlock Text="PDC" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}"/>
+                                                        </Border>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTextColumn Header="{l:T Col.BadPwd}" Binding="{Binding BadPasswordCount}" Width="80"/>
+                                        <DataGridTextColumn Header="{l:T Col.LastBadPwd}" Binding="{Binding LastBadPasswordAttempt, Converter={StaticResource AdDateFmt}}" Width="1.4*"/>
+                                        <DataGridTextColumn Header="{l:T Col.LastLogon}" Binding="{Binding LastLogon, Converter={StaticResource AdDateFmt}}" Width="1.4*"/>
+                                        <DataGridTextColumn Header="{l:T Col.LockoutTime}" Binding="{Binding LockoutTime, Converter={StaticResource AdDateFmt}}" Width="1.4*"/>
+                                        <DataGridTemplateColumn Header="{l:T Col.Status}" Width="1.4*">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock x:Name="T" Text="{l:T Dc.Reachable}" Foreground="{DynamicResource Brush.Success}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Error}"/>
+                                                    <DataTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding Reachable}" Value="False">
+                                                            <Setter TargetName="T" Property="Text" Value="{Binding Error}"/>
+                                                            <Setter TargetName="T" Property="Foreground" Value="{DynamicResource Brush.Danger}"/>
+                                                        </DataTrigger>
+                                                    </DataTemplate.Triggers>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Style="{StaticResource Text.Small}" Margin="0,12,0,0" Text="{l:T Dc.Note}"/>
+                            </StackPanel>
+                        </TabItem>
+                    </TabControl>
+                </Border>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

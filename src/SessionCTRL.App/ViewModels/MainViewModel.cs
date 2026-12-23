@@ -332,6 +332,7 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("open.powershell", "PowerShell sessions", "Open", null, () => OpenPowerShell());
         c.Add("powershell.new", "New PowerShell session", "Tools", null, () => OpenPowerShell(null, newSession: true));
         c.Add("open.services", "Services (this PC or a remote PC)", "Open", null, () => OpenServices());
+        c.Add("open.aduserstatus", "AD-UserStatus: Active Directory account inspector (lockout, password, sessions)", "Open", null, () => OpenAdUserStatus());
         c.Add("open.ping", "Ping monitor: continuous ping to multiple hosts", "Open", null, () => OpenPing());
         c.Add("open.nettools", "Network tools: ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN", "Open", null, () => OpenNetworkTools());
         c.Add("open.shortcuts", "Shortcuts", "Open", null, () => OpenShortcuts());
@@ -369,6 +370,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand] private void OpenSnippetsTab() => OpenSingleton(() => new SnippetsViewModel(this, Hub));
     [RelayCommand] private void OpenPowerShellTab() => OpenPowerShell();
     [RelayCommand] private void OpenServicesTab() => OpenServices();
+    [RelayCommand] private void OpenAdUserStatusTab() => OpenAdUserStatus();
     [RelayCommand] public void OpenPingTab() => OpenPing();
     [RelayCommand] public void OpenNetworkToolsTab() => OpenNetworkTools();
     public NetworkToolsViewModel OpenNetworkTools() => OpenSingleton(() => new NetworkToolsViewModel(Hub));
@@ -413,6 +415,9 @@ public sealed partial class MainViewModel : ObservableObject
         if (target != null) tab.SelectSession(target);
         return tab;
     }
+
+    /// <summary>Opens (or focuses) the integrated AD-UserStatus feature (Active Directory account inspector).</summary>
+    public AdUserStatusViewModel OpenAdUserStatus() => OpenSingleton(() => new AdUserStatusViewModel(Hub));
 
     /// <summary>Opens (or focuses) the Ping monitor tab; optionally starts monitoring <paramref name="host"/> right away.</summary>
     public PingViewModel OpenPing(string? host = null)

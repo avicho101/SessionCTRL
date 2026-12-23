@@ -12,10 +12,13 @@ SessionCTRL ships the components below. Each remains under its own license. Test
 | SQLitePCLRaw (core, bundle_e_sqlite3, lib.e_sqlite3, provider.e_sqlite3) | 2.1.13 | Apache-2.0 | Native SQLite binding |
 | SQLite (inside e_sqlite3) | 3.x | Public domain | Embedded database engine |
 | System.Security.Cryptography.ProtectedData | 8.0.0 | MIT | Windows DPAPI |
+| System.Diagnostics.EventLog | 8.0.1 | MIT | Reading Security event log for AD-UserStatus lockout/disable sources |
+| System.DirectoryServices | 8.0.0 | MIT | LDAP / Active Directory queries for AD-UserStatus |
+| System.DirectoryServices.AccountManagement | 8.0.1 | MIT | Active Directory support package for AD-UserStatus |
 | System.Memory | 4.5.3 | MIT | Dependency of SSH.NET |
 | SSH.NET (Renci.SshNet) | 2026.0.1 | MIT | SSH, SFTP and SCP protocols |
 | BouncyCastle.Cryptography | 2.7.0 | MIT | Cryptography used by SSH.NET and DgNet.Keepass |
-| DgNet.Keepass | 0.2.0 | MIT | Reading KeePass (.kdbx) databases for the Vault import |
+| DgNet.Keepass | 0.2.0 | MIT | Reading and updating KeePass (.kdbx) databases for the Vault import and sync |
 | Microsoft.Web.WebView2 SDK | 1.0.4402.50 | BSD-3-Clause style (below) | Hosting the terminal page |
 | xterm.js, @xterm/addon-fit, addon-search, addon-unicode11, addon-web-links | 6.0.0 / 0.x | MIT | Terminal emulator |
 

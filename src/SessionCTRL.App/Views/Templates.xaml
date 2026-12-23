@@ -3,7 +3,8 @@
                     xmlns:c="clr-namespace:SessionCTRL.App.Controls"
                     xmlns:svc="clr-namespace:SessionCTRL.App.Services"
                     xmlns:vm="clr-namespace:SessionCTRL.App.ViewModels"
-                    xmlns:v="clr-namespace:SessionCTRL.App.Views">
+                    xmlns:v="clr-namespace:SessionCTRL.App.Views"
+                    xmlns:l="clr-namespace:ADUserStatus.Infrastructure">
 
     <!-- ===================== Tab content ===================== -->
     <DataTemplate DataType="{x:Type vm:TerminalTabViewModel}"><v:TerminalTabView/></DataTemplate>
@@ -21,6 +22,7 @@
     <DataTemplate DataType="{x:Type vm:PowerShellViewModel}"><v:PowerShellView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ShortcutsViewModel}"><v:ShortcutsView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ServicesViewModel}"><v:ServicesView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:AdUserStatusViewModel}"><v:AdUserStatusView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:PingViewModel}"><v:PingView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:RemoteEditorViewModel}"><v:RemoteEditorView/></DataTemplate>
 
@@ -245,7 +247,7 @@
             </Border>
             <CheckBox Content="{Binding CheckboxText}" IsChecked="{Binding Checked}" Margin="0,14,0,0" Visibility="{Binding CheckboxText, Converter={StaticResource NullToVis}}"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-                <Button Content="{Binding CancelText}" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="{Binding CancelText}" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88" Visibility="{Binding CancelText, Converter={StaticResource NullToVis}}"/>
                 <Button Content="{Binding SecondaryText}" Command="{Binding SecondaryCommand}" Margin="8,0,0,0" Visibility="{Binding SecondaryText, Converter={StaticResource NullToVis}}"/>
                 <Button Content="{Binding PrimaryText}" Command="{Binding PrimaryCommand}" IsDefault="True" Margin="8,0,0,0" MinWidth="88" c:Ui.FocusOnLoad="True">
                     <Button.Style>
@@ -778,6 +780,45 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
                 <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
                 <Button Content="Generate" Command="{Binding GenerateCommand}" IsDefault="True" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" MinWidth="88"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- AD-UserStatus reset-password dialog (uses SessionCTRL's themed DialogWindow) -->
+    <DataTemplate DataType="{x:Type vm:AdResetPasswordDialog}">
+        <StackPanel>
+            <TextBlock Text="{Binding UserLine}" Style="{StaticResource Text.Muted}" FlowDirection="LeftToRight"/>
+            <TextBlock Text="{l:T Reset.NewPassword}" Style="{StaticResource Text.Label}" Margin="0,12,0,4"/>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBox Text="{Binding Password, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" FontFamily="{StaticResource Font.Mono}" FontSize="13.5" AutomationProperties.Name="New password"/>
+                <Button Grid.Column="1" Command="{Binding GenerateCommand}" Margin="6,0,0,0" Padding="8,4" ToolTip="{l:T Reset.GenerateTip}" AutomationProperties.Name="Generate password">
+                    <c:IconView Data="{StaticResource Icon.Refresh}" Width="13" Height="13"/>
+                </Button>
+                <Button Grid.Column="2" Command="{Binding CopyCommand}" Margin="6,0,0,0" Padding="8,4" ToolTip="{l:T Reset.CopyTip}" AutomationProperties.Name="Copy password">
+                    <c:IconView Data="{StaticResource Icon.Copy}" Width="13" Height="13"/>
+                </Button>
+            </Grid>
+            <TextBlock Text="{Binding StrengthText}" FontSize="12" Margin="0,7,0,0" TextWrapping="Wrap">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding StrengthValid}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Brush.Success}"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <TextBlock Text="{Binding Status}" Style="{StaticResource Text.Small}" Margin="0,4,0,0" Visibility="{Binding Status, Converter={StaticResource NullToVis}}"/>
+            <CheckBox Content="{l:T Reset.MustChange}" IsChecked="{Binding MustChange}" Margin="0,12,0,0"/>
+            <CheckBox Content="{Binding UnlockLabel}" IsChecked="{Binding Unlock}" Margin="0,8,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="{l:T Common.Cancel}" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="{l:T Action.ResetPassword}" Command="{Binding AcceptCommand}" IsDefault="True" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" MinWidth="88"/>
             </StackPanel>
         </StackPanel>
     </DataTemplate>

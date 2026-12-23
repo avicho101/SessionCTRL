@@ -69,6 +69,7 @@ public partial class App : Application
         try
         {
             paths = new AppPaths(_dataDirArg);
+            ADUserStatus.Core.AppPaths.Configure(paths.DataRoot);
             ApplyPendingRestore(paths);
             db = new Database(paths.DatabasePath);
             db.Migrate(paths.BackupsFolder);

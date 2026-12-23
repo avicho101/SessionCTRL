@@ -12,6 +12,9 @@
     <PackageReference Include="SSH.NET" Version="2026.0.1" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.34" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+    <PackageReference Include="System.Diagnostics.EventLog" Version="8.0.1" />
+    <PackageReference Include="System.DirectoryServices" Version="8.0.0" />
+    <PackageReference Include="System.DirectoryServices.AccountManagement" Version="8.0.1" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="SessionCTRL.Tests" />

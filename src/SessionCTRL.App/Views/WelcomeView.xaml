@@ -144,6 +144,13 @@
                         <TextBlock Text="Start, stop or restart Windows services on any PC" Style="{StaticResource Text.Small}"/>
                     </StackPanel>
                 </Button>
+                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenAdUserStatusCommand}" AutomationProperties.Name="AD-UserStatus">
+                    <StackPanel>
+                        <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.AdUser}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
+                        <TextBlock Text="AD-UserStatus" Style="{StaticResource ActionTitle}"/>
+                        <TextBlock Text="AD account lockout, password expiry, disabled users, sessions and issue scans (English / Hebrew)" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Button>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding OpenPingCommand}" AutomationProperties.Name="Ping monitor">
                     <StackPanel>
                         <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Ping}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
