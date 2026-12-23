@@ -1,58 +1,96 @@
 # SessionCTRL
 
-SessionCTRL (formerly RemoteHub) is an offline-first Windows desktop app for managing and opening **Remote Desktop (RDP)**,
-**SSH** and **SFTP/SCP** sessions in one tabbed workspace, plus a local **PowerShell** console section and a visual
-**Shortcuts** deck for links, files, folders and commands. It has no cloud service, account or
-telemetry. Everything stays on your PC, and secrets stay encrypted.
+SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**, **SSH** and **SFTP/SCP** sessions in one tabbed workspace, with built-in **PowerShell consoles**, **network and Windows administration tools**, a **professional password vault** and visual **shortcuts**. Everything stays on your PC: no account, cloud service or telemetry, and secrets stay encrypted.
 
-**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.106.0**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
 
+**New in 0.106.0:** ping from a proxy PC, Cisco router/switch icons in the Sessions panel, the **Pure White**, **Frost** and **Monochrome** color schemes, the **AD-UserStatus** Active Directory inspector, **two-way KeePass sync** and a refreshed session library sidebar. See the [release notes](https://github.com/avicho101/SessionCTRL/releases/latest) for details.
+
+<p align="center">
+  <img src="docs/screenshots/start-page-frost.png" alt="SessionCTRL 0.106 Start page with the Sessions library, Cisco device icons and the Frost color scheme" width="92%">
+  <br>
+  <em>SessionCTRL 0.106 — Start page and Sessions library with folders, favorites, live status and Cisco device icons (Frost scheme)</em>
+</p>
+
+## Features
+
+### Sessions, terminals and files
 - **Refined session library sidebar:** compact header with live session/folder/activity overview and saved count, a prominent **New session** action, search with a Ctrl+F hint, grouped protocol chips plus favorite/connected/tag filters, collapsible **Favorites** and **Recent** cards with counts, and a carded **Workspace** folder tree with richer two-line session rows, protocol tiles, favorite stars and live status dots; polished empty, no-results and search-results states with a one-click **Clear filters** action, plus larger rounded top-right minimize/maximize/restore/close buttons with crisp custom glyphs
 - Folder defaults that sessions inherit, with every inherited and overridden value labelled
-- **Professional password vault**: credential profiles with folder/category, tags, website URL, favorite pin, notes, created/changed/last-used dates; multi-term search across all fields, folder/tag/health filters, sorting (name, folder, type, recently used/changed, weakest first, favorites), multi-select bulk actions (move to folder, add tags, favorite, delete), details pane with masked password reveal, one-click copy user/password/URL with 30-second clipboard clearing, a **password health dashboard** (weak, reused, old >180 days, missing) with drill-down filters, a standalone **password generator / passphrase generator** dialog plus generator/reveal/strength meter in the credential editor, **KeePass (.kdbx) import and two-way KeePass sync** (add new credentials and metadata to a KeePass database or create one, update linked entries, optionally pull new entries back), encrypted JSON backup export/import, plaintext CSV import/export with explicit warnings, and automatic **clipboard clearing after 30 seconds** for copied secrets
+- **Cisco device icons in the Sessions panel**: when a saved session is identified as a Cisco router or switch, its row in the Sessions library (Workspace tree, Favorites and Recent lists) shows a Cisco bridge icon and its tooltip names the device. Cisco IOS / IOS-XE / ASA devices are detected automatically from the SSH server banner (for example `SSH-2.0-Cisco-1.25`) when a session connects and the result is cached on the session; the session editor's **Device type** selector (Auto-detect, Cisco router, Cisco switch, No device icon) overrides or hides it.
 - Embedded RDP tabs that use the Windows Remote Desktop control
 - SSH terminal (xterm.js in WebView2) with split panes, search, logging, snippets, **foldable Quick commands** (the whole menu can be hidden), a **pinned snippets bar**, **drag & drop SFTP upload** and a **quick-connect dropdown** of saved sessions and recent hosts, broadcast input, color schemes and **Save output**
+- **SSH Quick commands & pinned snippets**: a foldable, category-grouped command pane in every SSH terminal tab with a Hide button (and toolbar toggle); pinned snippets appear as one-click chips at the bottom of every SSH tab, and dropping local files onto a terminal uploads them over SFTP and inserts the remote path
 - Dual-pane SFTP browser with a persistent transfer queue (SCP fallback), optional **SHA-256 verification after every upload/download**, **folder sync / mirror jobs** with preview and optional deletion of extras, a **built-in remote text editor** with syntax highlighting and automatic `.bak` backups, **recursive remote file search** and **Open with default app** with change detection and upload-back
 - Host-key verification and RDP certificate checks; local, remote and dynamic (SOCKS) port forwarding
-- **Detachable tabs** for SSH terminals, file browsers and Remote Desktop, plus **full screen sessions** on the current or any other display, with an auto-hiding bar. Full screen never drops an RDP session: it resizes live when the server supports it and otherwise scales the picture
-- **Tear-off tabs and saved detached windows**: drag a session tab out of the tab strip to detach it at the pointer; drag the detached window's header back onto the main window to reattach it. Detached windows remember their position, size and session across restarts
-- **Tray quick menu and Active sessions**: right-click the notification-area icon for active sessions, recent sessions, TFTP start/stop, Connect to… and Disconnect all; the Start page shows an **Active sessions** panel with live status and Go to / Detach / Disconnect actions for every connected tab
-- **Two-screen extended mode for RDP**: true multi-monitor RDP inside SessionCTRL's full screen, where each connected display becomes its own extended remote monitor (toolbar button when 2+ displays are attached, display menus, and a per-session *Open on all displays (extended)* setting). Using two-screen mode remembers it for that session, so the next connect opens on both displays directly
-- **RDP “Send keys” menu**: one-click Ctrl+Alt+Del, Ctrl+Esc, Alt+Tab, Alt+Shift+Tab, Windows key, Win+D, Win+E, Win+R and Print Screen sent straight to the remote session
 - **Wake-on-LAN**: optional MAC address per session; **Wake PC and connect** sends the magic packet and connects as soon as the host answers
 - **Quick Reconnect** button on the title of any tab whose session is disconnected or failed
+- **Detachable tabs** for SSH terminals, file browsers and Remote Desktop, plus **full screen sessions** on the current or any other display, with an auto-hiding bar. Full screen never drops an RDP session: it resizes live when the server supports it and otherwise scales the picture
+- **Tear-off tabs and saved detached windows**: drag a session tab out of the tab strip to detach it at the pointer; drag the detached window's header back onto the main window to reattach it. Detached windows remember their position, size and session across restarts
+- **Two-screen extended mode for RDP**: true multi-monitor RDP inside SessionCTRL's full screen, where each connected display becomes its own extended remote monitor (toolbar button when 2+ displays are attached, display menus, and a per-session *Open on all displays (extended)* setting). Using two-screen mode remembers it for that session, so the next connect opens on both displays directly
+- **RDP “Send keys” menu**: one-click Ctrl+Alt+Del, Ctrl+Esc, Alt+Tab, Alt+Shift+Tab, Windows key, Win+D, Win+E, Win+R and Print Screen sent straight to the remote session
+- Import and export: SessionCTRL JSON (optionally encrypted, with secrets), `.rdp` files, OpenSSH `config`, plus import from **PuTTY** (Windows registry), **mRemoteNG** XML exports and **MobaXterm** session exports / `MobaXterm.ini`
+
+### Built-in tools and remote administration
 - Built-in tools: **Network tools** (ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN in one diagnostics page), a **TFTP server with a built-in GET/PUT client**, and **fast SMB file copy** to, from or between Windows PCs with SHA-256 verification, retry of failed files, recent path history and a Sync/mirror mode
-- **PowerShell sessions section**: interactive ConPTY PowerShell consoles rendered with xterm.js and PSReadLine (colours, history, Tab completion menu, inline suggestions, Ctrl+C) plus an ISE-style script editor with PowerShell syntax highlighting, word completion (Ctrl+Space / Tab) and F5/F8 run; foldable quick-command categories, saved scripts, working-folder picker, embedded elevated sessions through UAC with no external PowerShell window, clear LOCAL/REMOTE location badges, and remote PowerShell from any session's context menu (elevated saved credential via the SessionCTRL SMB remote agent, non-elevated current user over WinRM)
+- **Ping monitor**: continuously ping several hosts or IP addresses in parallel (like many ping -t windows in one list), with live reply time, packet loss, min/max/average latency, consecutive-reply streak and a history strip per target, plus notifications when a host that was replying drops and when it recovers. **Ping from a proxy PC**: when this computer cannot reach a target over ICMP, choose *Ping from* in the header and enter another Windows PC on the network; pings run there over WinRM, or over the SessionCTRL SMB agent (TCP 445 + administrator credentials), with automatic WinRM -> SMB agent fallback, and reply times, loss, history and drop/recovery alerts still appear here
 - **Services section**: lists and controls Windows services on this PC or a saved remote PC over **WinRM** or the **SMB remote agent** (TCP 445 + saved administrator password, no WinRM needed; Auto falls back from WinRM to the SMB agent), with an explicit LOCAL/REMOTE computer-name badge plus the transport used (*via WinRM* / *via SMB agent*) and search, status filters, details and Start/Stop/Restart
+- **PowerShell sessions section**: interactive ConPTY PowerShell consoles rendered with xterm.js and PSReadLine (colours, history, Tab completion menu, inline suggestions, Ctrl+C) plus an ISE-style script editor with PowerShell syntax highlighting, word completion (Ctrl+Space / Tab) and F5/F8 run; foldable quick-command categories, saved scripts, working-folder picker, embedded elevated sessions through UAC with no external PowerShell window, clear LOCAL/REMOTE location badges, and remote PowerShell from any session's context menu (elevated saved credential via the SessionCTRL SMB remote agent, non-elevated current user over WinRM)
 - **AD-UserStatus** (the Active Directory account inspector, built in as a workspace tab): account lookup with lockout/disabled/password state, who disabled it and when, lockout source computer, per-DC non-replicated values, signed-in console/RDP/SMB sessions and safe actions (unlock, enable, reset password, sign off); a domain-wide **Users with issues** scan (locked, expired passwords, disabled, long-idle sessions) with filtering, sorting and CSV export; an audit log and connection settings. The header has a live **English / עברית** switch with full right-to-left layout; self-test/demo modes are not included.
+- **Shortcuts manager**: visual card deck for URL, file, folder and PowerShell-command shortcuts with captured page screenshots and favicons; drag a URL straight from a browser's address bar onto the page to add it
+
+### Workspace, notifications and appearance
+- **Tray quick menu and Active sessions**: right-click the notification-area icon for active sessions, recent sessions, TFTP start/stop, Connect to… and Disconnect all; the Start page shows an **Active sessions** panel with live status and Go to / Detach / Disconnect actions for every connected tab
 - **Background notifications**: toasts (and an optional sound, on by default) when a background session drops, disconnects, reconnects or fails, and when a long transfer (15 s or more) finishes or fails
 - **Color schemes with scheme-aware panes**: the chosen scheme tints the session library sidebar, title bar, Start page hero banner and workspace together; eleven added schemes - the light schemes Sunrise, Rosewater, Glacier, Seafoam, Buttercream, Orchid, Cloud, Terracotta, Frost (white, grey & light blue, with blue accents) and **Pure White** (a crisp white workspace with near-white surfaces, light grey sidebar and ink-black accent) plus the dark **Monochrome** (black & white, all status and protocol colors in grayscale) - join Arctic, Sandstone, Mint, Pearl, Blossom, Lavender, Ocean and Sage as well as the built-in dark schemes, each with a matching accent and six curated swatches; *Use scheme accent* returns to the scheme default
-- **Ping monitor**: continuously ping several hosts or IP addresses in parallel (like many ping -t windows in one list), with live reply time, packet loss, min/max/average latency, consecutive-reply streak and a history strip per target, plus notifications when a host that was replying drops and when it recovers. **Ping from a proxy PC**: when this computer cannot reach a target over ICMP, choose *Ping from* in the header and enter another Windows PC on the network; pings run there over WinRM, or over the SessionCTRL SMB agent (TCP 445 + administrator credentials), with automatic WinRM -> SMB agent fallback, and reply times, loss, history and drop/recovery alerts still appear here
-- **Cisco device icons in the Sessions panel**: when a saved session is identified as a Cisco router or switch, its row in the Sessions library (Workspace tree, Favorites and Recent lists) shows a Cisco bridge icon and its tooltip names the device. Cisco IOS / IOS-XE / ASA devices are detected automatically from the SSH server banner (for example `SSH-2.0-Cisco-1.25`) when a session connects and the result is cached on the session; the session editor's **Device type** selector (Auto-detect, Cisco router, Cisco switch, No device icon) overrides or hides it.
-- **SSH Quick commands & pinned snippets**: a foldable, category-grouped command pane in every SSH terminal tab with a Hide button (and toolbar toggle); pinned snippets appear as one-click chips at the bottom of every SSH tab, and dropping local files onto a terminal uploads them over SFTP and inserts the remote path
-- **Shortcuts manager**: visual card deck for URL, file, folder and PowerShell-command shortcuts with captured page screenshots and favicons; drag a URL straight from a browser's address bar onto the page to add it
 - Optional **Stay signed in while a session is connected** (Settings → General): keeps Windows from locking or signing out for inactivity mid-session, even under a domain inactivity policy
-- Import and export: SessionCTRL JSON (optionally encrypted, with secrets), `.rdp` files, OpenSSH `config`, plus import from **PuTTY** (Windows registry), **mRemoteNG** XML exports and **MobaXterm** session exports / `MobaXterm.ini`
+
+### Security and vault
+- **Professional password vault**: credential profiles with folder/category, tags, website URL, favorite pin, notes, created/changed/last-used dates; multi-term search across all fields, folder/tag/health filters, sorting (name, folder, type, recently used/changed, weakest first, favorites), multi-select bulk actions (move to folder, add tags, favorite, delete), details pane with masked password reveal, one-click copy user/password/URL with 30-second clipboard clearing, a **password health dashboard** (weak, reused, old >180 days, missing) with drill-down filters, a standalone **password generator / passphrase generator** dialog plus generator/reveal/strength meter in the credential editor, **KeePass (.kdbx) import and two-way KeePass sync** (add new credentials and metadata to a KeePass database or create one, update linked entries, optionally pull new entries back), encrypted JSON backup export/import, plaintext CSV import/export with explicit warnings, and automatic **clipboard clearing after 30 seconds** for copied secrets
 
 ---
 
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/demo.gif" alt="SessionCTRL demo — SSH workspace, dual-pane SFTP file browser and settings" width="75%">
+  <img src="docs/screenshots/demo.gif" alt="SessionCTRL 0.106 quick tour — Start page, Ping monitor, Vault, Services, Network tools, session editor, Pure White and Monochrome" width="82%">
   <br>
-  <em>Short demo: SSH workspace, dual-pane SFTP file browser and settings</em>
+  <em>Quick tour: Start page, Ping monitor, Vault, Services, Network tools, Cisco device editor and color schemes (v0.106.0)</em>
 </p>
+
 <p align="center">
-  <img src="docs/screenshots/ssh-workspace.png" alt="SSH workspace with session explorer" width="48%">
-  <img src="docs/screenshots/sftp-file-browser.png" alt="Dual-pane SFTP file browser" width="48%">
+  <img src="docs/screenshots/ping-monitor.png" alt="Ping monitor — parallel continuous pings with latency, loss and history strips" width="62%">
+  <img src="docs/screenshots/ping-proxy-dialog.png" alt="Ping origin (proxy) dialog — run pings through another Windows PC over WinRM or the SMB agent" width="33%">
   <br>
-  <em>SSH workspace and session explorer</em> &nbsp;·&nbsp; <em>Dual-pane SFTP file browser</em>
+  <em>Ping monitor — parallel pings with live latency, loss and history</em> &nbsp;·&nbsp; <em>Ping from a proxy PC (WinRM or SMB agent)</em>
 </p>
+
 <p align="center">
-  <img src="docs/screenshots/settings-general.png" alt="SessionCTRL settings — General" width="48%">
+  <img src="docs/screenshots/vault.png" alt="Password vault — health dashboard, folders, tags, details pane and masked passwords" width="49%">
+  <img src="docs/screenshots/services.png" alt="Services — local and remote Windows services over WinRM or the SMB remote agent" width="49%">
   <br>
-  <em>Settings — startup, reconnect and privacy defaults</em>
+  <em>Vault — password health dashboard, folders, tags and details pane</em> &nbsp;·&nbsp; <em>Services — WinRM or SMB remote agent transport</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/network-tools.png" alt="Network tools — ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN" width="49%">
+  <img src="docs/screenshots/session-editor-cisco.png" alt="Session editor — device type selector with Cisco auto-detection from the SSH banner" width="49%">
+  <br>
+  <em>Network tools — ping, traceroute, port check, DNS and Wake-on-LAN</em> &nbsp;·&nbsp; <em>Session editor — Cisco device type and SSH-banner detection</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/ad-userstatus.png" alt="AD-UserStatus — Active Directory account inspector with English and Hebrew switch" width="49%">
+  <img src="docs/screenshots/settings-appearance.png" alt="Settings — color schemes, accent colors, density and interface font" width="49%">
+  <br>
+  <em>AD-UserStatus — Active Directory account inspector (English / עברית)</em> &nbsp;·&nbsp; <em>Settings — color schemes, accent colors and density</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/scheme-pure-white.png" alt="Pure White color scheme — pure white workspace and cards with light grey borders and ink-black accent" width="49%">
+  <img src="docs/screenshots/scheme-monochrome.png" alt="Monochrome color scheme — dark black and white with grayscale status and protocol colors" width="49%">
+  <br>
+  <em>Pure White — light scheme with pure white surfaces and an ink-black accent</em> &nbsp;·&nbsp; <em>Monochrome — dark black &amp; white scheme</em>
 </p>
 
 ---
@@ -71,12 +109,7 @@ that folder too to remove everything. The vault key is a Credential Manager entr
 `SessionCTRL/VaultKey/<id>`; you can delete it from *Settings → Advanced → Reset secret vault* before
 uninstalling, or in Windows Credential Manager.
 
-**Upgrading from RemoteHub (0.90.0 or earlier):** on first start SessionCTRL automatically copies the old
-`%LOCALAPPDATA%\RemoteHub` data folder (database, settings, logs, backups — not the WebView2 cache) to
-`%LOCALAPPDATA%\SessionCTRL` and renames the database to `sessionctrl.db`; the old folder is left as a
-backup. Saved secrets keep working because the vault master key is migrated from the credential entry
-`RemoteHub/VaultKey/<id>` to `SessionCTRL/VaultKey/<id>` on first unlock. Keep the MSI `UpgradeCode`
-unchanged so the new installer upgrades an existing installation in place.
+**Upgrading from an earlier version:** run the new `SessionCTRL-<version>-x64.msi`; the installer upgrades in place (same `UpgradeCode`, new ProductCode). Your sessions, credentials, keys, settings and vault data in `%LOCALAPPDATA%\SessionCTRL` keep working, and the database migrates automatically to the current schema.
 
 **Standalone exe (no install):** `artifacts\portable\SessionCTRL.exe` is one self-contained file, with
 .NET included. Copy it anywhere and double-click it; no admin rights are needed. On first start it
@@ -1048,11 +1081,7 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       second time and confirm *Already in Shortcuts*. Add a file, a folder and a PowerShell command via
       *New shortcut* (or Explorer drag); open each card; refresh a URL preview; pin/unpin; edit, search,
       filter and delete. Restart the app and confirm cards and screenshots persist.
-- [ ] Rename/upgrade: install over an existing RemoteHub 0.90.0 install (same UpgradeCode). On first
-      launch the old `%LOCALAPPDATA%\RemoteHub` data folder is copied to `%LOCALAPPDATA%\SessionCTRL`
-      as `sessionctrl.db` (old folder untouched as backup), sessions appear, and saved vault secrets
-      still work via the migrated Credential Manager key (`SessionCTRL/VaultKey/<id>`). Remove the
-      copied folder and restart: it is recreated fresh from the untouched old folder.
+
 - [ ] Search `sessionctrl.db`, the logs and a secret-free export for a test password: it isn't found.
 - [ ] *Lock now* hides everything; unlocking needs Windows Hello.
 - [ ] Settings backup and restore and the diagnostics export contain no secrets.
@@ -1071,6 +1100,7 @@ tests/SessionCTRL.Tests         xUnit tests (unit + live OpenSSH and loopback TF
 installer/                    WiX v5 MSI project (banner, dialog and license artwork)
 branding/                     SessionCTRL brand artwork source (swirl app icon)
 build.ps1                     test + publish + package (+ optional signing)
-tools/make-branding.py        legacy RemoteHub artwork generator (superseded by src/SessionCTRL.App/Assets)
+tools/                        helper scripts (branding artwork, release and verification helpers)
+docs/screenshots/             screenshots used on this page
 THIRD-PARTY-NOTICES.md        licenses of bundled components
 ```
