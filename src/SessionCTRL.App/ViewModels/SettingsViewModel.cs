@@ -524,6 +524,9 @@ public sealed partial class SettingsViewModel : TabViewModel
     private void OpenDataFolder() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{_hub.Paths.DataRoot}\"") { UseShellExecute = true });
 
     [RelayCommand]
+    private void OpenLogs() => _main.OpenLogs();
+
+    [RelayCommand]
     private async Task ExportDiagnostics()
     {
         var path = FilePicker.Save("Export diagnostics", "Zip archive (*.zip)|*.zip", $"sessionctrl-diagnostics-{DateTime.Now:yyyyMMdd-HHmm}.zip");

@@ -218,10 +218,8 @@ public sealed class WindowsServiceManager
 
     private static string DescribeError(string stderr, string stdout, int exitCode, string? host)
     {
-        var text = !string.IsNullOrWhiteSpace(stderr) ? stderr.Trim() : stdout.Trim();
-        if (text.Length == 0) text = $"PowerShell exited with code {exitCode}.";
-        var first = text.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? text;
-        if (first.Length > 700) first = first[..700] + ".";
+        var first = PowerShellErrorText.Clean(stderr, stdout, exitCode);
+        if (first.Length > 900) first = first[..900] + ".";
         if (!string.IsNullOrWhiteSpace(host))
         {
             var remote = host.Trim();

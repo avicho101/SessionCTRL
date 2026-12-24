@@ -336,6 +336,7 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("open.ping", "Ping monitor: continuous ping to multiple hosts", "Open", null, () => OpenPing());
         c.Add("open.nettools", "Network tools: ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN", "Open", null, () => OpenNetworkTools());
         c.Add("open.shortcuts", "Links and Shortcuts", "Open", null, () => OpenShortcuts());
+        c.Add("open.logs", "Application logs (errors, warnings, remote Windows transports)", "Open", null, () => OpenLogs());
         c.Add("files.sync", "Folder sync / mirror jobs…", "Files", null, () => OpenFolderSync(SelectedTab?.Session, SelectedTab is FilesTabViewModel f ? f.LocalPath : null, SelectedTab is FilesTabViewModel fb ? fb.RemotePath : null));
         c.Add("shortcuts.new", "New link or shortcut", "Links and Shortcuts", null, () => OpenShortcuts().NewCommand.Execute(null));
         c.Add("app.lock", "Lock SessionCTRL", "General", "Ctrl+Shift+L", Lock);
@@ -359,6 +360,8 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand] private void OpenVaultTab() => OpenVault("credentials", null);
     [RelayCommand] public void OpenTftp() => OpenSingleton(() => new TftpViewModel(Hub));
     [RelayCommand] public void OpenSmbCopy() => OpenSingleton(() => new SmbCopyViewModel(Hub));
+    /// <summary>Opens (or focuses) the application log viewer tab.</summary>
+    public LogsViewModel OpenLogs() => OpenSingleton(() => new LogsViewModel(Hub));
 
     private async Task ToggleTftpAsync()
     {
@@ -376,6 +379,7 @@ public sealed partial class MainViewModel : ObservableObject
     public NetworkToolsViewModel OpenNetworkTools() => OpenSingleton(() => new NetworkToolsViewModel(Hub));
     [RelayCommand] private void OpenFolderSyncTool() => OpenFolderSync(SelectedTab?.Session);
     [RelayCommand] private void OpenShortcutsTab() => OpenShortcuts();
+    [RelayCommand] private void OpenLogsTab() => OpenLogs();
 
     /// <summary>Opens (or focuses) the PowerShell section, optionally starting a new session and running a command.</summary>
     public PowerShellViewModel OpenPowerShell(string? command = null, bool newSession = false)

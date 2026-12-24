@@ -59,6 +59,7 @@ public static class RemoteWindowsScripts
         var label = elevated ? "elevated (saved credential)" : "non-elevated (current Windows user)";
         var sb = new StringBuilder();
         sb.AppendLine($"Write-Host {PsQuote($"[SessionCTRL] Remote PowerShell → {displayName} ({host}) · {label}")} -ForegroundColor Cyan");
+        sb.AppendLine("$ProgressPreference = 'SilentlyContinue'");
         sb.AppendLine("try {");
         if (elevated && credentialBlobPath != null) AppendCredentialBootstrap(sb, credentialBlobPath, "__scRemote", host);
         else sb.AppendLine($"$__scRemote = New-PSSession -ComputerName {PsQuote(host)} -ErrorAction Stop");
@@ -90,6 +91,7 @@ public static class RemoteWindowsScripts
     public static string BuildListServicesScript(string? host, string? credentialBlobPath)
     {
         var sb = new StringBuilder();
+        sb.AppendLine("$ProgressPreference = 'SilentlyContinue'");
         sb.AppendLine("$ErrorActionPreference = 'Stop'");
         sb.AppendLine("try {");
         if (string.IsNullOrWhiteSpace(host))
@@ -124,6 +126,7 @@ public static class RemoteWindowsScripts
             "else { $null = Restart-Service -Name $__scName -Force -ErrorAction Stop }; " +
             "(Get-Service -Name $__scName -ErrorAction Stop).Status.ToString()";
         var sb = new StringBuilder();
+        sb.AppendLine("$ProgressPreference = 'SilentlyContinue'");
         sb.AppendLine("$ErrorActionPreference = 'Stop'");
         sb.AppendLine("try {");
         if (string.IsNullOrWhiteSpace(host))
@@ -158,6 +161,7 @@ public static class RemoteWindowsScripts
         if (string.IsNullOrWhiteSpace(host)) throw new ArgumentException("A host is required.", nameof(host));
         if (string.IsNullOrWhiteSpace(targetUser)) throw new ArgumentException("A target user is required.", nameof(targetUser));
         var sb = new StringBuilder();
+        sb.AppendLine("$ProgressPreference = 'SilentlyContinue'");
         sb.AppendLine("$ErrorActionPreference = 'Stop'");
         sb.AppendLine("try {");
         sb.AppendLine("$__scRemote = $null");

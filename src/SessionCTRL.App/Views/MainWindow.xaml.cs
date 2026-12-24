@@ -467,6 +467,7 @@ public partial class MainWindow : Window
     private void OnOpenStart(object sender, RoutedEventArgs e) => RunCommand("open.start");
     private void OnOpenTftp(object sender, RoutedEventArgs e) => RunCommand("open.tftp");
     private void OnOpenSmbCopy(object sender, RoutedEventArgs e) => RunCommand("open.smbcopy");
+    private void OnOpenLogs(object sender, RoutedEventArgs e) => RunCommand("open.logs");
 
     private void RunCommand(string id)
     {

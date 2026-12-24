@@ -408,6 +408,7 @@
                                     <MenuItem Header="Snippets" Click="OnOpenSnippets" c:Ui.Icon="{StaticResource Icon.Snippet}"/>
                                     <MenuItem Header="TFTP server &amp; client" Click="OnOpenTftp" c:Ui.Icon="{StaticResource Icon.Server}"/>
                                     <MenuItem Header="SMB copy &amp; sync" Click="OnOpenSmbCopy" c:Ui.Icon="{StaticResource Icon.Transfer}"/>
+                                    <MenuItem Header="Application logs" Click="OnOpenLogs" c:Ui.Icon="{StaticResource Icon.Notes}" ToolTip="Open the in-app application log viewer (errors, warnings, remote Windows transports; redacted, live)"/>
                                     <MenuItem Header="Start page" Click="OnOpenStart" c:Ui.Icon="{StaticResource Icon.Home}"/>
                                     <Separator/>
                                     <MenuItem Header="Import sessions…" Click="OnImport" c:Ui.Icon="{StaticResource Icon.Import}" ToolTip="Import SessionCTRL JSON, .rdp files, OpenSSH config, mRemoteNG XML exports and MobaXterm sessions"/>
@@ -1024,6 +1025,7 @@
                                     <DockPanel Margin="0,6,0,0">
                                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                                <Button Content="Open log viewer" Command="{Binding OpenLogViewerCommand}" Style="{StaticResource Button.Ghost}" ToolTip="Open the full application log viewer (persisted daily files, live follow, level filter, save)"/>
                                                 <Button Content="Open log folder" Command="{Binding OpenLogFolderCommand}" Style="{StaticResource Button.Ghost}"/>
                                                 <Button Content="Clear history…" Command="{Binding ClearHistoryCommand}" Style="{StaticResource Button.Ghost}" Margin="4,0,30,0"/>
                                             </StackPanel>

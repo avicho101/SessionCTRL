@@ -131,6 +131,7 @@
                         <Button Content="Import settings…" Command="{Binding ImportSettingsCommand}" Margin="0,0,8,8"/>
                         <Button Content="Export diagnostics…" Command="{Binding ExportDiagnosticsCommand}" Margin="0,0,8,8" ToolTip="Creates a zip with system info, settings and recent logs. Secrets are never included and logs are redacted."/>
                         <Button Content="Delete session logs…" Command="{Binding ClearSessionLogsCommand}" Margin="0,0,8,8"/>
+                        <Button Content="View application logs" Command="{Binding OpenLogsCommand}" Margin="0,0,8,8" ToolTip="Open the in-app application log viewer (filter, copy or save redacted log lines)"/>
                     </WrapPanel>
 
                     <TextBlock Text="Security" Style="{StaticResource Text.Section}" Margin="0,22,0,0"/>

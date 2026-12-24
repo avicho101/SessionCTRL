@@ -112,7 +112,9 @@
                 Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
             <StackPanel>
                 <TextBlock Text="Could not load services" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Danger}"/>
-                <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Margin="0,3,0,0" FontSize="{DynamicResource Fs.12}"/>
+                <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Margin="0,3,0,0" FontSize="{DynamicResource Fs.12}" AutomationProperties.Name="{Binding ErrorMessage}"/>
+                <Button Content="View application logs" Command="{Binding OpenLogsCommand}" Style="{StaticResource Button.Ghost}" HorizontalAlignment="Left" Margin="-6,6,0,0" Padding="6,3" MinHeight="24"
+                        ToolTip="Open the in-app application log viewer to see the full error and what happened before it" AutomationProperties.Name="View application logs"/>
             </StackPanel>
         </Border>
 

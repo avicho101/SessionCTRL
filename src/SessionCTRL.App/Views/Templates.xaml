@@ -24,6 +24,7 @@
     <DataTemplate DataType="{x:Type vm:ServicesViewModel}"><v:ServicesView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:AdUserStatusViewModel}"><v:AdUserStatusView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:PingViewModel}"><v:PingView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:LogsViewModel}"><v:LogsView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:RemoteEditorViewModel}"><v:RemoteEditorView/></DataTemplate>
 
     <!-- ===================== Inheritable setting row ===================== -->

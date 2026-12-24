@@ -240,6 +240,7 @@ public sealed partial class ServicesViewModel : TabViewModel
                 ErrorMessage = result.Error;
                 Summary = null;
                 LastUpdated = null;
+                _hub.Log.Warn("services", $"Could not load services from {target.ShortLocation} via {ServiceTransport.Label(result.Transport)}: {result.Error}");
                 OnPropertyChanged(nameof(ShowEmpty));
                 return;
             }
@@ -254,7 +255,11 @@ public sealed partial class ServicesViewModel : TabViewModel
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            if (!cts.IsCancellationRequested) ErrorMessage = ex.Message;
+            if (!cts.IsCancellationRequested)
+            {
+                ErrorMessage = ex.Message;
+                _hub.Log.Error("services", $"Could not load services from {target.ShortLocation} ({target.Host})", ex);
+            }
         }
         finally
         {
@@ -287,6 +292,13 @@ public sealed partial class ServicesViewModel : TabViewModel
         => s.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || s.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase)
            || (s.Description ?? "").Contains(q, StringComparison.OrdinalIgnoreCase);
 
+    [RelayCommand]
+    private void OpenLogs()
+    {
+        var cmd = _hub.Commands.Find("open.logs");
+        if (cmd?.CanExecute() == true) cmd.Execute();
+    }
+
     [RelayCommand] private void StartSelected() => _hub.Fire(() => ChangeStateAsync(SelectedService, "start"), "Could not start service");
     [RelayCommand] private void StopSelected() => _hub.Fire(() => ChangeStateAsync(SelectedService, "stop"), "Could not stop service");
     [RelayCommand] private void RestartSelected() => _hub.Fire(() => ChangeStateAsync(SelectedService, "restart"), "Could not restart service");
@@ -312,6 +324,7 @@ public sealed partial class ServicesViewModel : TabViewModel
             if (!change.Ok)
             {
                 ActionMessage = null;
+                _hub.Log.Warn("services", $"{verb} service {service.Name} failed on {target.LocationLabel} via {ServiceTransport.Label(change.Transport)}: {change.Error}");
                 _hub.Notify.Error($"{verb} failed for {service.Name} on {LocationLabel}", change.Error);
                 return;
             }

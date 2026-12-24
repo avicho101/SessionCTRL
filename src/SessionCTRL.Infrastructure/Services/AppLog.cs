@@ -46,7 +46,7 @@ public sealed class AppLog : IDisposable
         var line = new LogLine(DateTimeOffset.Now, level, category, text);
         _recent.Enqueue(line);
         while (_recent.Count > 1000 && _recent.TryDequeue(out _)) { }
-        _queue.TryAdd($"{line.Time:yyyy-MM-dd HH:mm:ss.fff} [{level.ToString()[..4].ToUpperInvariant()}] {category}: {text}");
+        _queue.TryAdd(AppLogText.Format(line));
         LineWritten?.Invoke(this, line);
     }
 

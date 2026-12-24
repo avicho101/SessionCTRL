@@ -121,11 +121,8 @@ public sealed class RemoteSignOutService
 
     private static string DescribeWinRmError(string stderr, string stdout, int exitCode, string host)
     {
-        var text = !string.IsNullOrWhiteSpace(stderr) ? stderr.Trim() : stdout.Trim();
-        if (text.Length == 0) text = $"PowerShell exited with code {exitCode}.";
-        var lines = text.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var first = lines.FirstOrDefault() ?? text;
-        if (first.Length > 700) first = first[..700] + ".";
+        var first = PowerShellErrorText.Clean(stderr, stdout, exitCode);
+        if (first.Length > 900) first = first[..900] + ".";
         if (first.StartsWith("No signed-in Remote Desktop session", StringComparison.OrdinalIgnoreCase)) return first;
         if (first.Contains("WinRM", StringComparison.OrdinalIgnoreCase) || first.Contains("cannot find the computer", StringComparison.OrdinalIgnoreCase)
             || first.Contains("cannot process the request", StringComparison.OrdinalIgnoreCase) || first.Contains("connecting to remote server", StringComparison.OrdinalIgnoreCase)

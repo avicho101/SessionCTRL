@@ -276,6 +276,13 @@ public sealed partial class ActivityPanelViewModel : ObservableObject
     private void OpenLogFolder() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{_hub.Paths.LogsFolder}\"") { UseShellExecute = true });
 
     [RelayCommand]
+    private void OpenLogViewer()
+    {
+        var cmd = _hub.Commands.Find("open.logs");
+        if (cmd?.CanExecute() == true) cmd.Execute();
+    }
+
+    [RelayCommand]
     private async Task ClearHistory()
     {
         if (!await _hub.Dialogs.ConfirmAsync("Clear activity history?", "All local audit entries are deleted. Log files are kept.", "Clear history", danger: true)) return;

@@ -3,7 +3,9 @@
 SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**, **SSH** and **SFTP/SCP** sessions in one tabbed workspace, with built-in **PowerShell consoles**, **network and Windows administration tools**, a **professional password vault** and visual **shortcuts**. Everything stays on your PC: no account, cloud service or telemetry, and secrets stay encrypted.
 
 **Website:** [sessionctrl.pages.dev](https://sessionctrl.pages.dev) — what SessionCTRL does, screenshots and feature tour.  
-**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.109.0**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.110.0**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+
+**New in 0.110.0:** **in-app Application logs viewer** — open *Application logs* from the Start page, *New* menu, command palette or Settings to read the redacted daily log files with live tail, text and level filters, copy and save; plus a **readable Services error** when WinRM produces PowerShell CLIXML output, with automatic SMB-agent fallback detection working on the cleaned message.
 
 **New in 0.109.0:** **RDP Sign out in addition to Disconnect** — connected Remote Desktop tabs now show both **Disconnect** (leaves you signed in with your apps running on the remote computer) and **Sign out** (ends the session completely and logs you off, after a confirmation prompt explaining the difference, with a clear explanation whenever Sign out is unavailable). **SMB copy destination path suggestions** — while typing a destination such as `10.5.45.7/c$/`, matching shares and existing folders appear asynchronously in a selectable list (mouse or keyboard, updating at every slash and hiding quietly when the path is unreachable), without ever blocking typing.
 
@@ -40,9 +42,10 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
 - Import and export: SessionCTRL JSON (optionally encrypted, with secrets), `.rdp` files, OpenSSH `config`, plus import from **PuTTY** (Windows registry), **mRemoteNG** XML exports and **MobaXterm** session exports / `MobaXterm.ini`
 
 ### Built-in tools and remote administration
-- Built-in tools: **Network tools** (ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN in one diagnostics page), a **TFTP server with a built-in GET/PUT client**, and **fast SMB file copy** to, from or between Windows PCs with live destination path folder/share suggestions, SHA-256 verification, retry of failed files, recent path history and a Sync/mirror mode
+- Built-in tools: **Network tools** (ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN in one diagnostics page), a **TFTP server with a built-in GET/PUT client**, **Application logs** (in-app viewer for the redacted daily logs), and **fast SMB file copy** to, from or between Windows PCs with live destination path folder/share suggestions, SHA-256 verification, retry of failed files, recent path history and a Sync/mirror mode
 - **Ping monitor**: continuously ping several hosts or IP addresses in parallel (like many ping -t windows in one list), with live reply time, packet loss, min/max/average latency, consecutive-reply streak and a history strip per target, plus notifications when a host that was replying drops and when it recovers. **Per-task Direct or Proxy routing**: each target card shows and chooses its own route — **Direct · this PC** or **Proxy · via <proxy PC>** — so proxied and direct tasks can run concurrently without affecting each other, and each task's route is saved across restarts. A proxy PC runs pings over WinRM or over the SessionCTRL SMB agent (TCP 445 + administrator credentials), with automatic WinRM -> SMB agent fallback, and reply times, loss, history and drop/recovery alerts still appear here
 - **Services section**: lists and controls Windows services on this PC or a saved remote PC over **WinRM** or the **SMB remote agent** (TCP 445 + saved administrator password, no WinRM needed; Auto falls back from WinRM to the SMB agent), with an explicit LOCAL/REMOTE computer-name badge plus the transport used (*via WinRM* / *via SMB agent*) and search, status filters, details and Start/Stop/Restart
+- **Application logs viewer**: a dedicated in-app tab showing the redacted daily log files with live tail, text and level filters, copy/save and open-folder actions, plus a one-click *View application logs* link from Services errors and Settings › Advanced
 - **PowerShell sessions section**: interactive ConPTY PowerShell consoles rendered with xterm.js and PSReadLine (colours, history, Tab completion menu, inline suggestions, Ctrl+C) plus an ISE-style script editor with PowerShell syntax highlighting, word completion (Ctrl+Space / Tab) and F5/F8 run; foldable quick-command categories, saved scripts, working-folder picker, embedded elevated sessions through UAC with no external PowerShell window, clear LOCAL/REMOTE location badges, and remote PowerShell from any session's context menu (elevated saved credential via the SessionCTRL SMB remote agent, non-elevated current user over WinRM)
 - **AD-UserStatus** (the Active Directory account inspector, built in as a workspace tab): account lookup with lockout/disabled/password state, who disabled it and when, lockout source computer, per-DC non-replicated values, signed-in console/RDP/SMB sessions and safe actions (unlock, enable, reset password, sign off); a domain-wide **Users with issues** scan (locked, expired passwords, disabled, long-idle sessions) with filtering, sorting and CSV export; an audit log and connection settings. The header has a live **English / עברית** switch with full right-to-left layout; self-test/demo modes are not included.
 - **Links and Shortcuts**: visual card deck for links, files, folders and PowerShell commands with captured page screenshots, favicons, and **categories** (assign a category in the editor, see its badge on the card and filter the deck by category); drag a real link from a browser's address bar or a Windows `.url` shortcut onto the page and it is recognized as a **Link** (UTF-16 browser drag formats, HTML anchors and `text/uri-list` are decoded correctly)
@@ -72,6 +75,13 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
   <img src="docs/screenshots/ping-proxy-dialog.png" alt="Ping proxy PC dialog — run Proxy-routed ping tasks through another Windows PC over WinRM or the SMB agent" width="33%">
   <br>
   <em>Ping monitor — parallel pings with live latency, loss and history</em> &nbsp;·&nbsp; <em>Ping proxy PC (WinRM or SMB agent)</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/application-logs.png" alt="Application logs tab — live daily log with text and level filters showing redacted services warnings" width="49%">
+  <img src="docs/screenshots/services-error.png" alt="Services error banner — readable WinRM failure message with fallback hint and View application logs button instead of CLIXML" width="49%">
+  <br>
+  <em>Application logs — filterable, live, redacted daily log viewer</em> &nbsp;·&nbsp; <em>Services — readable WinRM error and log shortcut</em>
 </p>
 
 <p align="center">
@@ -410,7 +420,7 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
 | Secret storage | Passwords, key passphrases, private keys and other secrets are encrypted with **AES-256-GCM** and stored in the `secrets` table, separate from sessions and credential profiles, which only hold an opaque id. The 256-bit vault key is protected with **DPAPI (current user)** and stored in **Windows Credential Manager**. Copying the database to another account or PC does not reveal any secret. |
 | Plaintext | Secrets never go into settings, normal database rows, logs, crash reports, diagnostics or the secret-free exports. Password boxes are never data-bound; their contents go straight to the vault or the connection and are cleared when the dialog closes. Private key bytes are wiped after use where the library allows. |
 | Exports | *Without secrets* (the default) omits every password, passphrase and key. *With secrets* encrypts the whole file with a passphrase you choose (PBKDF2-SHA256 with 600,000 iterations, then AES-256-GCM). `.rdp` and OpenSSH config exports never contain passwords. |
-| Logs | Application logs, session logs, audit history and error messages pass through the redactor, which masks `password=`, `token=`, bearer and basic credentials, private-key blocks and similar values. Redaction is always on. Telemetry: none. |
+| Logs | Application logs, session logs, audit history and error messages pass through the redactor, which masks `password=`, `token=`, bearer and basic credentials, private-key blocks and similar values. Redaction is always on. Telemetry: none. The in-app Application logs tab only reads these redacted local files; PowerShell CLIXML errors are decoded to readable text before display and logging. |
 | SSH host keys | Unknown keys show the SHA-256 fingerprint and key type, with three choices: trust, connect once, or don't connect. A **changed key blocks the connection** and is never accepted automatically. It can only be replaced after you confirm you have verified it. An optional strict policy refuses every unknown host. Known hosts can be edited, imported and exported. |
 | RDP certificates | The control's server authentication level is set to *warn* by default, so certificate problems are shown to you. Per session you can choose *block* (refuse on any problem) or *don't verify* (for labs only; it is labelled as unsafe). |
 | Risky actions | Deleting sessions or folders, deleting remote files, overwriting files, multi-line pastes, broadcast input and resetting the vault all ask first and say exactly what will happen. Agent forwarding is not offered (see limitations). |
@@ -601,10 +611,33 @@ a saved session → *Open Services* to start on that remote computer. The header
 - **List and filters:** status, display name, service name, startup type and PID for every service, with
   All/Running/Stopped filter pills, search and a running/total summary; errors (for example WinRM not
   enabled on the target) appear in a clear banner with the hint to run `Enable-PSRemoting -Force`.
+  PowerShell stderr is decoded from CLIXML (progress records such as *Preparing modules for first use* are
+  ignored) so a failed remote load shows the real WinRM/SMB error instead of `#< CLIXML`, the connectivity
+  check sees the real message and the Auto fallback to the SMB agent runs when appropriate; the banner also
+  has a **View application logs** button.
 - **Details and actions:** selecting a service shows its description and Start/Stop/Restart buttons;
   right-click a service row for the same Start/Stop/Restart options and Refresh list. Stop and Restart ask
   for confirmation; after an action the list refreshes and the status is shown in a notification. Local
   service actions need SessionCTRL to be running as administrator.
+
+### Application logs
+
+Open **Application logs** from the Start page card, *New › Application logs*, the command palette
+(`open.logs`), *Settings › Advanced › View application logs*, the bottom Activity panel's *Open log
+viewer* button, or the *View application logs* link on a Services error banner. The tab shows the
+redacted daily application logs written by SessionCTRL (start-up, connections, remote Windows transports,
+services, errors and their stack/message details).
+
+- **Files and live tail:** pick today's log or an earlier day from **Log file**; the selected file loads the
+  last 5,000 lines and counts all lines. When the current day's file is selected, new entries appear live
+  as they are written; **Follow new lines** scrolls to the newest entry. **Refresh** rereads the file list
+  and selected file from disk.
+- **Filters:** filter by text (message, category or level) and by level (All levels, Errors only, Warnings
+  and errors, Info and above, Debug and above). Errors are red and warnings amber so problems stand out.
+- **Actions:** **Copy visible** puts the currently filtered lines on the clipboard, **Save as…** writes them
+  to a `.log`/`.txt` file, and **Open log folder** opens the folder in File Explorer. Logs stay in the data
+  folder (`logs\sessionctrl-YYYYMMDD.log`) for 14 days and are always redacted; passwords and tokens are
+  never written to them.
 
 ### AD-UserStatus (Active Directory account inspector)
 
@@ -1024,6 +1057,23 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       changed and new files are copied without conflict prompts, extras stay. Tick *Delete extras at
       destination (mirror)* and run again: extra files/folders at the destination are deleted and
       reported in the summary; a destination that contains the source is refused.
+
+**Application logs and Services errors**
+- [ ] Open **Application logs** from the Start page card, *New › Application logs*, the command palette
+      (`open.logs`), *Settings › Advanced › View application logs*, or the Activity panel's *Open log
+      viewer*: the tab lists today's `sessionctrl-YYYYMMDD.log` (and earlier day files in **Log file**),
+      shows timestamped lines with level/category/message, and receives new lines live while today's log
+      is selected. Type in the filter box and switch **Level** (Errors only, Warnings and errors, Info and
+      above, Debug and above): only matching lines remain. **Copy visible** copies the filtered lines,
+      **Save as…** writes them to a file, **Open log folder** opens Explorer, and **Follow new lines**
+      scrolls to the newest entry.
+- [ ] On a saved remote PC with *Auto: WinRM, fall back to SMB agent*, make WinRM fail (for example
+      WinRM not enabled or the target/credential cannot connect): the Services error banner shows a
+      readable WinRM/connection explanation (never just `#< CLIXML`), includes the saved-password hint
+      and, when a saved administrator password is available, the error from the SMB fallback if that also
+      fails; with only WinRM failing, services load through the SMB agent. Click **View application logs**
+      in the banner: the Application logs tab opens with the matching `services: Could not load services…`
+      warning (or success entries), so the full detail can be copied or saved.
 
 **AD-UserStatus (Active Directory account inspector)**
 - [ ] Open AD-UserStatus from its title-bar icon, the Start page card, *New > AD-UserStatus* or the command palette; the header shows the directory connection, a green connection pill with the DC count and the language button.
