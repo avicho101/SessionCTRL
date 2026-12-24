@@ -186,6 +186,21 @@ public sealed class SshIntegrationTests : IClassFixture<SshServerFixture>
     }
 
     [SshdFact]
+    public async Task WindowsOpenSshServerIsCachedAsWindowsDevice()
+    {
+        using var stack = new SshStack(_server);
+        using (var link = await stack.Connector.ConnectSshAsync(stack.Session, Timeout()))
+        {
+            Assert.True(link.Client.IsConnected);
+            Assert.StartsWith("SSH-", link.Client.ConnectionInfo.ServerVersion);
+        }
+        var cached = stack.Env.Store.GetSession(stack.Session.Id)!;
+        Assert.Equal(SessionDeviceKind.Auto, cached.DeviceKind);
+        Assert.Equal(DetectedDeviceKind.Windows, cached.DetectedDevice);
+        Assert.Equal(DeviceBadgeKind.Windows, DeviceIdentification.Resolve(cached.DeviceKind, cached.DetectedDevice, cached.Protocol));
+    }
+
+    [SshdFact]
     public async Task ChangedHostKeyIsBlocked()
     {
         using var stack = new SshStack(_server);

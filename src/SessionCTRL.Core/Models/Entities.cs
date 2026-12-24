@@ -74,9 +74,9 @@ public sealed class Session
     public int? Port { get; set; }
     /// <summary>Optional network card MAC address used by Wake-on-LAN ("Wake PC").</summary>
     public string? MacAddress { get; set; }
-    /// <summary>Device type shown in the Sessions panel; Auto uses the SSH banner detection.</summary>
+    /// <summary>Device type shown in the Sessions panel; Auto uses the SSH banner detection (and marks RDP as Windows).</summary>
     public SessionDeviceKind DeviceKind { get; set; }
-    /// <summary>Vendor detected automatically from the last successful SSH connection.</summary>
+    /// <summary>Device / OS detected automatically from the last successful SSH connection.</summary>
     public DetectedDeviceKind DetectedDevice { get; set; }
     public List<string> Tags { get; set; } = new();
     public bool IsFavorite { get; set; }

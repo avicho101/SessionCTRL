@@ -3,7 +3,9 @@
 SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**, **SSH** and **SFTP/SCP** sessions in one tabbed workspace, with built-in **PowerShell consoles**, **network and Windows administration tools**, a **professional password vault** and visual **shortcuts**. Everything stays on your PC: no account, cloud service or telemetry, and secrets stay encrypted.
 
 **Website:** [sessionctrl.pages.dev](https://sessionctrl.pages.dev) — what SessionCTRL does, screenshots and feature tour.  
-**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.112.0**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.113.0**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+
+**New in 0.113.0:** **Windows and Linux machine icons in the Sessions panel** — alongside the Cisco device badge, session rows now show a blue Windows logo for Windows servers and RDP desktops and an amber Linux (Tux) icon for Linux hosts. SSH/SFTP connections auto-detect the operating system from the SSH server banner (`OpenSSH_for_Windows` / `Win32-OpenSSH` for Windows, distribution names such as Ubuntu/Debian or a generic OpenSSH server for Linux, with BSD/macOS left unbadged); Remote Desktop sessions are treated as Windows automatically. The session editor's **Device type** selector adds *Windows machine* and *Linux machine* manual choices, and *No device icon* still hides everything.
 
 **New in 0.112.0:** **cleaner title bar with clear window-move handles** — the eleven workspace/tool shortcut icons on the right are consolidated into one **Tools** menu (PowerShell, Services, AD-UserStatus, Ping monitor, Network tools, Folder sync, Links and Shortcuts, Vault, Application logs), leaving much more free space at the top; the SessionCTRL brand area and a visible grip handle next to it are explicit drag regions (**drag to move**, **double-click to maximize/restore**, and dragging a maximized window restores it under the pointer).
 
@@ -22,7 +24,13 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
 <p align="center">
   <img src="docs/screenshots/start-page-frost.png" alt="SessionCTRL 0.107 Start page with the Sessions library, Cisco device icons and the Frost color scheme" width="92%">
   <br>
-  <em>SessionCTRL 0.107 — Start page and Sessions library with folders, favorites, live status and Cisco device icons (Frost scheme)</em>
+  <em>SessionCTRL 0.107 - Start page and Sessions library with folders, favorites, live status and Cisco device icons (Frost scheme)</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/device-icons.png" alt="SessionCTRL 0.113 Start page and Sessions library showing Cisco, Windows and Linux device icons beside session hosts" width="92%">
+  <br>
+  <em>SessionCTRL 0.113 - Cisco, Windows and Linux icons beside session hosts in the sidebar, Recent sessions and Favorites</em>
 </p>
 
 ## Features
@@ -30,7 +38,7 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
 ### Sessions, terminals and files
 - **Refined session library sidebar:** compact header with live session/folder/activity overview and saved count, a prominent **New session** action, search with a Ctrl+F hint, grouped protocol chips plus favorite/connected/tag filters, collapsible **Favorites** and **Recent** cards with counts, and a carded **Workspace** folder tree with richer two-line session rows, protocol tiles, favorite stars and live status dots; polished empty, no-results and search-results states with a one-click **Clear filters** action, plus larger rounded top-right minimize/maximize/restore/close buttons with crisp custom glyphs
 - Folder defaults that sessions inherit, with every inherited and overridden value labelled
-- **Cisco device icons in the Sessions panel**: when a saved session is identified as a Cisco router or switch, its row in the Sessions library (Workspace tree, Favorites and Recent lists) shows a Cisco bridge icon and its tooltip names the device. Cisco IOS / IOS-XE / ASA devices are detected automatically from the SSH server banner (for example `SSH-2.0-Cisco-1.25`) when a session connects and the result is cached on the session; the session editor's **Device type** selector (Auto-detect, Cisco router, Cisco switch, No device icon) overrides or hides it.
+- **Device icons for Cisco, Windows and Linux in the Sessions panel**: when a saved session is identified as a Cisco router/switch, Windows server/desktop or Linux machine, its row in the Sessions library (Workspace tree, Favorites, Recent and Start page Recent/Favorites) shows the matching badge next to the color tag and favorite star, with a tooltip naming the device. Cisco IOS / IOS-XE / ASA devices are detected from the SSH server banner (`SSH-2.0-Cisco-1.25`), Windows OpenSSH servers from `OpenSSH_for_Windows` / `Win32-OpenSSH`, and Linux hosts from distribution comments (Ubuntu, Debian, Fedora, Rocky, etc.) or generic OpenSSH; Remote Desktop sessions are Windows automatically. Detection is cached on the session, and the editor's **Device type** selector (Auto-detect, Cisco router, Cisco switch, Windows machine, Linux machine, No device icon) overrides or hides it.
 - Embedded RDP tabs that use the Windows Remote Desktop control, with clear **Disconnect** (leave the remote session signed in) and **Sign out** (end the remote session and close its apps after confirmation) actions
 - SSH terminal (xterm.js in WebView2) with split panes, search, logging, snippets, **foldable Quick commands** (the whole menu can be hidden), a **pinned snippets bar**, **drag & drop SFTP upload** and a **quick-connect dropdown** of saved sessions and recent hosts, broadcast input, color schemes and **Save output**
 - **SSH Quick commands & pinned snippets**: a foldable, category-grouped command pane in every SSH terminal tab with a Hide button (and toolbar toggle); pinned snippets appear as one-click chips at the bottom of every SSH tab, and dropping local files onto a terminal uploads them over SFTP and inserts the remote path
@@ -719,7 +727,7 @@ Folder sync is available from anywhere: the **Folder sync / mirror** card on the
 
 ### Sessions, windows and navigation
 
-**Device identification (Cisco router / switch).** When SessionCTRL connects to an SSH session (the terminal, a file browser, a sync job or the editor's *Test connection*), the SSH server banner is checked for the Cisco software token (`SSH-2.0-Cisco-1.25`, `SSH-1.99-Cisco-1.25`, etc.). A match caches *Cisco* on that session without changing any manual setting, and the Sessions panel rows for the session (Workspace tree, Favorites, Recent) show the Cisco bridge icon next to the color tag and favorite star; the row tooltip reads *Cisco router / switch (detected from SSH banner)*. In the session editor, **Device type** lets you set *Auto-detect (SSH banner)*, *Cisco router*, *Cisco switch* or *No device icon*; a manual Cisco type shows the icon even before a connection, and *No device icon* hides a detected device. The editor also shows the detected vendor under the selector. The Workspace tree uses a fixed indentation gutter so every host at the same depth starts at the same left position whether or not it is selected, hovered or in a folder.
+**Device identification (Cisco, Windows and Linux).** When SessionCTRL connects to an SSH/SFTP session (the terminal, a file browser, a sync job or the editor's *Test connection*), the SSH server banner is checked: the software token `Cisco` (`SSH-2.0-Cisco-1.25`, `SSH-1.99-Cisco-1.25`, etc.) marks a Cisco device, `OpenSSH_for_Windows` / `Win32-OpenSSH` (or a Windows/Microsoft comment) marks a Windows host, and a Linux distribution token (`Ubuntu`, `Debian`, `Fedora`, `CentOS`, `Rocky`, `AlmaLinux`, `SUSE`, `Alpine`, etc. or the word Linux) marks a Linux host. A plain OpenSSH / Dropbear banner with no OS comment defaults to Linux; BSD, macOS and Solaris markers stay unbadged. Remote Desktop (RDP) sessions on *Auto-detect* are treated as Windows machines even before they connect. A match caches *Cisco*, *Windows* or *Linux* on that session without changing any manual setting, and every session row (Workspace tree, Favorites, Recent and Start page Recent/Favorites) shows the matching badge — a blue Cisco bridge, a blue four-pane Windows logo or an amber Linux Tux — next to the color tag and favorite star; the row tooltip names the device (for example *Windows machine (detected from SSH banner)*, *Linux machine (detected from SSH banner)* or *Windows machine (Remote Desktop session)*). In the session editor, **Device type** lets you set *Auto-detect (SSH banner / RDP)*, *Cisco router*, *Cisco switch*, *Windows machine*, *Linux machine* or *No device icon*; a manual choice shows the icon even before a connection and overrides detection, and *No device icon* hides a detected device or an RDP badge. The editor also shows the detected device under the selector. The Workspace tree uses a fixed indentation gutter so every host at the same depth starts at the same left position whether or not it is selected, hovered or in a folder.
 
 - **Session library sidebar:** the left pane is organised top-to-bottom as a compact library header (**Sessions**, live `N sessions · M folders · K active` overview and a *saved* count badge), a primary **New session** button with separate New folder and Import icon buttons, a search box with a `Ctrl+F` key hint, and a grouped filter card (All / SSH / RDP / SFTP chips, favorite and connected toggles, and a tag picker with an *All tags* placeholder). Below it, **Favorites** and **Recent** live in their own rounded cards with count badges, rotating chevrons and compact two-line rows (protocol tile, name, host, color tag, favorite star, state dot) capped to two visible rows so the folder tree keeps room; both sections collapse to a single header. The **Workspace** card holds the folder tree with folder tiles, per-folder session-count pills, a synced folder-defaults gear and roomy two-line session rows. Selecting a row shows an accent border; search/filter matches appear in a carded **Results** view with the folder path and a result count, an empty library shows a friendly call to action, and no matches show a dedicated state with **Clear filters**. Long session/folder names trim cleanly and both light and dark palettes use the same theme-aware surfaces.
 - **Window chrome:** the title bar's minimize, maximize/restore and close controls are 48×44 rounded hover targets with crisp custom-drawn glyphs (an 18 px minimize line, 18 px rounded-square maximize/restore and 17 px close) and a subtle divider before the caption group; the restore icon swaps automatically when maximized, and Close keeps its red hover treatment.
@@ -1165,15 +1173,22 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       unreachable proxy or wrong credentials the card shows the error in red (and the header banner
       explains the failure) while direct tasks stay online. Remove the proxy PC and confirm Proxy tasks
       report the missing proxy while Direct tasks keep running.
-- [ ] Cisco device icon: open a session's editor (right-click > Edit session), find **Device type
+- [ ] Device icons (Cisco, Windows and Linux): open a session's editor (right-click > Edit session), find **Device type
       (Sessions panel icon)** and pick *Cisco router* then save. The Sessions library shows the Cisco
-      bridge icon on that session's row in the Workspace tree, its Favorite/Recent rows, and the row
-      tooltip reads *Cisco router (set in the session editor)*. Change it to *Cisco switch*: the tooltip
-      updates; pick *No device icon*: the icon disappears. With *Auto-detect (SSH banner)*, connecting
-      to a Cisco device that advertises `SSH-2.0-Cisco-1.25` (or testing the connection) caches the
-      detection, the editor shows the detected Cisco note and the icon appears; connecting to a
-      non-Cisco server leaves the row icon-free. Check that all hosts in the Workspace tree line up at
-      the same left edge regardless of which row is selected.
+      bridge icon on that session's row in the Workspace tree, its Favorite/Recent rows and the Start page
+      Recent/Favorites cards; the row tooltip reads *Cisco router (set in the session editor)*. Change it
+      to *Cisco switch*: the tooltip updates; pick *Windows machine*: the tooltip reads *Windows machine
+      (set in the session editor)* and a blue four-pane Windows logo replaces the bridge; pick *Linux
+      machine*: an amber Linux (Tux) icon appears with its own tooltip; pick *No device icon*: the icon
+      disappears. With *Auto-detect (SSH banner / RDP)*, connecting (or testing the connection) to a
+      Cisco device advertising `SSH-2.0-Cisco-1.25`, a Windows OpenSSH server advertising
+      `OpenSSH_for_Windows` / `Win32-OpenSSH`, or a Linux server (Ubuntu/Debian comment or a generic
+      OpenSSH banner) caches the detection, the editor shows the detected-device note and the matching
+      icon appears; a plain SSH server with no recognised banner leaves the row icon-free, and a manual
+      Windows/Linux choice keeps its icon even when the cached detection differs. An RDP session left on
+      *Auto-detect* shows the Windows icon automatically; choosing *No device icon* hides it.
+      Check that all hosts in the Workspace tree line up at the same left edge regardless of which row
+      is selected.
 - [ ] Accent presets: open Settings › Appearance — the Accent color row shows six swatches for the
       current color scheme plus *Use scheme accent*. Clicking one changes the accent immediately, shows
       the selection ring/check and saves it; switching to another color scheme refreshes the swatches to

@@ -54,9 +54,11 @@ public sealed record DeviceChoice(SessionDeviceKind Value, string Label)
 {
     public static IReadOnlyList<DeviceChoice> All { get; } = new[]
     {
-        new DeviceChoice(SessionDeviceKind.Auto, "Auto-detect (SSH banner)"),
+        new DeviceChoice(SessionDeviceKind.Auto, "Auto-detect (SSH banner / RDP)"),
         new DeviceChoice(SessionDeviceKind.CiscoRouter, "Cisco router"),
         new DeviceChoice(SessionDeviceKind.CiscoSwitch, "Cisco switch"),
+        new DeviceChoice(SessionDeviceKind.Windows, "Windows machine"),
+        new DeviceChoice(SessionDeviceKind.Linux, "Linux machine"),
         new DeviceChoice(SessionDeviceKind.None, "No device icon"),
     };
     public override string ToString() => Label;

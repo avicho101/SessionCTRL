@@ -108,7 +108,7 @@
                         <TextBlock Text="{Binding DetectedDeviceText}" Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.Accent}" TextWrapping="Wrap"
                                    Visibility="{Binding HasDetectedDevice, Converter={StaticResource BoolToVis}}"/>
                         <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,2,0,0"
-                                   Text="Auto-detect reads the SSH server banner (for example SSH-2.0-Cisco-1.25) when you connect and shows the Cisco icon for Cisco routers and switches. A manual choice overrides detection; No device icon hides it."/>
+                                   Text="Auto-detect reads the SSH server banner (Cisco IOS, Windows OpenSSH or Linux distributions) and treats Remote Desktop sessions as Windows machines. It shows the matching Cisco, Windows or Linux icon in the Sessions panel. A manual choice overrides detection; No device icon hides it."/>
                     </StackPanel>
                 </Grid>
                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">

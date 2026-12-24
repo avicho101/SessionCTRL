@@ -266,7 +266,7 @@ public sealed class DataStore
         ("$o", s.SortOrder), ("$cr", s.CreatedUtc.Iso()), ("$lc", s.LastConnectedUtc.Db()), ("$cc", s.ConnectCount), ("$s", ToJson(s.Settings)),
         ("$fw", ToJson(s.PortForwards)), ("$dk", (int)s.DeviceKind), ("$dd", (int)s.DetectedDevice));
 
-    /// <summary>Caches the device vendor seen in the SSH banner without touching any user-entered fields.</summary>
+    /// <summary>Caches the device / OS seen in the SSH banner without touching any user-entered fields.</summary>
     public void RecordDetectedDevice(Guid id, DetectedDeviceKind detected)
     {
         Session? copy;

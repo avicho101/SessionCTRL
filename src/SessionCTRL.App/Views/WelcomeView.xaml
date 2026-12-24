@@ -65,6 +65,9 @@
                         </Grid>
                     </Border>
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Session.LastConnectedUtc, Converter={StaticResource RelTime}}" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                    <c:IconView DockPanel.Dock="Right" Data="{Binding DeviceIconKey, Converter={StaticResource ResKey}}" FillIcon="True" StrokeThickness="0" Width="14" Height="14" Margin="8,0,0,0"
+                                Foreground="{Binding DeviceIconBrushKey, Converter={StaticResource ResKey}}" VerticalAlignment="Center" ToolTip="{Binding DeviceLabel}"
+                                Visibility="{Binding HasDeviceIcon, Converter={StaticResource BoolToVis}}"/>
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="Medium"/>
                         <TextBlock Text="{Binding HostLabel}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis"/>
