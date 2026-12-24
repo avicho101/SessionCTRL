@@ -59,13 +59,13 @@ public class RdpSignOutTests
         Assert.False(RdpSessionAccount.Matches("bob", "alice", "CORP"));
         Assert.True(RdpSessionAccount.Matches("alice@corp.example", "alice", "corp.example"));
         // WTS reports the NetBIOS domain while the RDP account may carry the DNS domain or a UPN.
-        Assert.True(RdpSessionAccount.Matches(@"sdb.local\j000018", "j000018", "SDB"));
-        Assert.True(RdpSessionAccount.Matches("j000018@sdb.local", "j000018", "SDB"));
-        Assert.True(RdpSessionAccount.Matches(@"SDB\j000018", "j000018", "sdb.local"));
-        Assert.True(RdpSessionAccount.Matches(@"sdb.local\j000018", "j000018", ""));
-        Assert.True(RdpSessionAccount.DomainsMatch("sdb.local", "SDB"));
-        Assert.False(RdpSessionAccount.DomainsMatch("other.local", "SDB"));
-        Assert.False(RdpSessionAccount.Matches(@"other.local\j000018", "j000018", "SDB"));
+        Assert.True(RdpSessionAccount.Matches(@"corp.example\alice", "alice", "CORP"));
+        Assert.True(RdpSessionAccount.Matches("alice@corp.example", "alice", "CORP"));
+        Assert.True(RdpSessionAccount.Matches(@"CORP\alice", "alice", "corp.example"));
+        Assert.True(RdpSessionAccount.Matches(@"corp.example\alice", "alice", ""));
+        Assert.True(RdpSessionAccount.DomainsMatch("corp.example", "CORP"));
+        Assert.False(RdpSessionAccount.DomainsMatch("other.example", "CORP"));
+        Assert.False(RdpSessionAccount.Matches(@"other.example\alice", "alice", "CORP"));
         Assert.True(RdpSessionAccount.IsRemoteDesktopStation("RDP-Tcp#0"));
         Assert.False(RdpSessionAccount.IsRemoteDesktopStation("Console"));
         Assert.False(RdpSessionAccount.IsRemoteDesktopStation(""));

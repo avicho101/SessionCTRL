@@ -81,8 +81,8 @@ public static class RdpSessionAccount
 
     /// <summary>
     /// True when the target domain and the session domain refer to the same domain. WTS reports the NetBIOS
-    /// domain (for example "SDB") while an RDP sign-in account often carries the DNS domain ("sdb.local") or a
-    /// UPN ("user@sdb.local"); compare the short name on both sides so both forms match.
+    /// domain (for example "CORP") while an RDP sign-in account often carries the DNS domain ("corp.example")
+    /// or a UPN ("user@corp.example"); compare the short name on both sides so both forms match.
     /// </summary>
     public static bool DomainsMatch(string? targetDomain, string? sessionDomain)
     {

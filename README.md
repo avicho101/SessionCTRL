@@ -3,9 +3,11 @@
 SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**, **SSH** and **SFTP/SCP** sessions in one tabbed workspace, with built-in **PowerShell consoles**, **network and Windows administration tools**, a **professional password vault** and visual **shortcuts**. Everything stays on your PC: no account, cloud service or telemetry, and secrets stay encrypted.
 
 **Website:** [sessionctrl.pages.dev](https://sessionctrl.pages.dev) — what SessionCTRL does, screenshots and feature tour.  
-**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.114.4**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.114.5**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
 
-**New in 0.114.4:** **RDP Sign out matches DNS and NetBIOS domain names** - fixed SMB-agent sign out failing with *"No signed-in Remote Desktop session for user ... was found"* when the RDP account is stored with a DNS domain or UPN such as `sdb.local\j000018` (or `j000018@sdb.local`) while Windows Terminal Services reports the NetBIOS domain `SDB`. Domain matching now treats `sdb.local` and `SDB` as equivalent in every direction, applied consistently to the **SMB remote agent**, the **WinRM logoff script** and the local WTS logoff path.
+**New in 0.114.5:** **documentation and test cleanup** - replaced illustrative domain/account examples with generic fictional names; no functional change from 0.114.4.
+
+**New in 0.114.4:** **RDP Sign out matches DNS and NetBIOS domain names** - fixed SMB-agent sign out failing with *"No signed-in Remote Desktop session for user ... was found"* when the RDP account is stored with a DNS domain or UPN such as `corp.example\alice` (or `alice@corp.example`) while Windows Terminal Services reports the NetBIOS domain `CORP`. Domain matching now treats `corp.example` and `CORP` as equivalent in every direction, applied consistently to the **SMB remote agent**, the **WinRM logoff script** and the local WTS logoff path.
 
 **New in 0.114.3:** **RDP Sign out and remote Services work on Windows PowerShell 5.1** — fixed the credential bootstrap error *"Cannot add type. One or more required assemblies are missing."* that could break remote WinRM scripts on PCs without PowerShell 7. Windows PowerShell 5.1 has no `System.Security.Cryptography.ProtectedData` assembly (`ProtectedData` lives in `System.Security`), so the helper now checks for the type and loads `System.Security` first, falling back to the PowerShell 7 assembly name, without weakening `$ErrorActionPreference = 'Stop'`. Applied to **RDP Sign out**, **remote Services** (list/start/stop/restart), elevated remote PowerShell and the WinRM ping proxy. A failed local PowerShell script preparation is also treated as a WinRM connectivity error, so **Auto** can still fall back to the SMB remote agent.
 
@@ -338,7 +340,7 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
   discard and dispose. The WinRM helper loads DPAPI `ProtectedData` correctly on both Windows PowerShell
   5.1 and PowerShell 7 (plus other WinRM scripts: remote Services, elevated remote PowerShell and the
   ping proxy). Account matching treats DNS domains/UPNs and the NetBIOS domain reported by Terminal
-  Services as equivalent (`sdb.local\user` matches `SDB\user`), including when sign out falls back to
+  Services as equivalent (`corp.example\user` matches `CORP\user`), including when sign out falls back to
   the SMB agent.
 - **Wake-on-LAN.** Each session can store an optional MAC address (Edit session → Wake-on-LAN MAC
   address; formats like `AA:BB:CC:DD:EE:FF`, `AA-BB-CC-DD-EE-FF`, `AABB.CCDD.EEFF` or plain hex
