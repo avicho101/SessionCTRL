@@ -229,14 +229,14 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="IP" FontSize="{DynamicResource Fs.9_5}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextFaint}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                    <TextBlock Grid.Column="1" Text="{Binding HostLabel}" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.10}" Foreground="{DynamicResource Brush.Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding HostLabel}"/>
+                    <TextBlock Text="IP" FontSize="{DynamicResource Fs.10}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextFaint}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Grid.Column="1" Text="{Binding HostLabel}" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.12}" Foreground="{DynamicResource Brush.Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding HostLabel}"/>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="{Binding State, Converter={StaticResource NullToVis}}">
-                        <Ellipse Width="6" Height="6" Fill="{Binding State, Converter={StaticResource StateToBrush}}" VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding StateText}" FontSize="{DynamicResource Fs.9_5}" Foreground="{DynamicResource Brush.TextMuted}" Margin="4,0,0,0"/>
+                        <Ellipse Width="7" Height="7" Fill="{Binding State, Converter={StaticResource StateToBrush}}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding StateText}" FontSize="{DynamicResource Fs.10}" Foreground="{DynamicResource Brush.TextMuted}" Margin="4,0,0,0"/>
                     </StackPanel>
                 </Grid>
-                <TextBlock Text="{Binding DetailsMeta}" FontSize="{DynamicResource Fs.10}" Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                <TextBlock Text="{Binding DetailsMeta}" FontSize="{DynamicResource Fs.11_5}" Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
             </StackPanel>
         </DataTemplate>
 
@@ -261,7 +261,7 @@
                                 <c:IconView Data="{Binding Session.Protocol, Converter={StaticResource ProtocolToIcon}}" Foreground="{Binding Session.Protocol, Converter={StaticResource ProtocolToBrush}}"/>
                             </Grid>
                         </Border>
-                        <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="{DynamicResource Fs.12}" VerticalAlignment="Center" Margin="0,0,4,0" ToolTip="{Binding Name}"/>
+                        <TextBlock x:Name="NameText" Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="{DynamicResource Fs.12}" VerticalAlignment="Center" Margin="0,0,4,0" ToolTip="{Binding Name}"/>
                         <c:IconView Grid.Column="2" Data="{Binding DeviceIconKey, Converter={StaticResource ResKey}}" FillIcon="True" StrokeThickness="0" Width="12" Height="12"
                                     Foreground="{Binding DeviceIconBrushKey, Converter={StaticResource ResKey}}" HorizontalAlignment="Left" VerticalAlignment="Center" ToolTip="{Binding DeviceLabel}"
                                     Visibility="{Binding HasDeviceIcon, Converter={StaticResource BoolToVis}}"/>
@@ -271,7 +271,7 @@
                         <Ellipse Grid.Column="5" Width="8" Height="8" Fill="{Binding State, Converter={StaticResource StateToBrush}}" HorizontalAlignment="Left" VerticalAlignment="Center" ToolTip="{Binding StateText}"
                                  Visibility="{Binding State, Converter={StaticResource NullToVis}}"/>
                     </Grid>
-                    <Border x:Name="Details" Grid.Row="1" Visibility="Collapsed" Margin="4,0,4,3" Padding="7,4,7,5"
+                    <Border x:Name="Details" Grid.Row="1" Visibility="Collapsed" Margin="4,0,4,3" Padding="8,5,8,6"
                             Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="6">
                         <ContentControl Content="{Binding}" ContentTemplate="{StaticResource SessionDetailsTemplate}" Focusable="False" IsTabStop="False"/>
                     </Border>
@@ -283,6 +283,7 @@
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                     <Setter TargetName="Details" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="NameText" Property="FontSize" Value="{DynamicResource Fs.14}"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
@@ -308,7 +309,7 @@
                                 <c:IconView Data="{Binding Session.Protocol, Converter={StaticResource ProtocolToIcon}}" Foreground="{Binding Session.Protocol, Converter={StaticResource ProtocolToBrush}}"/>
                             </Grid>
                         </Border>
-                        <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="{DynamicResource Fs.12}" VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="{Binding Name}"/>
+                        <TextBlock x:Name="NameText" Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="{DynamicResource Fs.12}" VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="{Binding Name}"/>
                         <c:IconView Grid.Column="2" Data="{Binding DeviceIconKey, Converter={StaticResource ResKey}}" FillIcon="True" StrokeThickness="0" Width="12" Height="12"
                                     Foreground="{Binding DeviceIconBrushKey, Converter={StaticResource ResKey}}" HorizontalAlignment="Left" VerticalAlignment="Center" ToolTip="{Binding DeviceLabel}"
                                     Visibility="{Binding HasDeviceIcon, Converter={StaticResource BoolToVis}}"/>
@@ -318,7 +319,7 @@
                         <Ellipse Grid.Column="5" Width="8" Height="8" Fill="{Binding State, Converter={StaticResource StateToBrush}}" HorizontalAlignment="Left" VerticalAlignment="Center" ToolTip="{Binding StateText}"
                                  Visibility="{Binding State, Converter={StaticResource NullToVis}}"/>
                     </Grid>
-                    <Border x:Name="Details" Grid.Row="1" Visibility="Collapsed" Margin="1,0,1,3" Padding="7,4,7,5"
+                    <Border x:Name="Details" Grid.Row="1" Visibility="Collapsed" Margin="1,0,1,3" Padding="8,5,8,6"
                             Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="6">
                         <ContentControl Content="{Binding}" ContentTemplate="{StaticResource SessionDetailsTemplate}" Focusable="False" IsTabStop="False"/>
                     </Border>
@@ -330,6 +331,7 @@
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=TreeViewItem}}" Value="True">
                     <Setter TargetName="Details" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="NameText" Property="FontSize" Value="{DynamicResource Fs.14}"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>

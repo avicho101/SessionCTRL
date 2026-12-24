@@ -539,6 +539,8 @@ public partial class MainWindow : Window
             if (ResultsList.SelectedItem != null) ResultsList.SelectedItem = null;
         }
         finally { _syncingExplorerSelection = false; }
+        ResetQuickListHeight(FavoritesList);
+        ResetQuickListHeight(RecentList);
         if (n is SessionNode)
         {
             // The clicked row expands its details below; keep the whole expanded row visible in the tree.
@@ -554,7 +556,12 @@ public partial class MainWindow : Window
 
     private void OnQuickListSelection(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncingExplorerSelection || sender is not ListBox { SelectedItem: SessionNode n } list) return;
+        if (_syncingExplorerSelection || sender is not ListBox list) return;
+        if (list.SelectedItem is not SessionNode n)
+        {
+            ResetQuickListHeight(list);
+            return;
+        }
         Explorer.SelectedNode = n;
         _syncingExplorerSelection = true;
         try
@@ -565,8 +572,15 @@ public partial class MainWindow : Window
             if (ResultsList.SelectedItem != null) ResultsList.SelectedItem = null;
         }
         finally { _syncingExplorerSelection = false; }
-        // The selected quick row expands to show its details; keep the whole row visible.
-        Dispatcher.BeginInvoke(() => list.ScrollIntoView(n), DispatcherPriority.Background);
+        if (!ReferenceEquals(list, FavoritesList)) ResetQuickListHeight(FavoritesList);
+        if (!ReferenceEquals(list, RecentList)) ResetQuickListHeight(RecentList);
+        // The selected quick row expands with larger type; give the list enough room for its full details
+        // and keep the whole expanded row visible.
+        Dispatcher.BeginInvoke(() =>
+        {
+            FitQuickListHeight(list, n);
+            list.ScrollIntoView(n);
+        }, DispatcherPriority.Background);
     }
 
     private void OnResultsListSelection(object sender, SelectionChangedEventArgs e)
@@ -580,6 +594,20 @@ public partial class MainWindow : Window
             if (RecentList.SelectedItem != null) RecentList.SelectedItem = null;
         }
         finally { _syncingExplorerSelection = false; }
+        ResetQuickListHeight(FavoritesList);
+        ResetQuickListHeight(RecentList);
+    }
+
+    private void ResetQuickListHeight(ListBox list)
+        => list.SetResourceReference(FrameworkElement.MaxHeightProperty, "ExplorerQuickMaxHeight");
+
+    private void FitQuickListHeight(ListBox list, SessionNode node)
+    {
+        if (list.ItemContainerGenerator.ContainerFromItem(node) is not FrameworkElement container) return;
+        list.UpdateLayout();
+        var normal = Convert.ToDouble(FindResource("ExplorerQuickMaxHeight"));
+        list.MaxHeight = Math.Max(normal, Math.Ceiling(container.ActualHeight + 28));
+        list.UpdateLayout();
     }
 
     private void ClearTreeSelection()

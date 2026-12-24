@@ -7,7 +7,7 @@
           no install needed) and artifacts\installer\SessionCTRL-<version>-x64.msi
   Signing: set $env:SESSIONCTRL_SIGN_THUMBPRINT to a code-signing certificate thumbprint (see README).
 #>
-param([string]$Version = "0.114.1", [switch]$SkipTests)
+param([string]$Version = "0.114.2", [switch]$SkipTests)
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 $publish = Join-Path $root "artifacts\publish"
