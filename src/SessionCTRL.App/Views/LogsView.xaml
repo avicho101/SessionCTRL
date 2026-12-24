@@ -16,6 +16,8 @@
                     <Button Content="Open log folder" Command="{Binding OpenLogFolderCommand}" Margin="8,0,0,0" ToolTip="Open the folder that contains the log files in File Explorer"/>
                     <Button Content="Copy visible" Command="{Binding CopyVisibleCommand}" Margin="8,0,0,0" ToolTip="Copy the visible (filtered) log lines to the clipboard"/>
                     <Button Content="Save as…" Command="{Binding SaveAsCommand}" Margin="8,0,0,0" ToolTip="Save the visible (filtered) log lines to a text file"/>
+                    <Button Content="Export sanitized…" Command="{Binding ExportSanitizedCommand}" Style="{StaticResource Button.Primary}" Margin="8,0,0,0"
+                            ToolTip="Export chosen log files or visible lines with IP addresses, host names, user names and other sensitive values replaced by placeholders" AutomationProperties.Name="Export sanitized logs"/>
                 </StackPanel>
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">

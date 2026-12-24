@@ -1,10 +1,12 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SessionCTRL.App.Services;
+using SessionCTRL.Core.Security;
 using SessionCTRL.Core.Settings;
 using SessionCTRL.Infrastructure.Services;
 
@@ -301,6 +303,116 @@ public sealed partial class LogsViewModel : TabViewModel
         {
             _hub.Notify.Error("Could not save the log", ex.Message);
         }
+    }
+
+    [RelayCommand]
+    private async Task ExportSanitizedAsync()
+    {
+        if (Files.Count == 0)
+        {
+            _hub.Notify.Info("No log files to export", "No application logs have been written yet.");
+            return;
+        }
+        var current = SelectedFile;
+        var choices = Files.Select(f => new SelectableLogFile(f.Path, f.Name, LogFileItem.FormatSize(f.Size), string.Equals(f.Path, current?.Path, StringComparison.OrdinalIgnoreCase))).ToList();
+        var visibleLines = Rows.Select(r => r.RawLine).ToList();
+        var dialog = new SanitizedLogExportDialog(choices, current?.Name ?? "current log", visibleLines);
+        var request = await _hub.Dialogs.ShowAsync(dialog);
+        if (request == null) return;
+        var path = FilePicker.Save("Export sanitized logs", "Log files (*.log)|*.log|Text files (*.txt)|*.txt", $"sessionctrl-sanitized-{DateTime.Now:yyyyMMdd-HHmm}.log");
+        if (path == null) return;
+        try
+        {
+            var result = await Task.Run(() => BuildSanitizedExport(request));
+            if (!result.Ok)
+            {
+                _hub.Notify.Warning("Nothing exported", result.Summary);
+                return;
+            }
+            await File.WriteAllTextAsync(path, result.Text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            _hub.Log.Info("logs", $"Exported sanitized log to {path}: {result.Summary}");
+            _hub.Notify.Success("Sanitized logs exported", $"{result.Summary} Saved to {path}", "Open", () => OpenSaved(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _hub.Notify.Error("Could not export sanitized logs", ex.Message);
+        }
+    }
+
+    private (bool Ok, string Text, string Summary) BuildSanitizedExport(SanitizedLogExportRequest request)
+    {
+        var options = new LogSanitizationOptions
+        {
+            IpAddresses = request.IpAddresses,
+            HostNames = request.HostNames,
+            UserNames = request.UserNames,
+            Names = request.Names,
+            PathsAndUrls = request.PathsAndUrls,
+            MacAddresses = request.MacAddresses,
+            CustomTerms = request.CustomTerms,
+        };
+        var result = SanitizedLogExporter.Build(new SanitizedLogExportInput(
+            request.Files, request.VisibleOnly, SelectedFile?.Name ?? "current log", request.VisibleLines, options, BuildKnownTerms()));
+        return (result.Ok, result.Text, result.Summary);
+    }
+
+    /// <summary>Known local and saved values that should not leak into a sanitized export even if they look like ordinary words.</summary>
+    private KnownLogTerms BuildKnownTerms()
+    {
+        var hosts = new List<string>();
+        var users = new List<string>();
+        var domains = new List<string>();
+        var names = new List<string>();
+        void AddHost(string? value)
+        {
+            var text = (value ?? "").Trim();
+            if (text.Length == 0) return;
+            if (IPAddress.TryParse(text.Trim('[', ']'), out _)) return; // IP addresses are handled by the IP option.
+            hosts.Add(text);
+        }
+        void AddAccount(string? value)
+        {
+            var text = (value ?? "").Trim();
+            if (text.Length == 0) return;
+            var slash = text.IndexOf('\\');
+            if (slash > 0)
+            {
+                domains.Add(text[..slash].Trim());
+                users.Add(text[(slash + 1)..].Trim());
+                return;
+            }
+            var at = text.IndexOf('@');
+            if (at > 0)
+            {
+                users.Add(text[..at].Trim());
+                domains.Add(text[(at + 1)..].Trim());
+            }
+            users.Add(text);
+        }
+        AddHost(Environment.MachineName);
+        AddHost(Dns.GetHostName());
+        users.Add(Environment.UserName);
+        domains.Add(Environment.UserDomainName);
+        foreach (var session in _hub.Store.Sessions)
+        {
+            names.Add(session.Name);
+            AddHost(session.Host);
+            var resolved = _hub.Settings.Resolve(session);
+            AddHost(resolved.GatewayHost);
+            AddAccount(resolved.Username);
+            if (!string.IsNullOrWhiteSpace(resolved.Domain)) domains.Add(resolved.Domain.Trim());
+        }
+        foreach (var folder in _hub.Store.Folders) names.Add(folder.Name);
+        foreach (var credential in _hub.Store.Credentials)
+        {
+            names.Add(credential.Name);
+            if (!string.IsNullOrWhiteSpace(credential.Domain)) domains.Add(credential.Domain.Trim());
+            AddAccount(string.IsNullOrWhiteSpace(credential.Domain) || (credential.Username?.Contains('\\') == true) || (credential.Username?.Contains('@') == true)
+                ? credential.Username
+                : credential.Domain + "\\" + credential.Username);
+        }
+        foreach (var known in _hub.Store.KnownHosts) AddHost(known.Host);
+        return new KnownLogTerms { HostNames = hosts, UserNames = users, Domains = domains, Names = names };
     }
 
     private static void OpenSaved(string path)

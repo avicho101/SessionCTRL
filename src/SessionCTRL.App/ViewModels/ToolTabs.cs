@@ -9,19 +9,35 @@ using SessionCTRL.Infrastructure.Storage;
 
 namespace SessionCTRL.App.ViewModels;
 
-/// <summary>One row of the Start page "Active sessions" panel: a live connection tab with quick actions.</summary>
+/// <summary>One row of the Start page "Active sessions" panel: a live connection tab or the running TFTP server with quick actions.</summary>
 public sealed class ActiveSessionRow
 {
     public ActiveSessionRow(TabViewModel tab) { Tab = tab; }
-    public TabViewModel Tab { get; }
-    public string Title => Tab.Title;
-    public string Subtitle => string.IsNullOrWhiteSpace(Tab.Subtitle) ? (Tab.Status?.Label ?? "") : $"{Tab.Subtitle} · {Tab.Status?.Label}";
-    public string StatusLabel => Tab.Status?.Label ?? "Active";
-    public ConnectionState? State => Tab.State;
-    public bool IsDetached => Tab.IsDetached;
+
+    private ActiveSessionRow(TftpService tftp) { Tftp = tftp; }
+
+    public static ActiveSessionRow ForTftp(TftpService tftp) => new(tftp);
+
+    public TabViewModel? Tab { get; }
+    public TftpService? Tftp { get; }
+    public bool IsTftp => Tftp != null;
+    public string Title => IsTftp ? "TFTP server" : Tab!.Title;
+    public string Subtitle => IsTftp
+        ? $"{Tftp!.StatusText} · Folder: {Tftp.RootFolder}"
+        : string.IsNullOrWhiteSpace(Tab!.Subtitle) ? (Tab.Status?.Label ?? "") : $"{Tab.Subtitle} · {Tab.Status?.Label}";
+    public string StatusLabel => IsTftp ? "Running" : Tab!.Status?.Label ?? "Active";
+    public ConnectionState? State => IsTftp ? ConnectionState.Connected : Tab!.State;
+    public string IconKey => IsTftp ? "Icon.Server" : Tab!.IconKey;
+    public bool IsDetached => !IsTftp && Tab!.IsDetached;
+    public bool CanDetach => !IsTftp;
     public string DetachLabel => IsDetached ? "Reattach" : "Detach";
     public string LocationLabel => IsDetached ? "Detached window" : "In main window";
     public string DetachToolTip => IsDetached ? "Move this session back into the main window as a tab" : "Move this session into its own window; the connection stays open";
+    public string GoToToolTip => IsTftp ? "Open the TFTP server tab" : "Bring this session to the front";
+    public string GoToAutomationName => IsTftp ? "Open TFTP server tab" : $"Go to {Title}";
+    public string DisconnectLabel => IsTftp ? "Stop server" : "Disconnect";
+    public string DisconnectToolTip => IsTftp ? "Stop the TFTP server" : "Disconnect this session (the tab stays open so you can reconnect)";
+    public string DisconnectAutomationName => IsTftp ? "Stop TFTP server" : $"Disconnect {Title}";
 }
 
 /// <summary>Start page: active sessions, recent sessions and the main entry points.</summary>
@@ -39,6 +55,11 @@ public sealed partial class WelcomeViewModel : TabViewModel
         hub.Store.Changed += (_, e) => { if (e.Kind == DataKind.Sessions) Hub.OnUi(Refresh); };
         _main.Tabs.CollectionChanged += (_, _) => SyncActiveSessions();
         _main.DetachedTabs.CollectionChanged += (_, _) => SyncActiveSessions();
+        hub.Tftp.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(TftpService.IsRunning) or nameof(TftpService.StatusText) or nameof(TftpService.IsBusy))
+                Hub.OnUi(RefreshActiveSessions);
+        };
         Refresh();
         SyncActiveSessions();
     }
@@ -79,17 +100,36 @@ public sealed partial class WelcomeViewModel : TabViewModel
         ActiveSessions.Clear();
         foreach (var t in _main.Tabs.Concat(_main.DetachedTabs).Where(t => t.IsConnectionTab && t.Status is { IsActive: true }))
             ActiveSessions.Add(new ActiveSessionRow(t));
+        if (_hub.Tftp.IsRunning) ActiveSessions.Add(ActiveSessionRow.ForTftp(_hub.Tftp));
         OnPropertyChanged(nameof(HasActiveSessions));
     }
 
-    [RelayCommand] private void GoToActive(ActiveSessionRow? row) { if (row != null) _main.ActivateTab(row.Tab); }
+    [RelayCommand] private void GoToActive(ActiveSessionRow? row)
+    {
+        if (row == null) return;
+        if (row.IsTftp) _main.OpenTftp();
+        else if (row.Tab != null) _main.ActivateTab(row.Tab);
+    }
     [RelayCommand] private void ToggleDetachActive(ActiveSessionRow? row)
     {
         if (row?.Tab is not { } tab) return;
         if (tab.IsDetached) _main.DockBack(tab);
         else _main.MoveToNewWindow(tab);
     }
-    [RelayCommand] private void DisconnectActive(ActiveSessionRow? row) { if (row != null) _main.DisconnectTab(row.Tab); }
+    [RelayCommand] private void DisconnectActive(ActiveSessionRow? row)
+    {
+        if (row == null) return;
+        if (row.IsTftp)
+        {
+            _hub.Fire(async () =>
+            {
+                await _hub.Tftp.StopAsync();
+                _hub.Notify.Info("TFTP server stopped");
+            });
+            return;
+        }
+        if (row.Tab != null) _main.DisconnectTab(row.Tab);
+    }
 
     public void Refresh()
     {

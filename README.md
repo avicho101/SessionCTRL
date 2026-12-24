@@ -3,7 +3,9 @@
 SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**, **SSH** and **SFTP/SCP** sessions in one tabbed workspace, with built-in **PowerShell consoles**, **network and Windows administration tools**, a **professional password vault** and visual **shortcuts**. Everything stays on your PC: no account, cloud service or telemetry, and secrets stay encrypted.
 
 **Website:** [sessionctrl.pages.dev](https://sessionctrl.pages.dev) — what SessionCTRL does, screenshots and feature tour.  
-**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.110.0**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.111.0**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+
+**New in 0.111.0:** **Export sanitized logs** from the Application logs tab — choose specific log files or only the visible/filtered lines and replace IP addresses, host/computer names, user names/domains/e-mails, session and credential names, paths/URLs, MAC addresses and any extra words with consistent numbered placeholders ([IP-1], [HOST-1], [USER-1]…) before sharing; and a running **TFTP server now appears in the Start page Active sessions section** with its address/port/folder, an Open action and Stop server.
 
 **New in 0.110.0:** **in-app Application logs viewer** — open *Application logs* from the Start page, *New* menu, command palette or Settings to read the redacted daily log files with live tail, text and level filters, copy and save; plus a **readable Services error** when WinRM produces PowerShell CLIXML output, with automatic SMB-agent fallback detection working on the cleaned message.
 
@@ -45,13 +47,13 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
 - Built-in tools: **Network tools** (ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN in one diagnostics page), a **TFTP server with a built-in GET/PUT client**, **Application logs** (in-app viewer for the redacted daily logs), and **fast SMB file copy** to, from or between Windows PCs with live destination path folder/share suggestions, SHA-256 verification, retry of failed files, recent path history and a Sync/mirror mode
 - **Ping monitor**: continuously ping several hosts or IP addresses in parallel (like many ping -t windows in one list), with live reply time, packet loss, min/max/average latency, consecutive-reply streak and a history strip per target, plus notifications when a host that was replying drops and when it recovers. **Per-task Direct or Proxy routing**: each target card shows and chooses its own route — **Direct · this PC** or **Proxy · via <proxy PC>** — so proxied and direct tasks can run concurrently without affecting each other, and each task's route is saved across restarts. A proxy PC runs pings over WinRM or over the SessionCTRL SMB agent (TCP 445 + administrator credentials), with automatic WinRM -> SMB agent fallback, and reply times, loss, history and drop/recovery alerts still appear here
 - **Services section**: lists and controls Windows services on this PC or a saved remote PC over **WinRM** or the **SMB remote agent** (TCP 445 + saved administrator password, no WinRM needed; Auto falls back from WinRM to the SMB agent), with an explicit LOCAL/REMOTE computer-name badge plus the transport used (*via WinRM* / *via SMB agent*) and search, status filters, details and Start/Stop/Restart
-- **Application logs viewer**: a dedicated in-app tab showing the redacted daily log files with live tail, text and level filters, copy/save and open-folder actions, plus a one-click *View application logs* link from Services errors and Settings › Advanced
+- **Application logs viewer**: a dedicated in-app tab showing the redacted daily log files with live tail, text and level filters, copy/save, **Export sanitized** (choose specific log files or visible lines and hide IP addresses, host names, users, names, paths/URLs, MAC addresses and custom words with numbered placeholders), open-folder actions, plus a one-click *View application logs* link from Services errors and Settings › Advanced
 - **PowerShell sessions section**: interactive ConPTY PowerShell consoles rendered with xterm.js and PSReadLine (colours, history, Tab completion menu, inline suggestions, Ctrl+C) plus an ISE-style script editor with PowerShell syntax highlighting, word completion (Ctrl+Space / Tab) and F5/F8 run; foldable quick-command categories, saved scripts, working-folder picker, embedded elevated sessions through UAC with no external PowerShell window, clear LOCAL/REMOTE location badges, and remote PowerShell from any session's context menu (elevated saved credential via the SessionCTRL SMB remote agent, non-elevated current user over WinRM)
 - **AD-UserStatus** (the Active Directory account inspector, built in as a workspace tab): account lookup with lockout/disabled/password state, who disabled it and when, lockout source computer, per-DC non-replicated values, signed-in console/RDP/SMB sessions and safe actions (unlock, enable, reset password, sign off); a domain-wide **Users with issues** scan (locked, expired passwords, disabled, long-idle sessions) with filtering, sorting and CSV export; an audit log and connection settings. The header has a live **English / עברית** switch with full right-to-left layout; self-test/demo modes are not included.
 - **Links and Shortcuts**: visual card deck for links, files, folders and PowerShell commands with captured page screenshots, favicons, and **categories** (assign a category in the editor, see its badge on the card and filter the deck by category); drag a real link from a browser's address bar or a Windows `.url` shortcut onto the page and it is recognized as a **Link** (UTF-16 browser drag formats, HTML anchors and `text/uri-list` are decoded correctly)
 
 ### Workspace, notifications and appearance
-- **Tray quick menu and Active sessions**: right-click the notification-area icon for active sessions, recent sessions, TFTP start/stop, Connect to… and Disconnect all; the Start page shows an **Active sessions** panel with live status and Go to / Detach / Disconnect actions for every connected tab
+- **Tray quick menu and Active sessions**: right-click the notification-area icon for active sessions, recent sessions, TFTP start/stop, Connect to… and Disconnect all; the Start page shows an **Active sessions** panel with live status and Go to / Detach / Disconnect actions for every connected tab — and, while the built-in **TFTP server** is running, a *TFTP server* row there showing its bind address/UDP port and folder with *Go to* (opens the TFTP tab) and *Stop server* actions
 - **Background notifications**: toasts (and an optional sound, on by default) when a background session drops, disconnects, reconnects or fails, and when a long transfer (15 s or more) finishes or fails
 - **Color schemes with scheme-aware panes**: the chosen scheme tints the session library sidebar, title bar, Start page hero banner and workspace together; eleven added schemes - the light schemes Sunrise, Rosewater, Glacier, Seafoam, Buttercream, Orchid, Cloud, Terracotta, Frost (white, grey & light blue, with blue accents) and **Pure White** (a crisp white workspace with near-white surfaces, light grey sidebar and ink-black accent) plus the dark **Monochrome** (black & white, all status and protocol colors in grayscale) - join Arctic, Sandstone, Mint, Pearl, Blossom, Lavender, Ocean and Sage as well as the built-in dark schemes, each with a matching accent and six curated swatches; *Use scheme accent* returns to the scheme default
 - **Font size:** *Settings → Appearance → Font size* enlarges or reduces interface text across the whole app — Smaller (90%), Normal (100%), Larger (115%) or Largest (130%) — applying instantly to the title bar, sidebar, lists, forms, dialogs and editors. Row and quick-list sizes scale too so text does not clip, and the terminal keeps its own font size.
@@ -75,6 +77,13 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
   <img src="docs/screenshots/ping-proxy-dialog.png" alt="Ping proxy PC dialog — run Proxy-routed ping tasks through another Windows PC over WinRM or the SMB agent" width="33%">
   <br>
   <em>Ping monitor — parallel pings with live latency, loss and history</em> &nbsp;·&nbsp; <em>Ping proxy PC (WinRM or SMB agent)</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/tftp-active-session.png" alt="Start page Active sessions section listing the running TFTP server with address, port, folder, Go to and Stop server" width="49%">
+  <img src="docs/screenshots/sanitized-log-export.png" alt="Export sanitized logs dialog with log file selection, sensitive-data categories and extra words to hide" width="49%">
+  <br>
+  <em>Active sessions — running TFTP server row</em> &nbsp;·&nbsp; <em>Export sanitized logs — file choices and categories to hide</em>
 </p>
 
 <p align="center">
@@ -492,6 +501,7 @@ A self-contained TFTP server (RFC 1350) for switches, phones, routers and boot l
 - **Listen address and port:** bind to all adapters or one adapter; standard port is 69/UDP.
 - **Uploads:** off by default. Uploads can be allowed and can optionally replace existing files.
 - **Start with SessionCTRL:** starts the server automatically at launch (a failure shows a toast that
+- **Active sessions row:** while the server is running it is listed in the Start page **Active sessions** card as *TFTP server* with a green running dot, its bind address/UDP port and folder, **Go to** (opens the TFTP tab) and **Stop server** (stops it; the row disappears immediately). Starting or stopping the server elsewhere updates the row live.
   opens this tab).
 - **Speed:** negotiates `blksize` up to 65464 bytes, RFC 7440 `windowsize` up to 16 blocks for
   downloads, and `tsize`/timeout options. Up to 32 transfers run at once.
@@ -634,10 +644,18 @@ services, errors and their stack/message details).
   and selected file from disk.
 - **Filters:** filter by text (message, category or level) and by level (All levels, Errors only, Warnings
   and errors, Info and above, Debug and above). Errors are red and warnings amber so problems stand out.
-- **Actions:** **Copy visible** puts the currently filtered lines on the clipboard, **Save as…** writes them
-  to a `.log`/`.txt` file, and **Open log folder** opens the folder in File Explorer. Logs stay in the data
-  folder (`logs\sessionctrl-YYYYMMDD.log`) for 14 days and are always redacted; passwords and tokens are
-  never written to them.
+- **Copy, save and sanitized export:** **Copy visible** puts the currently filtered lines on the clipboard,
+  **Save as…** writes them to a `.log`/`.txt` file, and **Open log folder** opens the folder in File Explorer.
+  **Export sanitized…** creates a shareable copy: choose one or more specific log files (All/None) or
+  *Only export the currently visible (filtered) lines*, pick which identifying data to replace — IP
+  addresses (IPv4/IPv6), host and computer names, user names/domains/e-mails, session/folder/credential
+  names, paths and URLs, MAC addresses — and add extra words or names to hide. Values become consistent
+  numbered placeholders (`[IP-1]`, `[HOST-1]`, `[USER-1]`, `[NAME-1]`, `[PATH-1]`, `[URL-1]`, `[MAC-1]`,
+  `[TERM-1]`) with the same value mapped to the same placeholder across the exported files; product
+  versions such as `SessionCTRL 0.111.0.0` stay readable. No original-to-placeholder mapping is included,
+  and a notification reports how many values were hidden by category. Logs stay in the data folder
+  (`logs\sessionctrl-YYYYMMDD.log`) for 14 days and are always redacted; passwords and tokens are never
+  written to them.
 
 ### AD-UserStatus (Active Directory account inspector)
 
@@ -1067,6 +1085,20 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       above, Debug and above): only matching lines remain. **Copy visible** copies the filtered lines,
       **Save as…** writes them to a file, **Open log folder** opens Explorer, and **Follow new lines**
       scrolls to the newest entry.
+- [ ] Start the TFTP server (*TFTP server & client* tab → **Start server**), switch to the Start page:
+      the **Active sessions** card shows a **TFTP server** row with the green running dot, status
+      *Running*, the bind address/UDP port and folder in the subtitle, **Go to** (opens the TFTP tab)
+      and **Stop server** (no Detach button). Click **Stop server** on that row: the row disappears and
+      the TFTP server stops; starting it again brings the row back.
+- [ ] Application logs — sanitized export: in **Application logs** click **Export sanitized…**. The
+      dialog lists the log files with the current file ticked; keep the defaults (or pick specific
+      files, or tick *Only export the currently visible (filtered) lines*) and click **Export…**, then
+      choose a path. Open the saved file: IP addresses, host names, user names/domains, session names,
+      paths/URLs and MAC addresses are replaced by numbered placeholders like `[IP-1]`/`[HOST-1]` with
+      the same value reusing the same number, product versions remain readable, no mapping/original
+      value is present, and the notification/audit log reports how many values were hidden. Test extra
+      words and turning one category off: those values are kept/removed accordingly, and cancelling or
+      selecting no files changes nothing.
 - [ ] On a saved remote PC with *Auto: WinRM, fall back to SMB agent*, make WinRM fail (for example
       WinRM not enabled or the target/credential cannot connect): the Services error banner shows a
       readable WinRM/connection explanation (never just `#< CLIXML`), includes the saved-password hint
