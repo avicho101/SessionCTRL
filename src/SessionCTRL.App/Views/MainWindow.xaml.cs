@@ -250,6 +250,36 @@ public partial class MainWindow : Window
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
     }
     private void OnCloseButton(object sender, RoutedEventArgs e) => Close();
+
+    private void OnTitleDragHandleMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left) return;
+        if (e.ClickCount == 2)
+        {
+            if (_vm.IsFullScreen) _vm.SetFullScreen(false);
+            else WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            e.Handled = true;
+            return;
+        }
+        if (e.ButtonState != MouseButtonState.Pressed) return;
+        try
+        {
+            if (WindowState == WindowState.Maximized)
+            {
+                // Dragging a maximized window restores it under the pointer, like the native title bar.
+                var mouse = e.GetPosition(this);
+                var ratio = ActualWidth > 0 ? Math.Clamp(mouse.X / ActualWidth, 0, 1) : 0.5;
+                var screen = PointToScreen(mouse);
+                var dpi = VisualTreeHelper.GetDpi(this);
+                WindowState = WindowState.Normal;
+                Left = screen.X / dpi.DpiScaleX - ActualWidth * ratio;
+                Top = screen.Y / dpi.DpiScaleY - Math.Min(mouse.Y, 24);
+            }
+            DragMove();
+        }
+        catch (InvalidOperationException) { }
+        e.Handled = true;
+    }
     private void OnExit(object sender, RoutedEventArgs e) => _vm.RequestExit();
 
     // =================================================================== full screen
@@ -417,6 +447,13 @@ public partial class MainWindow : Window
         NewMenu.IsOpen = true;
     }
 
+    private void OnToolsMenu(object sender, RoutedEventArgs e)
+    {
+        ToolsMenu.PlacementTarget = ToolsButton;
+        ToolsMenu.Placement = PlacementMode.Bottom;
+        ToolsMenu.IsOpen = true;
+    }
+
     private void BuildTemplatesMenu()
     {
         TemplatesMenu.Items.Clear();
@@ -468,6 +505,7 @@ public partial class MainWindow : Window
     private void OnOpenTftp(object sender, RoutedEventArgs e) => RunCommand("open.tftp");
     private void OnOpenSmbCopy(object sender, RoutedEventArgs e) => RunCommand("open.smbcopy");
     private void OnOpenLogs(object sender, RoutedEventArgs e) => RunCommand("open.logs");
+    private void OnOpenVault(object sender, RoutedEventArgs e) => _vm.OpenVaultTabCommand.Execute(null);
 
     private void RunCommand(string id)
     {

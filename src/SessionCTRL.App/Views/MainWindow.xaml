@@ -376,11 +376,33 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                        <Border Width="32" Height="32" CornerRadius="9" Background="{DynamicResource Brush.AccentSoft}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Margin="0,0,8,0" ToolTip="SessionCTRL color scheme">
-                            <Image Source="/Assets/LogoMark.png" Width="23" Height="23" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="SessionCTRL"/>
+                        <!-- The brand and the grip next to it are explicit move handles; double-click maximizes or restores. -->
+                        <Border Background="Transparent" CornerRadius="10" Padding="4,3,8,3" Margin="-4,0,0,0" Cursor="SizeAll"
+                                WindowChrome.IsHitTestVisibleInChrome="True" MouseLeftButtonDown="OnTitleDragHandleMouseDown"
+                                ToolTip="Drag to move the window. Double-click to maximize or restore." AutomationProperties.Name="SessionCTRL — drag to move window">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Width="32" Height="32" CornerRadius="9" Background="{DynamicResource Brush.AccentSoft}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Margin="0,0,8,0">
+                                    <Image Source="/Assets/LogoMark.png" Width="23" Height="23" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="SessionCTRL"/>
+                                </Border>
+                                <TextBlock Text="SessionCTRL" Style="{StaticResource Text.Brand}" FontSize="{DynamicResource Fs.15_5}" VerticalAlignment="Center"/>
+                            </StackPanel>
                         </Border>
-                        <TextBlock Text="SessionCTRL" Style="{StaticResource Text.Brand}" FontSize="{DynamicResource Fs.15_5}" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                        <Border Width="1" Height="20" Background="{DynamicResource Brush.Border}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <Button x:Name="TitleDragHandle" Width="28" Height="32" Margin="2,0,4,0" Cursor="SizeAll" Focusable="False"
+                                WindowChrome.IsHitTestVisibleInChrome="True" PreviewMouseLeftButtonDown="OnTitleDragHandleMouseDown"
+                                ToolTip="Drag to move the window. Double-click to maximize or restore." AutomationProperties.Name="Drag to move window">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="B" Background="Transparent" CornerRadius="8">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.Hover}"/></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <c:IconView Data="{StaticResource Icon.Grip}" Width="16" Height="16" Foreground="{DynamicResource Brush.TextFaint}"/>
+                        </Button>
+                        <Border Width="1" Height="20" Background="{DynamicResource Brush.Border}" Margin="2,0,8,0" VerticalAlignment="Center"/>
                         <c:IconButton Icon="{StaticResource Icon.Sidebar}" IconSize="18" Command="{Binding ToggleExplorerCommand}" WindowChrome.IsHitTestVisibleInChrome="True"
                                       ToolTip="Show or hide the session explorer (Ctrl+Shift+E)" AutomationProperties.Name="Toggle session explorer"/>
                         <Button x:Name="NewButton" Style="{StaticResource Button.Primary}" WindowChrome.IsHitTestVisibleInChrome="True" Margin="8,0,0,0" Padding="12,4" MinHeight="32" Height="32" Click="OnNewMenu" ToolTip="Create a session or folder, or import" AutomationProperties.Name="New">
@@ -479,14 +501,30 @@
                             </StackPanel>
                         </Border>
                         <c:IconButton Icon="{StaticResource Icon.Command}" IconSize="18" Command="{Binding ShowPaletteCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Command palette (Ctrl+K)" AutomationProperties.Name="Command palette"/>
-                        <c:IconButton Icon="{StaticResource Icon.PowerShell}" IconSize="18" Command="{Binding OpenPowerShellTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="PowerShell sessions" AutomationProperties.Name="PowerShell" Foreground="{DynamicResource Brush.Accent}"/>
-                        <c:IconButton Icon="{StaticResource Icon.Services}" IconSize="18" Command="{Binding OpenServicesTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Services on this PC or a remote PC" AutomationProperties.Name="Services"/>
-                        <c:IconButton Icon="{StaticResource Icon.AdUser}" IconSize="18" Command="{Binding OpenAdUserStatusTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="AD-UserStatus - Active Directory account inspector (lockout, password, sessions)" AutomationProperties.Name="AD-UserStatus"/>
-                        <c:IconButton Icon="{StaticResource Icon.Ping}" IconSize="18" Command="{Binding OpenPingTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Ping monitor - continuous ping to multiple hosts" AutomationProperties.Name="Ping monitor"/>
-                        <c:IconButton Icon="{StaticResource Icon.Globe}" IconSize="18" Command="{Binding OpenNetworkToolsTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Network tools — ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN" AutomationProperties.Name="Network tools"/>
-                        <c:IconButton Icon="{StaticResource Icon.Transfer}" IconSize="18" Command="{Binding OpenFolderSyncToolCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Folder sync / mirror jobs — preview and copy changed files one way" AutomationProperties.Name="Folder sync / mirror"/>
-                        <c:IconButton Icon="{StaticResource Icon.Bookmark}" IconSize="18" Command="{Binding OpenShortcutsTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Links and Shortcuts" AutomationProperties.Name="Links and Shortcuts"/>
-                        <c:IconButton Icon="{StaticResource Icon.Key}" IconSize="18" Command="{Binding OpenVaultTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Credentials, keys and known hosts" AutomationProperties.Name="Vault"/>
+                        <!-- Tools and workspaces live in one menu so the title bar stays uncluttered and easy to drag. -->
+                        <c:IconButton x:Name="ToolsButton" Icon="{StaticResource Icon.Template}" IconSize="17" WindowChrome.IsHitTestVisibleInChrome="True" Click="OnToolsMenu"
+                                      ToolTip="Tools and workspaces: PowerShell, Services, AD-UserStatus, Ping monitor, Network tools, Folder sync, Links and Shortcuts, Vault and Application logs" AutomationProperties.Name="Tools">
+                            <c:IconButton.Content>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Tools" VerticalAlignment="Center" FontWeight="Medium"/>
+                                    <c:IconView Data="{StaticResource Icon.ChevronDown}" Width="9" Height="9" Margin="4,1,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </c:IconButton.Content>
+                            <c:IconButton.ContextMenu>
+                                <ContextMenu x:Name="ToolsMenu">
+                                    <MenuItem Header="PowerShell sessions" Click="OnOpenPowerShell" c:Ui.Icon="{StaticResource Icon.PowerShell}"/>
+                                    <MenuItem Header="Services" Click="OnOpenServices" c:Ui.Icon="{StaticResource Icon.Services}"/>
+                                    <MenuItem Header="AD-UserStatus" Click="OnOpenAdUserStatus" c:Ui.Icon="{StaticResource Icon.AdUser}" ToolTip="Active Directory account inspector: lockout, password expiry, disabled users, sessions and domain-wide issue scans"/>
+                                    <MenuItem Header="Ping monitor" Click="OnOpenPing" c:Ui.Icon="{StaticResource Icon.Ping}"/>
+                                    <MenuItem Header="Network tools" Click="OnOpenNetworkTools" c:Ui.Icon="{StaticResource Icon.Globe}" ToolTip="Ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN in one diagnostics page"/>
+                                    <Separator/>
+                                    <MenuItem Header="Folder sync / mirror…" Click="OnOpenFolderSync" c:Ui.Icon="{StaticResource Icon.Transfer}" ToolTip="Copy new and changed files one way between a local folder and a server folder; preview first, optional mirror deletes"/>
+                                    <MenuItem Header="Links and Shortcuts" Click="OnOpenShortcuts" c:Ui.Icon="{StaticResource Icon.Bookmark}"/>
+                                    <MenuItem Header="Vault" Click="OnOpenVault" c:Ui.Icon="{StaticResource Icon.Key}" ToolTip="Credentials, keys and known hosts"/>
+                                    <MenuItem Header="Application logs" Click="OnOpenLogs" c:Ui.Icon="{StaticResource Icon.Notes}" ToolTip="In-app application log viewer (redacted, live, sanitized export)"/>
+                                </ContextMenu>
+                            </c:IconButton.ContextMenu>
+                        </c:IconButton>
                         <c:IconButton Icon="{StaticResource Icon.Home}" IconSize="18" Command="{Binding OpenStartTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Start page (Home)" AutomationProperties.Name="Start page"/>
                         <c:IconButton Icon="{StaticResource Icon.Settings}" IconSize="18" Command="{Binding OpenSettingsTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Settings (Ctrl+,)" AutomationProperties.Name="Settings" Margin="0,0,8,0"/>
                         <Border Width="1" Height="22" Background="{DynamicResource Brush.Border}" Margin="4,0,6,0" VerticalAlignment="Center"/>

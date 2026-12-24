@@ -3,7 +3,9 @@
 SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**, **SSH** and **SFTP/SCP** sessions in one tabbed workspace, with built-in **PowerShell consoles**, **network and Windows administration tools**, a **professional password vault** and visual **shortcuts**. Everything stays on your PC: no account, cloud service or telemetry, and secrets stay encrypted.
 
 **Website:** [sessionctrl.pages.dev](https://sessionctrl.pages.dev) — what SessionCTRL does, screenshots and feature tour.  
-**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.111.0**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.112.0**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+
+**New in 0.112.0:** **cleaner title bar with clear window-move handles** — the eleven workspace/tool shortcut icons on the right are consolidated into one **Tools** menu (PowerShell, Services, AD-UserStatus, Ping monitor, Network tools, Folder sync, Links and Shortcuts, Vault, Application logs), leaving much more free space at the top; the SessionCTRL brand area and a visible grip handle next to it are explicit drag regions (**drag to move**, **double-click to maximize/restore**, and dragging a maximized window restores it under the pointer).
 
 **New in 0.111.0:** **Export sanitized logs** from the Application logs tab — choose specific log files or only the visible/filtered lines and replace IP addresses, host/computer names, user names/domains/e-mails, session and credential names, paths/URLs, MAC addresses and any extra words with consistent numbered placeholders ([IP-1], [HOST-1], [USER-1]…) before sharing; and a running **TFTP server now appears in the Start page Active sessions section** with its address/port/folder, an Open action and Stop server.
 
@@ -37,6 +39,7 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
 - **Wake-on-LAN**: optional MAC address per session; **Wake PC and connect** sends the magic packet and connects as soon as the host answers
 - **Quick Reconnect** button on the title of any tab whose session is disconnected or failed
 - **Detachable tabs** for SSH terminals, file browsers and Remote Desktop, plus **full screen sessions** on the current or any other display, with an auto-hiding bar. Full screen never drops an RDP session: it resizes live when the server supports it and otherwise scales the picture
+- **Uncluttered title bar with explicit move handles:** workspace and tool shortcuts (PowerShell sessions, Services, AD-UserStatus, Ping monitor, Network tools, Folder sync / mirror, Links and Shortcuts, Vault and Application logs) live in one **Tools** dropdown next to the command palette, Start page and Settings icons, so the right side no longer fills with icons. The SessionCTRL logo/wordmark area and a visible grip handle right beside it are dedicated drag handles: drag them to move the window, double-click to maximize or restore, and dragging while maximized restores the window under the pointer. The remaining space around Quick connect is also draggable caption area.
 - **Tear-off tabs and saved detached windows**: drag a session tab out of the tab strip to detach it at the pointer; drag the detached window's header back onto the main window to reattach it. Detached windows remember their position, size and session across restarts
 - **Two-screen extended mode for RDP**: true multi-monitor RDP inside SessionCTRL's full screen, where each connected display becomes its own extended remote monitor (toolbar button when 2+ displays are attached, display menus, and a per-session *Open on all displays (extended)* setting). Using two-screen mode remembers it for that session, so the next connect opens on both displays directly
 - **RDP “Send keys” menu**: one-click Ctrl+Alt+Del, Ctrl+Esc, Alt+Tab, Alt+Shift+Tab, Windows key, Win+D, Win+E, Win+R and Print Screen sent straight to the remote session
@@ -77,6 +80,12 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
   <img src="docs/screenshots/ping-proxy-dialog.png" alt="Ping proxy PC dialog — run Proxy-routed ping tasks through another Windows PC over WinRM or the SMB agent" width="33%">
   <br>
   <em>Ping monitor — parallel pings with live latency, loss and history</em> &nbsp;·&nbsp; <em>Ping proxy PC (WinRM or SMB agent)</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/clean-title-bar.png" alt="SessionCTRL 0.112 title bar with drag grip handle, brand move area, Quick connect and a single Tools menu instead of many tool icons" width="92%">
+  <br>
+  <em>Clean title bar — explicit grip and brand drag area, one Tools menu, and free draggable space around Quick connect</em>
 </p>
 
 <p align="center">
@@ -845,6 +854,7 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       never answers times out after two minutes with a hint.
 - [ ] Session library sidebar: the header shows the session/folder/active overview and *saved* count; New session, New folder and Import buttons work; search shows the Ctrl+F hint and protocol chips, favorite/connected toggles and the *All tags* tag picker filter the list. Favorites and Recent cards show count badges, collapse/expand with a rotating chevron, scroll after two rows, and the Workspace tree keeps its folder count pills, folder tiles, two-line session rows, favorite stars and status dots. Selecting a row shows the accent border; a search with no matches shows the friendly empty state and *Clear filters* resets everything.
 - [ ] Window chrome: the minimize, maximize/restore and close buttons in the top-right corner are large rounded hover targets with crisp, clearly visible icons; maximizing swaps the square for the overlapping-windows restore glyph and restores cleanly.
+- [ ] Title bar move handles and Tools menu: the right side of the title bar shows only Command palette, **Tools**, Start page and Settings icons plus the window buttons (no scattered tool icons). Drag the visible grip handle or the SessionCTRL logo/wordmark: the window moves; double-click either to maximize and double-click again to restore; dragging while maximized restores the window under the pointer. Click **Tools**: the dropdown lists PowerShell sessions, Services, AD-UserStatus, Ping monitor, Network tools, Folder sync / mirror, Links and Shortcuts, Vault and Application logs, and each entry opens its tab (for example Vault and Application logs). The free space around Quick connect can also be dragged like a native title bar.
 - [ ] Close SessionCTRL with tabs open, reopen it: the tabs, layout and window position come back.
 - [ ] Disconnect a session tab: a Reconnect button appears on its tab title next to Close; clicking it
       reconnects that tab directly (also for RDP and file browser tabs, failed or idle sessions).
