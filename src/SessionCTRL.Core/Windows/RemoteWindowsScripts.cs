@@ -225,6 +225,19 @@ public static class RemoteWindowsScripts
                 finally { WTSFreeMemory(buffer); }
             }
 
+            private static bool DomainsMatch(string target, string actual)
+            {
+                target = (target ?? "").Trim();
+                actual = (actual ?? "").Trim();
+                if (target.Length == 0 || target == "." || actual.Length == 0) return true;
+                if (string.Equals(target, actual, StringComparison.OrdinalIgnoreCase)) return true;
+                string targetShort = target.Split('.')[0];
+                string actualShort = actual.Split('.')[0];
+                return string.Equals(target, actualShort, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(targetShort, actual, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(targetShort, actualShort, StringComparison.OrdinalIgnoreCase);
+            }
+
             public static string SignOutRdpUser(string target)
             {
                 string text = (target ?? "").Trim();
@@ -252,9 +265,7 @@ public static class RemoteWindowsScripts
                         string user = QueryString(s.SessionId, 5);
                         if (!string.Equals(user, targetUser, StringComparison.OrdinalIgnoreCase)) continue;
                         string domain = QueryString(s.SessionId, 7);
-                        if (targetDomain.Length > 0 && targetDomain != "." && domain.Length > 0
-                            && !string.Equals(targetDomain, domain, StringComparison.OrdinalIgnoreCase)
-                            && !string.Equals(targetDomain, domain.Split('.')[0], StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!DomainsMatch(targetDomain, domain)) continue;
                         if (!WTSLogoffSession(IntPtr.Zero, s.SessionId, false))
                         {
                             int err = Marshal.GetLastWin32Error();

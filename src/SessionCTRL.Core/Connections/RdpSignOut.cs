@@ -76,10 +76,25 @@ public static class RdpSessionAccount
         var actualUser = (sessionUser ?? "").Trim();
         if (user.Length == 0 || actualUser.Length == 0) return false;
         if (!string.Equals(user, actualUser, StringComparison.OrdinalIgnoreCase)) return false;
-        var actualDomain = (sessionDomain ?? "").Trim();
-        if (domain == null || domain == "." || actualDomain.Length == 0) return true;
-        return string.Equals(domain, actualDomain, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(domain, actualDomain.Split('.')[0], StringComparison.OrdinalIgnoreCase);
+        return DomainsMatch(domain, sessionDomain);
+    }
+
+    /// <summary>
+    /// True when the target domain and the session domain refer to the same domain. WTS reports the NetBIOS
+    /// domain (for example "SDB") while an RDP sign-in account often carries the DNS domain ("sdb.local") or a
+    /// UPN ("user@sdb.local"); compare the short name on both sides so both forms match.
+    /// </summary>
+    public static bool DomainsMatch(string? targetDomain, string? sessionDomain)
+    {
+        var target = (targetDomain ?? "").Trim();
+        var actual = (sessionDomain ?? "").Trim();
+        if (target.Length == 0 || target == "." || actual.Length == 0) return true;
+        if (string.Equals(target, actual, StringComparison.OrdinalIgnoreCase)) return true;
+        var targetShort = target.Split('.')[0];
+        var actualShort = actual.Split('.')[0];
+        return string.Equals(target, actualShort, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(targetShort, actual, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(targetShort, actualShort, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Windows names a Remote Desktop session's window station "RDP-Tcp#N"; console sessions are not RDP.</summary>

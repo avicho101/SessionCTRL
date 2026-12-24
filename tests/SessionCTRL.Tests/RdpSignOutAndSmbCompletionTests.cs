@@ -58,6 +58,14 @@ public class RdpSignOutTests
         Assert.False(RdpSessionAccount.Matches(@"OTHER\alice", "alice", "CORP"));
         Assert.False(RdpSessionAccount.Matches("bob", "alice", "CORP"));
         Assert.True(RdpSessionAccount.Matches("alice@corp.example", "alice", "corp.example"));
+        // WTS reports the NetBIOS domain while the RDP account may carry the DNS domain or a UPN.
+        Assert.True(RdpSessionAccount.Matches(@"sdb.local\j000018", "j000018", "SDB"));
+        Assert.True(RdpSessionAccount.Matches("j000018@sdb.local", "j000018", "SDB"));
+        Assert.True(RdpSessionAccount.Matches(@"SDB\j000018", "j000018", "sdb.local"));
+        Assert.True(RdpSessionAccount.Matches(@"sdb.local\j000018", "j000018", ""));
+        Assert.True(RdpSessionAccount.DomainsMatch("sdb.local", "SDB"));
+        Assert.False(RdpSessionAccount.DomainsMatch("other.local", "SDB"));
+        Assert.False(RdpSessionAccount.Matches(@"other.local\j000018", "j000018", "SDB"));
         Assert.True(RdpSessionAccount.IsRemoteDesktopStation("RDP-Tcp#0"));
         Assert.False(RdpSessionAccount.IsRemoteDesktopStation("Console"));
         Assert.False(RdpSessionAccount.IsRemoteDesktopStation(""));
@@ -71,6 +79,7 @@ public class RdpSignOutTests
         Assert.Contains("ProtectedData]::Unprotect", script);
         Assert.Contains(@"-ArgumentList 'CORP\o''brien'", script);
         Assert.Contains("WTSLogoffSession", script);
+        Assert.Contains("DomainsMatch", script);
         Assert.Contains("StartsWith(\"RDP\"", script);
         Assert.Contains("Remove-PSSession", script);
         Assert.DoesNotContain("-ArgumentList 'CORP\\o'brien'", script);
@@ -89,6 +98,7 @@ public class RdpSignOutTests
         Assert.Contains("op == \"logoff\"", source);
         Assert.Contains("SignOutRdpUser", source);
         Assert.Contains("WTSLogoffSession", source);
+        Assert.Contains("DomainsMatch", source);
         Assert.Contains("StartsWith(\"RDP\"", source);
         Assert.Contains("JsonText.GetString(request, \"user\")", source);
     }
