@@ -13,7 +13,8 @@ public static class PingProxyScripts
     public static string BuildWinRmPingScript()
     {
         var entropy = string.Join(",", RemoteWindowsScripts.CredentialEntropy);
-        return Script.Replace("__ENTROPY__", entropy, StringComparison.Ordinal);
+        return Script.Replace("__ENTROPY__", entropy, StringComparison.Ordinal)
+                     .Replace("__PROTECTED_DATA__", RemoteWindowsScripts.ProtectedDataBootstrap, StringComparison.Ordinal);
     }
 
     public static string WriteWinRmPingScript(string tempDir)
@@ -36,7 +37,7 @@ public static class PingProxyScripts
         try {
           $__scSession = $null
           if ($__scBlob -ne '') {
-            Add-Type -AssemblyName System.Security.Cryptography.ProtectedData -ErrorAction SilentlyContinue
+            __PROTECTED_DATA__
             $__scBlobBytes = [IO.File]::ReadAllBytes($__scBlob)
             $__scEntropy = [byte[]]@(__ENTROPY__)
             $__scJson = [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect($__scBlobBytes, $__scEntropy, [Security.Cryptography.DataProtectionScope]::CurrentUser)) | ConvertFrom-Json

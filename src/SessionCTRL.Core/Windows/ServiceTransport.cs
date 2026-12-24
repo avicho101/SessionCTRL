@@ -45,6 +45,7 @@ public static class ServiceTransport
             || e.Contains("timed out", StringComparison.Ordinal) || e.Contains("actively refused", StringComparison.Ordinal)
             || e.Contains("no connection could be made", StringComparison.Ordinal) || e.Contains("the winrm client", StringComparison.Ordinal)
             || e.Contains("powershell remoting", StringComparison.Ordinal) || e.Contains("could not start powershell", StringComparison.Ordinal)
+            || e.Contains("cannot add type", StringComparison.Ordinal)
             || e.Contains("network path", StringComparison.Ordinal)) return true;
         return false;
     }

@@ -3,7 +3,9 @@
 SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**, **SSH** and **SFTP/SCP** sessions in one tabbed workspace, with built-in **PowerShell consoles**, **network and Windows administration tools**, a **professional password vault** and visual **shortcuts**. Everything stays on your PC: no account, cloud service or telemetry, and secrets stay encrypted.
 
 **Website:** [sessionctrl.pages.dev](https://sessionctrl.pages.dev) — what SessionCTRL does, screenshots and feature tour.  
-**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.114.2**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.114.3**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+
+**New in 0.114.3:** **RDP Sign out and remote Services work on Windows PowerShell 5.1** — fixed the credential bootstrap error *"Cannot add type. One or more required assemblies are missing."* that could break remote WinRM scripts on PCs without PowerShell 7. Windows PowerShell 5.1 has no `System.Security.Cryptography.ProtectedData` assembly (`ProtectedData` lives in `System.Security`), so the helper now checks for the type and loads `System.Security` first, falling back to the PowerShell 7 assembly name, without weakening `$ErrorActionPreference = 'Stop'`. Applied to **RDP Sign out**, **remote Services** (list/start/stop/restart), elevated remote PowerShell and the WinRM ping proxy. A failed local PowerShell script preparation is also treated as a WinRM connectivity error, so **Auto** can still fall back to the SMB remote agent.
 
 **New in 0.114.2:** **selected hosts are easier to read** — clicking a session in the left pane now enlarges its name and every line of its expanded details (IP/host address in larger monospace, state, protocol, device, folder, tags and notes); Favorites and Recent cards temporarily grow just enough to show the full enlarged details without clipping, then return to their compact height when another row is selected.
 
@@ -331,7 +333,9 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
   `WTSLogoffSession` only for the matching RDP session (never a console session), through WinRM with
   automatic fallback to the SessionCTRL SMB agent (or directly with the local WTS API when the host is
   this PC). The password is kept only in memory for the active connection and cleared on disconnect,
-  discard and dispose.
+  discard and dispose. The WinRM helper loads DPAPI `ProtectedData` correctly on both Windows PowerShell
+  5.1 and PowerShell 7 (plus other WinRM scripts: remote Services, elevated remote PowerShell and the
+  ping proxy).
 - **Wake-on-LAN.** Each session can store an optional MAC address (Edit session → Wake-on-LAN MAC
   address; formats like `AA:BB:CC:DD:EE:FF`, `AA-BB-CC-DD-EE-FF`, `AABB.CCDD.EEFF` or plain hex
   are accepted and normalized). The explorer context menu, the command palette
@@ -647,7 +651,9 @@ a saved session → *Open Services* to start on that remote computer. The header
   PowerShell stderr is decoded from CLIXML (progress records such as *Preparing modules for first use* are
   ignored) so a failed remote load shows the real WinRM/SMB error instead of `#< CLIXML`, the connectivity
   check sees the real message and the Auto fallback to the SMB agent runs when appropriate; the banner also
-  has a **View application logs** button.
+  has a **View application logs** button. Loading of the DPAPI credential helper works on Windows
+  PowerShell 5.1 as well as PowerShell 7, and a local script-preparation failure such as *Cannot add type*
+  is treated as a WinRM connectivity error so Auto can try the SMB agent.
 - **Details and actions:** selecting a service shows its description and Start/Stop/Restart buttons;
   right-click a service row for the same Start/Stop/Restart options and Refresh list. Stop and Restart ask
   for confirmation; after an action the list refreshes and the status is shown in a notification. Local

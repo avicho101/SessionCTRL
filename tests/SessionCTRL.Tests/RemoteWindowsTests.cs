@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using SessionCTRL.Core.Windows;
 using SessionCTRL.Infrastructure.Windows;
 
@@ -23,6 +25,55 @@ public class RemoteWindowsTests
         Assert.DoesNotContain("ProtectedData", nonElevated);
         Assert.Contains("non-elevated (current Windows user)", nonElevated);
         Assert.Contains("Enter-PSSession -Session $global:__SessionCtrlRemote", nonElevated);
+    }
+
+    [Fact]
+    public void CredentialScriptsLoadProtectedDataOnWindowsPowerShell51AndFallBackToSmb()
+    {
+        var list = RemoteWindowsScripts.BuildListServicesScript("10.0.0.5", @"C:\temp\cred.bin");
+        var action = RemoteWindowsScripts.BuildServiceActionScript("10.0.0.5", @"C:\temp\cred.bin", "Spooler", "restart");
+        var signOut = RemoteWindowsScripts.BuildSignOutScript("10.0.0.5", @"C:\temp\cred.bin", @"CORP\alice");
+        var remoteConsole = RemoteWindowsScripts.BuildRemotePowerShellScript("10.0.0.5", "PC05", elevated: true, @"C:\temp\cred.bin");
+        var ping = PingProxyScripts.BuildWinRmPingScript();
+        foreach (var script in new[] { list, action, signOut, remoteConsole, ping })
+        {
+            Assert.Contains(RemoteWindowsScripts.ProtectedDataBootstrap, script);
+            Assert.DoesNotContain("Add-Type -AssemblyName System.Security.Cryptography.ProtectedData -ErrorAction SilentlyContinue", script);
+        }
+
+        // A local PowerShell script-preparation failure (not a remote service error) should let Auto try the SMB agent.
+        const string addTypeError = "Cannot add type. One or more required assemblies are missing.";
+        Assert.True(ServiceTransport.IsWinRmConnectivityError(addTypeError));
+        Assert.True(ServiceTransport.ShouldFallbackToSmbAgent(ServiceTransportPreference.Auto, hasSavedCredential: true, addTypeError));
+
+        // Windows PowerShell 5.1 has no System.Security.Cryptography.ProtectedData assembly; the bootstrap must load
+        // the type from System.Security and decrypt a real RemoteCredentialFile blob on PS 5.1.
+        var windowsPowerShell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
+        Assert.True(File.Exists(windowsPowerShell), "Inbox Windows PowerShell 5.1 is expected on Windows.");
+        using var dir = new TempDir("ps51-protecteddata");
+        var blob = RemoteCredentialFile.Write(dir.Path, @"CORP\alice", "p@ss'word");
+        var probe = "$ErrorActionPreference = 'Stop'\n" + RemoteWindowsScripts.ProtectedDataBootstrap + "\n" +
+            $"$b = [IO.File]::ReadAllBytes('{blob.Replace("'", "''")}')\n" +
+            $"$j = [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect($b, [byte[]]({string.Join(",", RemoteWindowsScripts.CredentialEntropy)}), [Security.Cryptography.DataProtectionScope]::CurrentUser)) | ConvertFrom-Json\n" +
+            "[Console]::Out.WriteLine([string]$j.u + '|' + [string]$j.p)\n";
+        var psi = new ProcessStartInfo
+        {
+            FileName = windowsPowerShell,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(probe)) })
+            psi.ArgumentList.Add(arg);
+        using var proc = Process.Start(psi)!;
+        var stdout = proc.StandardOutput.ReadToEnd();
+        var stderr = proc.StandardError.ReadToEnd();
+        Assert.True(proc.WaitForExit(15000), "Windows PowerShell 5.1 bootstrap probe timed out.");
+        Assert.True(proc.ExitCode == 0, "Windows PowerShell 5.1 bootstrap failed: " + stderr);
+        Assert.Equal(@"CORP\alice|p@ss'word", stdout.Trim());
     }
 
     [Fact]

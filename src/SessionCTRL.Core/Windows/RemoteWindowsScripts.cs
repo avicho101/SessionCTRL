@@ -28,6 +28,14 @@ public static class RemoteWindowsScripts
     public const string DefaultWinRmPort = "5985";
     public static readonly byte[] CredentialEntropy = Encoding.UTF8.GetBytes("SessionCTRL.RemoteWindows.Credential.v1");
 
+    /// <summary>
+    /// Loads the DPAPI ProtectedData type on both Windows PowerShell 5.1 and PowerShell 7. Windows PowerShell 5.1
+    /// has no assembly named System.Security.Cryptography.ProtectedData (the type lives in System.Security), and a
+    /// failing Add-Type aborts the script even under -ErrorAction SilentlyContinue when $ErrorActionPreference is Stop.
+    /// </summary>
+    public const string ProtectedDataBootstrap =
+        "if ($null -eq ('System.Security.Cryptography.ProtectedData' -as [type])) { try { Add-Type -AssemblyName System.Security -ErrorAction Stop } catch { Add-Type -AssemblyName System.Security.Cryptography.ProtectedData -ErrorAction Stop } }";
+
     public static string PsQuote(string? value) => "'" + (value ?? "").Replace("'", "''") + "'";
 
     private static string DoubleQuoteText(string? value) => (value ?? "").Replace("`", "``").Replace("\"", "`\"").Replace("$", "`$");
@@ -36,7 +44,7 @@ public static class RemoteWindowsScripts
 
     private static void AppendCredentialBootstrap(StringBuilder sb, string blobPath, string sessionVariable, string host)
     {
-        sb.AppendLine("Add-Type -AssemblyName System.Security.Cryptography.ProtectedData -ErrorAction SilentlyContinue");
+        sb.AppendLine(ProtectedDataBootstrap);
         sb.AppendLine($"$__scBlob = [IO.File]::ReadAllBytes({PsQuote(blobPath)})");
         sb.AppendLine($"$__scJson = [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect($__scBlob, {EntropyLiteral()}, [Security.Cryptography.DataProtectionScope]::CurrentUser)) | ConvertFrom-Json");
         sb.AppendLine("$__scSec = ConvertTo-SecureString ([string]$__scJson.p) -AsPlainText -Force");
