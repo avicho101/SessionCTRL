@@ -83,6 +83,16 @@ public class DeviceIdentificationTests
         Assert.Null(DeviceIdentification.IconKey(SessionDeviceKind.None, DetectedDeviceKind.None, ConnectionProtocol.Rdp));
         Assert.Equal("", DeviceIdentification.Label(SessionDeviceKind.None, DetectedDeviceKind.Cisco));
 
+        // Short details-row names stay concise and follow the same manual/auto resolution.
+        Assert.Equal("", DeviceIdentification.Summary(SessionDeviceKind.Auto, DetectedDeviceKind.None, ConnectionProtocol.Ssh));
+        Assert.Equal("Cisco router / switch", DeviceIdentification.Summary(SessionDeviceKind.Auto, DetectedDeviceKind.Cisco, ConnectionProtocol.Ssh));
+        Assert.Equal("Windows machine", DeviceIdentification.Summary(SessionDeviceKind.Auto, DetectedDeviceKind.None, ConnectionProtocol.Rdp));
+        Assert.Equal("Linux machine", DeviceIdentification.Summary(SessionDeviceKind.Auto, DetectedDeviceKind.Linux, ConnectionProtocol.Ssh));
+        Assert.Equal("Cisco switch", DeviceIdentification.Summary(SessionDeviceKind.CiscoSwitch, DetectedDeviceKind.Cisco, ConnectionProtocol.Ssh));
+        Assert.Equal("Cisco router", DeviceIdentification.Summary(SessionDeviceKind.CiscoRouter, DetectedDeviceKind.None, ConnectionProtocol.Ssh));
+        Assert.Equal("Windows machine", DeviceIdentification.Summary(SessionDeviceKind.Windows, DetectedDeviceKind.Linux, ConnectionProtocol.Ssh));
+        Assert.Equal("", DeviceIdentification.Summary(SessionDeviceKind.None, DetectedDeviceKind.Cisco, ConnectionProtocol.Ssh));
+
         Assert.Contains("Cisco", DeviceIdentification.DetectedText(DetectedDeviceKind.Cisco));
         Assert.Contains("Windows", DeviceIdentification.DetectedText(DetectedDeviceKind.Windows));
         Assert.Contains("Linux", DeviceIdentification.DetectedText(DetectedDeviceKind.Linux));

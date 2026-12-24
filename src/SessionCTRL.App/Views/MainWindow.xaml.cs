@@ -24,6 +24,7 @@ public partial class MainWindow : Window
 
     private readonly MainViewModel _vm;
     private readonly Dictionary<TabViewModel, DetachedWindow> _detached = new();
+    private bool _syncingExplorerSelection;
     private ToastWindow? _toasts;
     private LockWindow? _lockWindow;
     private bool _closingConfirmed;
@@ -527,12 +528,66 @@ public partial class MainWindow : Window
 
     private void OnTreeSelectionChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
-        if (e.NewValue is ExplorerNode n) Explorer.SelectedNode = n;
+        if (e.NewValue is not ExplorerNode n || _syncingExplorerSelection) return;
+        Explorer.SelectedNode = n;
+        // Only the clicked row expands its details: clear selections in the quick lists.
+        _syncingExplorerSelection = true;
+        try
+        {
+            if (FavoritesList.SelectedItem != null) FavoritesList.SelectedItem = null;
+            if (RecentList.SelectedItem != null) RecentList.SelectedItem = null;
+            if (ResultsList.SelectedItem != null) ResultsList.SelectedItem = null;
+        }
+        finally { _syncingExplorerSelection = false; }
+        if (n is SessionNode)
+        {
+            // The clicked row expands its details below; keep the whole expanded row visible in the tree.
+            Dispatcher.BeginInvoke(() =>
+            {
+                foreach (var item in FindVisualChildren<TreeViewItem>(Tree))
+                {
+                    if (item.IsSelected) { item.BringIntoView(); break; }
+                }
+            }, DispatcherPriority.Background);
+        }
     }
 
     private void OnQuickListSelection(object sender, SelectionChangedEventArgs e)
     {
-        if (sender is ListBox { SelectedItem: SessionNode n }) Explorer.SelectedNode = n;
+        if (_syncingExplorerSelection || sender is not ListBox { SelectedItem: SessionNode n } list) return;
+        Explorer.SelectedNode = n;
+        _syncingExplorerSelection = true;
+        try
+        {
+            ClearTreeSelection();
+            if (!ReferenceEquals(list, FavoritesList) && FavoritesList.SelectedItem != null) FavoritesList.SelectedItem = null;
+            if (!ReferenceEquals(list, RecentList) && RecentList.SelectedItem != null) RecentList.SelectedItem = null;
+            if (ResultsList.SelectedItem != null) ResultsList.SelectedItem = null;
+        }
+        finally { _syncingExplorerSelection = false; }
+        // The selected quick row expands to show its details; keep the whole row visible.
+        Dispatcher.BeginInvoke(() => list.ScrollIntoView(n), DispatcherPriority.Background);
+    }
+
+    private void OnResultsListSelection(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingExplorerSelection || ResultsList.SelectedItem is not SessionNode) return;
+        _syncingExplorerSelection = true;
+        try
+        {
+            ClearTreeSelection();
+            if (FavoritesList.SelectedItem != null) FavoritesList.SelectedItem = null;
+            if (RecentList.SelectedItem != null) RecentList.SelectedItem = null;
+        }
+        finally { _syncingExplorerSelection = false; }
+    }
+
+    private void ClearTreeSelection()
+    {
+        foreach (var item in FindVisualChildren<TreeViewItem>(Tree))
+        {
+            if (item.IsSelected) item.IsSelected = false;
+        }
     }
 
     private static T? FindAncestor<T>(DependencyObject? d) where T : DependencyObject
@@ -754,6 +809,17 @@ public partial class MainWindow : Window
             if (FindVisualChild<T>(child) is { } nested) return nested;
         }
         return null;
+    }
+
+    private static IEnumerable<T> FindVisualChildren<T>(DependencyObject parent) where T : DependencyObject
+    {
+        var count = VisualTreeHelper.GetChildrenCount(parent);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match) yield return match;
+            foreach (var nested in FindVisualChildren<T>(child)) yield return nested;
+        }
     }
 
     /// <summary>Shows an accent insertion line above or below the session row under the pointer while dragging.</summary>

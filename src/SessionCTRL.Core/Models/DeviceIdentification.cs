@@ -168,6 +168,18 @@ public static class DeviceIdentification
             _ => "",
         };
 
+    /// <summary>Short device name used in the expanded session details row.</summary>
+    public static string Summary(SessionDeviceKind setting, DetectedDeviceKind detected, ConnectionProtocol protocol)
+        => Resolve(setting, detected, protocol) switch
+        {
+            DeviceBadgeKind.CiscoRouter => "Cisco router",
+            DeviceBadgeKind.CiscoSwitch => "Cisco switch",
+            DeviceBadgeKind.Cisco => "Cisco router / switch",
+            DeviceBadgeKind.Windows => "Windows machine",
+            DeviceBadgeKind.Linux => "Linux machine",
+            _ => "",
+        };
+
     /// <summary>Label for a detected device, shown in the editor under the device selector.</summary>
     public static string DetectedText(DetectedDeviceKind detected) => detected switch
     {

@@ -72,7 +72,29 @@ public sealed partial class SessionNode : ExplorerNode
     public bool HasDeviceIcon => DeviceIconKey != null;
     public string DeviceIconBrushKey => DeviceIdentification.BrushKey(Session.DeviceKind, Session.DetectedDevice, Session.Protocol);
     public string DeviceLabel => DeviceIdentification.Label(Session.DeviceKind, Session.DetectedDevice, Session.Protocol);
+    public string DeviceSummary => DeviceIdentification.Summary(Session.DeviceKind, Session.DetectedDevice, Session.Protocol);
     public string TagsText => string.Join("  ", Session.Tags.Select(t => "#" + t));
+    public string ProtocolText => Session.Protocol switch
+    {
+        ConnectionProtocol.Rdp => "Remote Desktop (RDP)",
+        ConnectionProtocol.Sftp => "SFTP / SCP",
+        _ => "SSH",
+    };
+
+    /// <summary>Secondary details shown under a session row when it is selected: protocol, device, folder, tags and notes.</summary>
+    public string DetailsMeta
+    {
+        get
+        {
+            var parts = new List<string> { ProtocolText };
+            if (!string.IsNullOrWhiteSpace(DeviceSummary)) parts.Add(DeviceSummary);
+            if (!string.IsNullOrWhiteSpace(FolderPath)) parts.Add("Folder: " + FolderPath);
+            if (!string.IsNullOrWhiteSpace(TagsText)) parts.Add(TagsText);
+            var notes = Session.Notes?.Trim();
+            if (!string.IsNullOrEmpty(notes)) parts.Add("Notes: " + notes);
+            return string.Join(", ", parts);
+        }
+    }
     [ObservableProperty] private ConnectionState? _state;
     [ObservableProperty] private int _score;
 
@@ -193,6 +215,17 @@ public sealed partial class ExplorerViewModel : ObservableObject
         var settings = _hub.Settings.Current;
         var selectedId = SelectedNode?.Id;
         var multi = _sessionNodes.Values.Where(n => n.IsMultiSelected).Select(n => n.Id).ToHashSet();
+        var folderPaths = new Dictionary<Guid, string>();
+        string? PathOf(Guid? folderId)
+        {
+            if (folderId is not { } id) return null;
+            if (!folderPaths.TryGetValue(id, out var path))
+            {
+                path = string.Join(" / ", _hub.Settings.Resolver.GetFolderChain(id).Select(f => f.Name));
+                folderPaths[id] = path;
+            }
+            return path.Length > 0 ? path : null;
+        }
 
         IEnumerable<Session> Sort(IEnumerable<Session> list) => settings.SortMode switch
         {
@@ -224,7 +257,7 @@ public sealed partial class ExplorerViewModel : ObservableObject
             {
                 foreach (var s in Sort(list))
                 {
-                    var n = new SessionNode(s, depth) { State = _hub.Registry.GetSessionState(s.Id), IsMultiSelected = multi.Contains(s.Id) };
+                    var n = new SessionNode(s, depth, PathOf(s.FolderId)) { State = _hub.Registry.GetSessionState(s.Id), IsMultiSelected = multi.Contains(s.Id) };
                     _sessionNodes[s.Id] = n;
                     target.Add(n);
                     count++;
@@ -241,10 +274,10 @@ public sealed partial class ExplorerViewModel : ObservableObject
 
         Favorites.Clear();
         foreach (var s in sessions.Where(s => s.IsFavorite).OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase))
-            Favorites.Add(new SessionNode(s, 0) { State = _hub.Registry.GetSessionState(s.Id) });
+            Favorites.Add(new SessionNode(s, 0, PathOf(s.FolderId)) { State = _hub.Registry.GetSessionState(s.Id) });
         Recent.Clear();
         foreach (var s in sessions.Where(s => s.LastConnectedUtc != null).OrderByDescending(s => s.LastConnectedUtc).Take(settings.RecentCount))
-            Recent.Add(new SessionNode(s, 0) { State = _hub.Registry.GetSessionState(s.Id) });
+            Recent.Add(new SessionNode(s, 0, PathOf(s.FolderId)) { State = _hub.Registry.GetSessionState(s.Id) });
 
         var tags = sessions.SelectMany(s => s.Tags).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(t => t, StringComparer.OrdinalIgnoreCase).ToList();
         if (!tags.SequenceEqual(AllTags))
