@@ -892,6 +892,25 @@ public sealed partial class MainViewModel : ObservableObject
         if (changed.Count > 0) Hub.Store.SaveSessions(changed);
     }
 
+    /// <summary>
+    /// Drops sessions into a folder (or the root) and, when dropped on a session row, places them before or
+    /// after that anchor. Reordering switches the explorer to Manual sort with the current visual order so the
+    /// drop position is kept exactly; dropping on a folder or empty root area appends to the destination.
+    /// </summary>
+    public void DropSessions(IReadOnlyCollection<Guid> ids, Guid? folderId, Guid? anchorSessionId = null, bool afterAnchor = false)
+    {
+        var draggedIds = ids.Where(id => id != anchorSessionId).Distinct().ToHashSet();
+        var dragged = draggedIds.Select(id => Hub.Store.GetSession(id)).Where(s => s != null).Select(s => s!).ToList();
+        if (dragged.Count == 0) return;
+        var mode = Hub.Settings.Current.SortMode;
+        var destination = Hub.Store.Sessions.Where(s => s.FolderId == folderId);
+        var ordered = SessionOrdering.PlaceDrop(destination, draggedIds, dragged, folderId, anchorSessionId, afterAnchor, mode);
+        if (ordered.Count == 0) return;
+        Hub.Store.SaveSessions(ordered);
+        if (anchorSessionId != null && mode != SessionSortMode.Manual)
+            Hub.Settings.Update(s => s.SortMode = SessionSortMode.Manual);
+    }
+
     public void MoveFolder(Guid folderId, Guid? newParent)
     {
         if (Hub.Store.GetFolder(folderId) is not { } f || f.ParentId == newParent || folderId == newParent) return;

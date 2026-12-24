@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -31,6 +32,12 @@ public partial class MainWindow : Window
     private bool _tabDroppedInStrip;
     private Point _dragStart;
     private object? _dragCandidate;
+    private readonly DispatcherTimer _treeAutoScrollTimer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(15) };
+    private ScrollViewer? _treeScroll;
+    private double _treeScrollStep;
+    private Adorner? _treeInsertionAdorner;
+    private TreeViewItem? _treeInsertionItem;
+    private bool _treeInsertionAfter;
     private Rect _boundsBeforeFullScreen;
     private WindowState _stateBeforeFullScreen;
 
@@ -39,6 +46,7 @@ public partial class MainWindow : Window
         _vm = vm;
         DataContext = vm;
         InitializeComponent();
+        _treeAutoScrollTimer.Tick += (_, _) => TickTreeAutoScroll();
 
         vm.FocusQuickConnectRequested += (_, _) => FocusQuickConnect();
         vm.FocusSearchRequested += (_, _) => Dispatcher.BeginInvoke(() => { ExplorerSearch.Focus(); ExplorerSearch.SelectAll(); }, DispatcherPriority.Input);
@@ -656,38 +664,187 @@ public partial class MainWindow : Window
             ? (sn.IsMultiSelected ? Explorer.SelectedSessions.Select(s => s.Id).ToArray() : new[] { sn.Session.Id })
             : (object)((FolderNode)node).Folder.Id;
         var data = new DataObject(ExplorerDragFormat, payload);
-        DragDrop.DoDragDrop(Tree, data, DragDropEffects.Move);
+        try
+        {
+            DragDrop.DoDragDrop(Tree, data, DragDropEffects.Move);
+        }
+        finally
+        {
+            StopTreeAutoScroll();
+            ClearTreeInsertionAdorner();
+        }
     }
 
     private void OnTreeDragOver(object sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(ExplorerDragFormat) ? DragDropEffects.Move : DragDropEffects.None;
+        if (!e.Data.GetDataPresent(ExplorerDragFormat))
+        {
+            e.Effects = DragDropEffects.None;
+            StopTreeAutoScroll();
+            ClearTreeInsertionAdorner();
+            e.Handled = true;
+            return;
+        }
+        e.Effects = DragDropEffects.Move;
+        UpdateTreeAutoScroll(e);
+        UpdateTreeInsertionAdorner(e);
         e.Handled = true;
+    }
+
+    private void OnTreeDragLeave(object sender, DragEventArgs e)
+    {
+        // DragLeave also bubbles from child rows while the pointer is still inside the explorer; only
+        // stop auto-scrolling and hide the insertion line once the pointer really left the tree area.
+        var pos = e.GetPosition(TreeArea);
+        if (pos.X < -2 || pos.Y < -2 || pos.X > TreeArea.ActualWidth + 2 || pos.Y > TreeArea.ActualHeight + 2)
+        {
+            StopTreeAutoScroll();
+            ClearTreeInsertionAdorner();
+        }
+    }
+
+    private void UpdateTreeAutoScroll(DragEventArgs e)
+    {
+        _treeScroll ??= FindVisualChild<ScrollViewer>(Tree);
+        var sv = _treeScroll;
+        if (sv == null || sv.ScrollableHeight <= 0.5)
+        {
+            StopTreeAutoScroll();
+            return;
+        }
+        var step = ExplorerDragAutoScroll.Step(e.GetPosition(Tree).Y, Tree.ActualHeight, sv.VerticalOffset, sv.ScrollableHeight);
+        _treeScrollStep = step;
+        if (Math.Abs(step) > 0.01)
+        {
+            if (!_treeAutoScrollTimer.IsEnabled) _treeAutoScrollTimer.Start();
+        }
+        else StopTreeAutoScroll();
+    }
+
+    private void TickTreeAutoScroll()
+    {
+        var sv = _treeScroll;
+        if (sv == null || _treeScrollStep == 0)
+        {
+            StopTreeAutoScroll();
+            return;
+        }
+        var target = Math.Clamp(sv.VerticalOffset + _treeScrollStep, 0, sv.ScrollableHeight);
+        if (Math.Abs(target - sv.VerticalOffset) < 0.01)
+        {
+            StopTreeAutoScroll();
+            return;
+        }
+        sv.ScrollToVerticalOffset(target);
+    }
+
+    private void StopTreeAutoScroll()
+    {
+        _treeScrollStep = 0;
+        if (_treeAutoScrollTimer.IsEnabled) _treeAutoScrollTimer.Stop();
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        var count = VisualTreeHelper.GetChildrenCount(parent);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match) return match;
+            if (FindVisualChild<T>(child) is { } nested) return nested;
+        }
+        return null;
+    }
+
+    /// <summary>Shows an accent insertion line above or below the session row under the pointer while dragging.</summary>
+    private void UpdateTreeInsertionAdorner(DragEventArgs e)
+    {
+        var item = FindAncestor<TreeViewItem>(e.OriginalSource as DependencyObject);
+        if (e.Data.GetData(ExplorerDragFormat) is not Guid[]
+            || item == null || !ReferenceEquals(FindAncestor<TreeView>(item), Tree)
+            || item.DataContext is not SessionNode)
+        {
+            ClearTreeInsertionAdorner();
+            return;
+        }
+        var after = e.GetPosition(item).Y > item.ActualHeight / 2;
+        if (ReferenceEquals(_treeInsertionItem, item) && _treeInsertionAfter == after && _treeInsertionAdorner != null) return;
+        ClearTreeInsertionAdorner();
+        var layer = AdornerLayer.GetAdornerLayer(item);
+        if (layer == null) return;
+        var adorner = new TreeInsertionAdorner(item, after);
+        layer.Add(adorner);
+        _treeInsertionAdorner = adorner;
+        _treeInsertionItem = item;
+        _treeInsertionAfter = after;
+    }
+
+    private void ClearTreeInsertionAdorner()
+    {
+        if (_treeInsertionAdorner != null)
+        {
+            try { AdornerLayer.GetAdornerLayer(_treeInsertionAdorner.AdornedElement)?.Remove(_treeInsertionAdorner); } catch (Exception) { }
+        }
+        _treeInsertionAdorner = null;
+        _treeInsertionItem = null;
+    }
+
+    private sealed class TreeInsertionAdorner : Adorner
+    {
+        private readonly bool _after;
+
+        public TreeInsertionAdorner(UIElement adornedElement, bool after) : base(adornedElement)
+        {
+            _after = after;
+            IsHitTestVisible = false;
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            if (AdornedElement is not FrameworkElement element) return;
+            var width = element.ActualWidth;
+            var height = element.ActualHeight;
+            if (width < 16 || height < 4) return;
+            var brush = (TryFindResource("Brush.Accent") as Brush) ?? Brushes.DodgerBlue;
+            var pen = new Pen(brush, 2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            var y = _after ? height - 1.5 : 1.5;
+            dc.DrawLine(pen, new Point(10, y), new Point(Math.Max(12, width - 8), y));
+            dc.DrawEllipse(brush, null, new Point(8, y), 3, 3);
+            dc.DrawEllipse(brush, null, new Point(Math.Max(8, width - 6), y), 3, 3);
+        }
     }
 
     private void OnTreeDrop(object sender, DragEventArgs e)
     {
+        StopTreeAutoScroll();
+        ClearTreeInsertionAdorner();
         if (!e.Data.GetDataPresent(ExplorerDragFormat)) return;
+        var payload = e.Data.GetData(ExplorerDragFormat);
         var target = NodeFromEvent(e.OriginalSource);
+        var item = FindAncestor<TreeViewItem>(e.OriginalSource as DependencyObject);
+        var anchorSessionId = target is SessionNode sn ? sn.Session.Id : (Guid?)null;
+        var after = item != null && anchorSessionId != null && e.GetPosition(item).Y > item.ActualHeight / 2;
         Guid? folderId = target switch { FolderNode f => f.Folder.Id, SessionNode s => s.Session.FolderId, _ => null };
-        DropExplorerPayload(e.Data.GetData(ExplorerDragFormat), folderId);
+        DropExplorerPayload(payload, folderId, anchorSessionId, after);
         e.Handled = true;
     }
 
     private void OnTreeDropRoot(object sender, DragEventArgs e)
     {
+        StopTreeAutoScroll();
+        ClearTreeInsertionAdorner();
         if (e.Handled || !e.Data.GetDataPresent(ExplorerDragFormat)) return;
-        DropExplorerPayload(e.Data.GetData(ExplorerDragFormat), null);
+        DropExplorerPayload(e.Data.GetData(ExplorerDragFormat), null, null, false);
         e.Handled = true;
     }
 
-    private void DropExplorerPayload(object? payload, Guid? folderId)
+    private void DropExplorerPayload(object? payload, Guid? folderId, Guid? anchorSessionId = null, bool afterAnchor = false)
     {
         try
         {
             switch (payload)
             {
-                case Guid[] sessions: _vm.MoveSessions(sessions, folderId); break;
+                case Guid[] sessions: _vm.DropSessions(sessions, folderId, anchorSessionId, afterAnchor); break;
                 case Guid folder when folder != folderId: _vm.MoveFolder(folder, folderId); break;
             }
         }

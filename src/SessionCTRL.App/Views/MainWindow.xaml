@@ -114,13 +114,13 @@
             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
             <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
             <Setter Property="Padding" Value="0"/>
-            <Setter Property="Margin" Value="5,0,5,2"/>
+            <Setter Property="Margin" Value="4,0,4,1"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="B" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="B" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="7" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Stretch"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -147,15 +147,15 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="TreeViewItem">
                         <StackPanel>
-                            <Border x:Name="Row" CornerRadius="10" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
-                                    Padding="2,0,8,0" MinHeight="44" Margin="0,1.5">
+                            <Border x:Name="Row" CornerRadius="7" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
+                                    Padding="2,0,6,0" MinHeight="32" Margin="0,0.5">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <!-- Fixed gutter so every row at the same depth starts at the same x, with or without an expander and whether or not it is selected. -->
-                                    <Grid Grid.Column="0" Width="20" Margin="{Binding Depth, Converter={StaticResource DepthToMargin}}">
+                                    <Grid Grid.Column="0" Width="18" Margin="{Binding Depth, Converter={StaticResource DepthToMargin}}">
                                         <ToggleButton x:Name="Expander" Style="{StaticResource ExpanderToggle}" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}"
                                                       HorizontalAlignment="Left" VerticalAlignment="Center"/>
                                     </Grid>
@@ -194,13 +194,13 @@
         <!-- Explorer node templates -->
         <HierarchicalDataTemplate DataType="{x:Type vm:FolderNode}" ItemsSource="{Binding Children}">
             <DockPanel Background="Transparent" ToolTip="{Binding Folder.Notes}" ContextMenu="{DynamicResource FolderMenu}">
-                <Border DockPanel.Dock="Right" Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="7" Padding="7,1" VerticalAlignment="Center" Margin="8,0,2,0">
-                    <TextBlock Text="{Binding SessionCount}" FontSize="{DynamicResource Fs.10_5}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}"/>
+                <Border DockPanel.Dock="Right" Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="6" Padding="6,0" VerticalAlignment="Center" Margin="6,0,2,0">
+                    <TextBlock Text="{Binding SessionCount}" FontSize="{DynamicResource Fs.10}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}"/>
                 </Border>
-                <c:IconView DockPanel.Dock="Right" Data="{StaticResource Icon.Settings}" Width="11" Height="11" Margin="6,0,2,0" Opacity="0.75" VerticalAlignment="Center"
+                <c:IconView DockPanel.Dock="Right" Data="{StaticResource Icon.Settings}" Width="11" Height="11" Margin="4,0,2,0" Opacity="0.75" VerticalAlignment="Center"
                             Visibility="{Binding HasDefaults, Converter={StaticResource BoolToVis}}" ToolTip="This folder sets defaults for its sessions"/>
-                <Border Width="28" Height="28" CornerRadius="8" Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Margin="0,0,9,0" VerticalAlignment="Center">
-                    <Grid Width="14" Height="14">
+                <Border Width="22" Height="22" CornerRadius="6" Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Margin="0,0,7,0" VerticalAlignment="Center">
+                    <Grid Width="12" Height="12">
                         <c:IconView>
                             <c:IconView.Style>
                                 <Style TargetType="c:IconView" BasedOn="{StaticResource {x:Type c:IconView}}">
@@ -217,12 +217,12 @@
                         </c:IconView>
                     </Grid>
                 </Border>
-                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="{DynamicResource Fs.12_5}"/>
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="{DynamicResource Fs.12}"/>
             </DockPanel>
         </HierarchicalDataTemplate>
 
         <DataTemplate x:Key="QuickSessionTemplate">
-            <Border x:Name="Row" Background="Transparent" CornerRadius="9" ContextMenu="{DynamicResource SessionMenu}">
+            <Border x:Name="Row" Background="Transparent" CornerRadius="7" ContextMenu="{DynamicResource SessionMenu}">
                 <Border.ToolTip>
                     <StackPanel>
                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
@@ -232,32 +232,31 @@
                         <TextBlock Text="{Binding StateText}" Visibility="{Binding StateText, Converter={StaticResource NullToVis}}"/>
                     </StackPanel>
                 </Border.ToolTip>
-                <Grid Margin="7,4,7,4">
+                <Grid Margin="6,2,4,2">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="23"/>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="76"/>
+                        <ColumnDefinition Width="15"/>
+                        <ColumnDefinition Width="6"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="9"/>
                     </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Width="24" Height="24" CornerRadius="7" Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Margin="0,0,8,0" VerticalAlignment="Center">
-                        <Grid Width="12" Height="12">
+                    <Border Grid.Column="0" Width="19" Height="19" CornerRadius="6" Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <Grid Width="11" Height="11">
                             <c:IconView Data="{Binding Session.Protocol, Converter={StaticResource ProtocolToIcon}}" Foreground="{Binding Session.Protocol, Converter={StaticResource ProtocolToBrush}}"/>
                         </Grid>
                     </Border>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="{DynamicResource Fs.12_5}"/>
-                        <TextBlock Text="{Binding HostLabel}" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.10}" Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
-                        <c:IconView Data="{Binding DeviceIconKey, Converter={StaticResource ResKey}}" FillIcon="True" StrokeThickness="0" Width="14" Height="14" Margin="0,0,5,0"
-                                    Foreground="{Binding DeviceIconBrushKey, Converter={StaticResource ResKey}}" VerticalAlignment="Center" ToolTip="{Binding DeviceLabel}"
-                                    Visibility="{Binding HasDeviceIcon, Converter={StaticResource BoolToVis}}"/>
-                        <Border Width="3" Height="14" CornerRadius="1.5" Margin="0,0,5,0" Background="{Binding Session.ColorTag, TargetNullValue=Transparent}"
-                                Visibility="{Binding Session.ColorTag, Converter={StaticResource NullToVis}}"/>
-                        <c:IconView Data="{StaticResource Icon.Star}" FillIcon="True" Width="10" Height="10" Margin="0,0,4,0" Foreground="{DynamicResource Brush.Warning}" VerticalAlignment="Center"
-                                    Visibility="{Binding Session.IsFavorite, Converter={StaticResource BoolToVis}}"/>
-                        <Ellipse Width="7" Height="7" Fill="{Binding State, Converter={StaticResource StateToBrush}}" VerticalAlignment="Center" ToolTip="{Binding StateText}"
-                                 Visibility="{Binding State, Converter={StaticResource NullToVis}}"/>
-                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="{DynamicResource Fs.12}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <TextBlock Grid.Column="2" Text="{Binding HostLabel}" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.9_5}" Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <c:IconView Grid.Column="3" Data="{Binding DeviceIconKey, Converter={StaticResource ResKey}}" FillIcon="True" StrokeThickness="0" Width="11" Height="11"
+                                Foreground="{Binding DeviceIconBrushKey, Converter={StaticResource ResKey}}" HorizontalAlignment="Left" VerticalAlignment="Center" ToolTip="{Binding DeviceLabel}"
+                                Visibility="{Binding HasDeviceIcon, Converter={StaticResource BoolToVis}}"/>
+                    <Border Grid.Column="4" Width="3" Height="14" CornerRadius="1.5" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{Binding Session.ColorTag, TargetNullValue=Transparent}"/>
+                    <c:IconView Grid.Column="5" Data="{StaticResource Icon.Star}" FillIcon="True" Width="9" Height="9" Foreground="{DynamicResource Brush.Warning}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                Visibility="{Binding Session.IsFavorite, Converter={StaticResource BoolToVis}}"/>
+                    <Ellipse Grid.Column="6" Width="6.5" Height="6.5" Fill="{Binding State, Converter={StaticResource StateToBrush}}" HorizontalAlignment="Left" VerticalAlignment="Center" ToolTip="{Binding StateText}"
+                             Visibility="{Binding State, Converter={StaticResource NullToVis}}"/>
                 </Grid>
             </Border>
             <DataTemplate.Triggers>
@@ -268,7 +267,7 @@
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type vm:SessionNode}">
-            <Border x:Name="Row" Background="Transparent" CornerRadius="10" ContextMenu="{DynamicResource SessionMenu}">
+            <Border x:Name="Row" Background="Transparent" CornerRadius="7" ContextMenu="{DynamicResource SessionMenu}">
                 <Border.ToolTip>
                     <StackPanel>
                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
@@ -279,34 +278,31 @@
                         <TextBlock Text="{Binding StateText}" Visibility="{Binding StateText, Converter={StaticResource NullToVis}}"/>
                     </StackPanel>
                 </Border.ToolTip>
-                <Grid Margin="6,5,6,5">
+                <Grid Margin="1,2,1,2">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="23"/>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="68"/>
+                        <ColumnDefinition Width="14"/>
+                        <ColumnDefinition Width="5"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="9"/>
                     </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Width="32" Height="32" CornerRadius="9" Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Margin="0,0,10,0" VerticalAlignment="Center">
-                        <Grid Width="15" Height="15">
+                    <Border Grid.Column="0" Width="19" Height="19" CornerRadius="6" Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <Grid Width="11" Height="11">
                             <c:IconView Data="{Binding Session.Protocol, Converter={StaticResource ProtocolToIcon}}" Foreground="{Binding Session.Protocol, Converter={StaticResource ProtocolToBrush}}"/>
                         </Grid>
                     </Border>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="{DynamicResource Fs.13}"/>
-                        <TextBlock Text="{Binding HostLabel}" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.10_5}" Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
-                        <TextBlock Text="{Binding FolderPath}" FontSize="{DynamicResource Fs.10_5}" Foreground="{DynamicResource Brush.TextFaint}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"
-                                   Visibility="{Binding FolderPath, Converter={StaticResource NullToVis}}"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                        <c:IconView Data="{Binding DeviceIconKey, Converter={StaticResource ResKey}}" FillIcon="True" StrokeThickness="0" Width="15" Height="15" Margin="0,0,6,0"
-                                    Foreground="{Binding DeviceIconBrushKey, Converter={StaticResource ResKey}}" VerticalAlignment="Center" ToolTip="{Binding DeviceLabel}"
-                                    Visibility="{Binding HasDeviceIcon, Converter={StaticResource BoolToVis}}"/>
-                        <Border Width="3" Height="16" CornerRadius="1.5" Margin="0,0,6,0" Background="{Binding Session.ColorTag, TargetNullValue=Transparent}"
-                                Visibility="{Binding Session.ColorTag, Converter={StaticResource NullToVis}}"/>
-                        <c:IconView Data="{StaticResource Icon.Star}" FillIcon="True" Width="11" Height="11" Margin="0,0,5,0" Foreground="{DynamicResource Brush.Warning}" VerticalAlignment="Center"
-                                    Visibility="{Binding Session.IsFavorite, Converter={StaticResource BoolToVis}}"/>
-                        <Ellipse Width="8" Height="8" Fill="{Binding State, Converter={StaticResource StateToBrush}}" VerticalAlignment="Center" ToolTip="{Binding StateText}"
-                                 Visibility="{Binding State, Converter={StaticResource NullToVis}}"/>
-                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="{DynamicResource Fs.12}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock Grid.Column="2" Text="{Binding HostLabel}" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.9_5}" Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <c:IconView Grid.Column="3" Data="{Binding DeviceIconKey, Converter={StaticResource ResKey}}" FillIcon="True" StrokeThickness="0" Width="12" Height="12"
+                                Foreground="{Binding DeviceIconBrushKey, Converter={StaticResource ResKey}}" HorizontalAlignment="Left" VerticalAlignment="Center" ToolTip="{Binding DeviceLabel}"
+                                Visibility="{Binding HasDeviceIcon, Converter={StaticResource BoolToVis}}"/>
+                    <Border Grid.Column="4" Width="3" Height="15" CornerRadius="1.5" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{Binding Session.ColorTag, TargetNullValue=Transparent}"/>
+                    <c:IconView Grid.Column="5" Data="{StaticResource Icon.Star}" FillIcon="True" Width="10" Height="10" Foreground="{DynamicResource Brush.Warning}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                Visibility="{Binding Session.IsFavorite, Converter={StaticResource BoolToVis}}"/>
+                    <Ellipse Grid.Column="6" Width="8" Height="8" Fill="{Binding State, Converter={StaticResource StateToBrush}}" HorizontalAlignment="Left" VerticalAlignment="Center" ToolTip="{Binding StateText}"
+                             Visibility="{Binding State, Converter={StaticResource NullToVis}}"/>
                 </Grid>
             </Border>
             <DataTemplate.Triggers>
@@ -687,7 +683,7 @@
                             </DockPanel>
 
                             <!-- Favorites, recent and the folder tree -->
-                            <DockPanel x:Name="TreeArea" AllowDrop="True" Drop="OnTreeDropRoot" DragOver="OnTreeDragOver">
+                            <DockPanel x:Name="TreeArea" AllowDrop="True" Drop="OnTreeDropRoot" DragOver="OnTreeDragOver" DragLeave="OnTreeDragLeave">
                                 <DockPanel.Style>
                                     <Style TargetType="DockPanel">
                                         <Setter Property="Visibility" Value="Visible"/>
@@ -741,11 +737,11 @@
                                                 </StackPanel>
                                             </DockPanel>
                                         </Border>
-                                        <TreeView x:Name="Tree" ItemsSource="{Binding Roots}" Background="Transparent" BorderThickness="0" Margin="3,4,3,4"
+                                        <TreeView x:Name="Tree" ItemsSource="{Binding Roots}" Background="Transparent" BorderThickness="0" Margin="2,3,2,4"
                                                   AutomationProperties.Name="Sessions and folders"
                                                   SelectedItemChanged="OnTreeSelectionChanged" KeyDown="OnExplorerKey" MouseDoubleClick="OnExplorerDoubleClick"
                                                   PreviewMouseLeftButtonDown="OnTreeMouseDown" PreviewMouseMove="OnTreeMouseMove"
-                                                  AllowDrop="True" Drop="OnTreeDrop" DragOver="OnTreeDragOver"
+                                                  AllowDrop="True" Drop="OnTreeDrop" DragOver="OnTreeDragOver" DragLeave="OnTreeDragLeave"
                                                   VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
                                             <TreeView.ItemContainerStyle>
                                                 <Style TargetType="TreeViewItem" BasedOn="{StaticResource ExplorerTreeItem}">

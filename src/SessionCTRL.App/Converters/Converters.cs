@@ -38,7 +38,7 @@ public sealed class InvertBoolConverter : IValueConverter
 
 public sealed class DepthToMarginConverter : IValueConverter
 {
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => new Thickness((value is int d ? d : 0) * 14, 0, 2, 0);
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => new Thickness((value is int d ? d : 0) * 10, 0, 2, 0);
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
 }
 
