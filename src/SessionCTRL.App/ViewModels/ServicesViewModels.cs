@@ -111,7 +111,7 @@ public sealed partial class ServicesViewModel : TabViewModel
             return SelectedTransport?.Value switch
             {
                 ServiceTransportPreference.WinRm => "Remote services over WinRM (PowerShell remoting, TCP 5985). Uses the saved credential when present, otherwise your current Windows user. " + cred,
-                ServiceTransportPreference.SmbAgent => "Remote services over the SMB agent: copies a temporary LocalSystem agent over TCP 445 (SMB), starts and deletes a temporary service, and needs the saved administrator password. WinRM is not required. " + cred,
+                ServiceTransportPreference.SmbAgent => "Remote services over the SMB agent: installs the SessionCTRL remote agent permanently as the automatic LocalSystem service SessionCTRLRemoteAgent (C:\\ProgramData\\SessionCTRL\\Agent) over TCP 445 (SMB), and needs the saved administrator password. The service stays installed and running. WinRM is not required. " + cred,
                 _ => "Remote services: Auto tries WinRM first and falls back to the SMB agent when WinRM is unavailable or cannot connect. WinRM needs TCP 5985 / 'Enable-PSRemoting -Force'; the SMB agent needs TCP 445 (SMB / File and Printer Sharing) and an administrator password. " + cred,
             };
         }

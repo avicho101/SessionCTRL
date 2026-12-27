@@ -223,7 +223,7 @@ internal sealed class WinRmPingProxySession : IPingProxySession
     }
 }
 
-/// <summary>Persistent SMB agent session for remote pings: one temporary LocalSystem service serves all ping requests, then cleans up on dispose.</summary>
+/// <summary>Persistent SMB agent session for remote pings: one isolated session in the permanent LocalSystem service serves all ping requests; disposing only ends this session.</summary>
 internal sealed class RemoteSmbPingProxySession : IPingProxySession
 {
     private readonly RemoteAgentConnection _connection;
@@ -237,7 +237,7 @@ internal sealed class RemoteSmbPingProxySession : IPingProxySession
     {
         try
         {
-            var connection = await Task.Run(() => RemoteAgentConnection.Connect(target, "--mode services", "SessionCTRL Ping Proxy (temporary)", ct), ct).ConfigureAwait(false);
+            var connection = await Task.Run(() => RemoteAgentConnection.Connect(target, "services", 0, 0, ct), ct).ConfigureAwait(false);
             return new RemoteSmbPingProxySession(connection);
         }
         catch (OperationCanceledException) { throw; }

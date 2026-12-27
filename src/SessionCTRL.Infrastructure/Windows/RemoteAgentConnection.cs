@@ -2,34 +2,44 @@ using System.ComponentModel;
 using System.IO.Pipes;
 using System.Security.Cryptography;
 using System.Security.Principal;
+using System.Text;
+using System.Text.Json;
 using SessionCTRL.Infrastructure.PowerShell;
 using SessionCTRL.Infrastructure.Smb;
 
 namespace SessionCTRL.Infrastructure.Windows;
 
 /// <summary>
-/// Shared SMB transport for the SessionCTRL remote agent: uploads the compiled agent to the remote computer's
-/// C:\Windows\Temp over SMB, creates and starts a temporary LocalSystem service through the Service Control Manager
-/// RPC pipe (svcctl), and connects to the agent's two framed named pipes. The same connection is used by the
-/// interactive remote PowerShell terminal and by the Services agent mode. On failure, cancellation or disposal the
-/// temporary service is stopped and deleted, the uploaded agent file is removed and the SMB shares are closed.
+/// Shared SMB transport for the SessionCTRL remote agent. The agent is installed permanently on the remote
+/// computer at C:\ProgramData\SessionCTRL\Agent\SessionCTRL.Agent.exe and registered as the automatic
+/// LocalSystem service <see cref="PermanentServiceName"/> (it stays installed and running). The client opens
+/// a session through the agent's control pipe, then connects to the session's two framed named pipes. The
+/// same connection is used by interactive remote PowerShell, remote Services, RDP sign-out and the Ping
+/// Monitor proxy; closing a client session only disconnects the pipes and leaves the permanent service in place.
 /// </summary>
 public sealed class RemoteAgentConnection : IDisposable
 {
+    public const string PermanentServiceName = "SessionCTRLRemoteAgent";
+    public const string PermanentServiceDisplayName = "SessionCTRL Remote Agent";
+    public const string InstallFolder = @"C:\ProgramData\SessionCTRL\Agent";
+    public const string InstalledExeName = "SessionCTRL.Agent.exe";
+    public const string InstalledExePath = InstallFolder + @"\" + InstalledExeName;
+    public const string ControlPipeName = "SessionCTRL-Agent-ctl";
+
+    private const uint ServiceAlreadyRunning = 1056;
+
     private readonly NamedPipeClientStream _input;
     private readonly NamedPipeClientStream _output;
     private readonly IDisposable _cShare;
     private readonly IDisposable _ipcShare;
-    private readonly string _agentFileName;
     private int _pipesDisposed;
     private int _cleaned;
 
-    private RemoteAgentConnection(RemoteSmbTarget target, string serviceName, string agentFileName, NamedPipeClientStream input,
+    private RemoteAgentConnection(RemoteSmbTarget target, string pipeBase, NamedPipeClientStream input,
         NamedPipeClientStream output, IDisposable cShare, IDisposable ipcShare)
     {
         Target = target;
-        ServiceName = serviceName;
-        _agentFileName = agentFileName;
+        PipeBase = pipeBase;
         _input = input;
         _output = output;
         _cShare = cShare;
@@ -37,55 +47,44 @@ public sealed class RemoteAgentConnection : IDisposable
     }
 
     public RemoteSmbTarget Target { get; }
-    public string ServiceName { get; }
+    public string ServiceName => PermanentServiceName;
+    public string PipeBase { get; }
     public NamedPipeClientStream Input => _input;
     public NamedPipeClientStream Output => _output;
 
-    /// <summary>Connects to <paramref name="target"/> over SMB, starts the temporary service and connects both agent pipes.</summary>
-    public static RemoteAgentConnection Connect(RemoteSmbTarget target, string extraArguments, string serviceDisplayName,
+    /// <summary>
+    /// Connects to <paramref name="target"/> over SMB, ensures the permanent agent service is installed and
+    /// running, opens a new isolated session (terminal or services mode) and connects both agent pipes.
+    /// </summary>
+    public static RemoteAgentConnection Connect(RemoteSmbTarget target, string mode, int cols, int rows,
         CancellationToken ct, Action<string>? progress = null)
     {
         ct.ThrowIfCancellationRequested();
         progress?.Invoke("Preparing remote agent.");
         var agentExe = RemoteAgentCompiler.EnsureCompiled();
         var user = RemoteCredentialFile.FormatUserName(target.UserName, target.Domain);
-        var serviceName = "SCTRL" + Guid.NewGuid().ToString("N")[..12];
-        var pipeName = "SessionCTRL-" + Guid.NewGuid().ToString("N");
+        var pipeBase = "SessionCTRL-" + Guid.NewGuid().ToString("N");
         var stage = $"Connecting over SMB to {target.DisplayName} ({target.Host})";
         IDisposable? cShare = null;
         IDisposable? ipcShare = null;
-        ScmClient? scm = null;
-        byte[]? scmHandle = null, serviceHandle = null;
         NamedPipeClientStream? input = null, output = null;
-        string? agentFileName = null;
-        var serviceCreated = false;
         try
         {
             progress?.Invoke("Connecting to " + target.DisplayName + ".");
             cShare = WindowsSmbConnector.Instance.Connect($@"\\{target.Host}\C$", user, target.Password);
             ipcShare = WindowsSmbConnector.Instance.Connect($@"\\{target.Host}\IPC$", user, target.Password);
 
-            stage = $"Copying the remote agent to {target.DisplayName}";
-            progress?.Invoke("Copying remote agent.");
-            agentFileName = UploadAgent(target.Host, agentExe);
-            var args = string.IsNullOrWhiteSpace(extraArguments) ? "" : " " + extraArguments.Trim();
-            var binaryPath = $@"""C:\Windows\Temp\{agentFileName}"" --pipe {pipeName} --service {serviceName}{args}";
+            stage = $"Installing the permanent remote agent on {target.DisplayName}";
+            progress?.Invoke("Installing permanent remote agent.");
+            EnsurePermanentAgent(target.Host, agentExe, ct);
 
-            stage = $"Creating the temporary remote agent service on {target.DisplayName}";
+            stage = $"Starting the permanent remote agent service on {target.DisplayName}";
             progress?.Invoke("Starting remote agent service.");
-            scm = new ScmClient(target.Host);
-            scm.Bind();
-            scmHandle = scm.OpenScManager();
-            serviceHandle = scm.CreateService(scmHandle, serviceName, serviceDisplayName, binaryPath);
-            serviceCreated = true;
-            stage = $"Starting the temporary remote agent service on {target.DisplayName}";
-            scm.StartService(serviceHandle);
-            scm.CloseHandle(serviceHandle);
-            serviceHandle = null;
-            scm.CloseHandle(scmHandle);
-            scmHandle = null;
-            scm.Dispose();
-            scm = null;
+            EnsureServiceRunning(target.Host);
+
+            stage = $"Opening a remote agent session on {target.DisplayName}";
+            progress?.Invoke("Opening remote agent session.");
+            RequestSession(target.Host, pipeBase, mode, cols, rows, ct);
 
             stage = $"Connecting to the remote agent on {target.DisplayName}";
             progress?.Invoke("Connecting to remote agent.");
@@ -96,9 +95,9 @@ public sealed class RemoteAgentConnection : IDisposable
                 ct.ThrowIfCancellationRequested();
                 try
                 {
-                    var inPipe = new NamedPipeClientStream(target.Host, pipeName + "-in", PipeDirection.Out, PipeOptions.None, TokenImpersonationLevel.Impersonation);
+                    var inPipe = new NamedPipeClientStream(target.Host, pipeBase + "-in", PipeDirection.Out, PipeOptions.None, TokenImpersonationLevel.Impersonation);
                     inPipe.Connect(700);
-                    var outPipe = new NamedPipeClientStream(target.Host, pipeName + "-out", PipeDirection.In, PipeOptions.None, TokenImpersonationLevel.Impersonation);
+                    var outPipe = new NamedPipeClientStream(target.Host, pipeBase + "-out", PipeDirection.In, PipeOptions.None, TokenImpersonationLevel.Impersonation);
                     try { outPipe.Connect(5000); }
                     catch { inPipe.Dispose(); throw; }
                     input = inPipe;
@@ -112,10 +111,10 @@ public sealed class RemoteAgentConnection : IDisposable
                 }
             }
             if (input == null || output == null)
-                throw new InvalidOperationException("The remote agent started but did not accept the connection"
+                throw new InvalidOperationException("The remote agent session started but did not accept the connection"
                     + (last?.Message is { Length: > 0 } m ? " (" + m + ")" : "") + ".");
 
-            var connection = new RemoteAgentConnection(target, serviceName, agentFileName, input, output, cShare, ipcShare!);
+            var connection = new RemoteAgentConnection(target, pipeBase, input, output, cShare, ipcShare!);
             cShare = null;
             ipcShare = null;
             return connection;
@@ -124,11 +123,6 @@ public sealed class RemoteAgentConnection : IDisposable
         {
             try { input?.Dispose(); } catch (Exception) { }
             try { output?.Dispose(); } catch (Exception) { }
-            if (serviceCreated) CleanupService(target.Host, serviceName);
-            if (agentFileName != null) DeleteAgentFile(target.Host, agentFileName);
-            try { scm?.CloseHandle(serviceHandle); } catch (Exception) { }
-            try { scm?.CloseHandle(scmHandle); } catch (Exception) { }
-            try { scm?.Dispose(); } catch (Exception) { }
             try { ipcShare?.Dispose(); } catch (Exception) { }
             try { cShare?.Dispose(); } catch (Exception) { }
             if (ex is OperationCanceledException) throw;
@@ -139,7 +133,7 @@ public sealed class RemoteAgentConnection : IDisposable
     private static string WrapConnectError(string stage, Exception ex, RemoteSmbTarget target)
     {
         if (ex is ScmException scm)
-            return $"{stage}: {scm.Message} The SMB agent starts a temporary LocalSystem service, so the saved credential must be a local administrator on {target.DisplayName} ({target.Host}) and TCP 445 (SMB) must be reachable. WinRM is not required.";
+            return $"{stage}: {scm.Message} The SMB agent is installed permanently as a LocalSystem service, so the saved credential must be a local administrator on {target.DisplayName} ({target.Host}) and TCP 445 (SMB) must be reachable. WinRM is not required.";
         if (ex is Win32Exception win32)
             return $"{stage}: {win32.Message} (Windows error {win32.NativeErrorCode}). Check that TCP 445 (SMB / File and Printer Sharing) is reachable on {target.Host}, that the saved credential is a local administrator, and that the password is correct. WinRM is not required.";
         var message = ex.Message;
@@ -147,63 +141,155 @@ public sealed class RemoteAgentConnection : IDisposable
         return $"{stage}: {message}";
     }
 
-    /// <summary>Copies the compiled agent under a unique temporary name and returns the file name.</summary>
-    private static string UploadAgent(string host, string localExe)
-    {
-        var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(localExe)))[..8].ToLowerInvariant();
-        var name = $"SessionCtrlRemoteAgent-{hash}-{Guid.NewGuid().ToString("N")[..12]}.exe";
-        File.Copy(localExe, $@"\\{host}\C$\Windows\Temp\{name}", overwrite: false);
-        return name;
-    }
+    // ------------------------------------------------------------------ permanent installation
 
-    /// <summary>Stops and deletes the temporary service, retrying briefly so mark-for-deletion can complete.</summary>
-    private static void CleanupService(string host, string serviceName)
+    /// <summary>Uploads the agent to the permanent install path when missing or changed (safe to call every time).</summary>
+    private static void EnsurePermanentAgent(string host, string localExe, CancellationToken ct)
     {
-        for (var attempt = 0; attempt < 4; attempt++)
+        var uncDir = $@"\\{host}\C$\ProgramData\SessionCTRL\Agent";
+        var remoteExe = $@"{uncDir}\{InstalledExeName}";
+        var localHash = SHA256.HashData(File.ReadAllBytes(localExe));
+        if (File.Exists(remoteExe))
         {
             try
             {
-                using var scm = new ScmClient(host, connectTimeoutMs: 2500);
-                scm.Bind();
-                var scmHandle = scm.OpenScManager();
-                try
-                {
-                    var handle = scm.OpenService(scmHandle, serviceName, ScmClient.ServiceStop | ScmClient.Delete);
-                    if (handle != null)
-                    {
-                        try { scm.ControlService(handle, ScmClient.ServiceControlStop); } catch (Exception) { }
-                        Thread.Sleep(120);
-                        try { scm.DeleteService(handle); } catch (Exception) { }
-                        scm.CloseHandle(handle);
-                    }
-                    return;
-                }
-                finally { scm.CloseHandle(scmHandle); }
+                if (SHA256.HashData(File.ReadAllBytes(remoteExe)).AsSpan().SequenceEqual(localHash)) return;
             }
-            catch (Exception)
-            {
-                Thread.Sleep(200);
-            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* retry with a fresh copy */ }
         }
-    }
 
-    private static void DeleteAgentFile(string host, string agentFileName)
-    {
-        var path = $@"\\{host}\C$\Windows\Temp\{agentFileName}";
-        for (var attempt = 0; attempt < 6; attempt++)
+        ct.ThrowIfCancellationRequested();
+        Directory.CreateDirectory(uncDir);
+        try
         {
+            File.Copy(localExe, remoteExe, overwrite: true);
+            return;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The old permanent service may still be running from this file. Stop it, replace the agent and restart later.
+            StopService(host);
+        }
+
+        Exception? last = null;
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
             try
             {
-                if (!File.Exists(path)) return;
-                File.Delete(path);
+                File.Copy(localExe, remoteExe, overwrite: true);
                 return;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                last = ex;
+                Thread.Sleep(250);
+            }
+        }
+        throw new IOException($"Could not replace the installed remote agent at {InstalledExePath}: {last?.Message}", last);
+    }
+
+    private static void StopService(string host)
+    {
+        try
+        {
+            using var scm = new ScmClient(host, connectTimeoutMs: 3000);
+            scm.Bind();
+            var scmHandle = scm.OpenScManager();
+            try
+            {
+                var svc = scm.OpenService(scmHandle, PermanentServiceName, ScmClient.ServiceStop | ScmClient.ServiceQueryStatus);
+                if (svc == null) return;
+                try { scm.ControlService(svc, ScmClient.ServiceControlStop); }
+                catch (ScmException) { /* already stopped or stopping */ }
+                finally { scm.CloseHandle(svc); }
+            }
+            finally { scm.CloseHandle(scmHandle); }
+        }
+        catch (Exception) { /* best effort: the copy retry reports a clear error if it still fails */ }
+    }
+
+    private static void EnsureServiceRunning(string host)
+    {
+        using var scm = new ScmClient(host);
+        scm.Bind();
+        var scmHandle = scm.OpenScManager();
+        try
+        {
+            var svc = scm.OpenService(scmHandle, PermanentServiceName,
+                ScmClient.ServiceStart | ScmClient.ServiceStop | ScmClient.ServiceQueryStatus);
+            if (svc == null)
+                svc = scm.CreateService(scmHandle, PermanentServiceName, PermanentServiceDisplayName,
+                    "\"" + InstalledExePath + "\"", ScmClient.ServiceAutoStart);
+            try
+            {
+                try { scm.StartService(svc); }
+                catch (ScmException ex) when (ex.ErrorCode == ServiceAlreadyRunning) { }
+            }
+            finally { scm.CloseHandle(svc); }
+        }
+        finally { scm.CloseHandle(scmHandle); }
+    }
+
+    private static void RequestSession(string host, string pipeBase, string mode, int cols, int rows, CancellationToken ct)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        Exception? last = null;
+        var json = "{\"op\":\"open\",\"pipe\":" + JsonSerializer.Serialize(pipeBase) +
+                   ",\"mode\":" + JsonSerializer.Serialize(mode) +
+                   ",\"cols\":" + cols.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                   ",\"rows\":" + rows.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}";
+        var bytes = Encoding.UTF8.GetBytes(json + "\n");
+        while (DateTime.UtcNow < deadline)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                using var control = new NamedPipeClientStream(host, ControlPipeName, PipeDirection.InOut, PipeOptions.None, TokenImpersonationLevel.Impersonation);
+                control.Connect(800);
+                control.Write(bytes, 0, bytes.Length);
+                control.Flush();
+                var reply = ReadLine(control);
+                if (reply.Contains("\"ok\":true", StringComparison.Ordinal)) return;
+                throw new InvalidOperationException("The remote agent refused the session: " + DescribeControlReply(reply));
+            }
+            catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException)
+            {
+                last = ex;
                 Thread.Sleep(150);
             }
         }
+        throw new InvalidOperationException("Could not reach the permanent remote agent control pipe on " + host
+            + (last?.Message is { Length: > 0 } m ? " (" + m + ")" : "") + ".");
     }
+
+    private static string ReadLine(Stream stream)
+    {
+        var bytes = new List<byte>();
+        while (bytes.Count < 8192)
+        {
+            var b = stream.ReadByte();
+            if (b < 0) break;
+            if (b == '\n') break;
+            if (b != '\r') bytes.Add((byte)b);
+        }
+        return Encoding.UTF8.GetString(bytes.ToArray());
+    }
+
+    private static string DescribeControlReply(string reply)
+    {
+        if (string.IsNullOrWhiteSpace(reply)) return "no reply";
+        try
+        {
+            using var doc = JsonDocument.Parse(reply);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String)
+                return error.GetString() ?? reply;
+        }
+        catch (JsonException) { }
+        return reply.Trim();
+    }
+
+    // ------------------------------------------------------------------ cleanup
 
     /// <summary>Closes the two named pipes; safe to call more than once.</summary>
     public void DisposePipes()
@@ -214,23 +300,19 @@ public sealed class RemoteAgentConnection : IDisposable
     }
 
     /// <summary>
-    /// Stops and deletes the temporary service, removes the uploaded agent file and closes the SMB connections.
-    /// Safe to call from a background thread and more than once. Never throws.
+    /// Disconnects this client session (closes the pipes and the SMB shares). The permanent agent service,
+    /// its installed executable and its future availability are left untouched. Safe to call more than once.
     /// </summary>
     public void CleanupRemote()
     {
         if (Interlocked.Exchange(ref _cleaned, 1) != 0) return;
-        RunCleanupSteps(
-            () => CleanupService(Target.Host, ServiceName),
-            () => DeleteAgentFile(Target.Host, _agentFileName),
-            () => { try { _ipcShare.Dispose(); } finally { _cShare.Dispose(); } });
+        RunCleanupSteps(DisposePipes, () => { try { _ipcShare.Dispose(); } finally { _cShare.Dispose(); } });
     }
 
-    /// <summary>Runs the three cleanup steps in order, continuing when one fails (testable sequencing helper).</summary>
-    internal static void RunCleanupSteps(Action stopService, Action deleteAgentFile, Action disposeShares)
+    /// <summary>Runs the disconnect steps in order, continuing when one fails (testable sequencing helper).</summary>
+    internal static void RunCleanupSteps(Action disposePipes, Action disposeShares)
     {
-        try { stopService(); } catch (Exception) { }
-        try { deleteAgentFile(); } catch (Exception) { }
+        try { disposePipes(); } catch (Exception) { }
         try { disposeShares(); } catch (Exception) { }
     }
 

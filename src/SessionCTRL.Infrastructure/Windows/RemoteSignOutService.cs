@@ -16,7 +16,7 @@ public sealed record RemoteSignOutResult(bool Ok, string? Status, string? Error,
 /// <summary>
 /// Ends a remote Windows user's Remote Desktop session (logs the user off). Uses the local WTS API when the host
 /// is this computer, otherwise WinRM (PowerShell Remoting) with the connection's credentials and automatic
-/// fallback to the SessionCTRL SMB agent (temporary LocalSystem service over TCP 445). Only RDP sessions
+/// fallback to the SessionCTRL SMB agent (permanent LocalSystem service over TCP 445). Only RDP sessions
 /// (window station "RDP-…") matching the target user are logged off; console sessions are never touched.
 /// </summary>
 public sealed class RemoteSignOutService

@@ -179,6 +179,7 @@ public partial class App : Application
         MainWindow = window;
         hub.Dialogs.Owner = window;
         main.RestoreWorkspace();
+        window.ApplySavedBounds();
         window.Show();
 
         // Keep the loading animation visible for about one full GIF loop (the GIF is 30 frames x 100 ms), then fade

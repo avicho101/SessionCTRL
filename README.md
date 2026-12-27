@@ -3,7 +3,12 @@
 SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**, **SSH** and **SFTP/SCP** sessions in one tabbed workspace, with built-in **PowerShell consoles**, **network and Windows administration tools**, a **professional password vault** and visual **shortcuts**. Everything stays on your PC: no account, cloud service or telemetry, and secrets stay encrypted.
 
 **Website:** [sessionctrl.pages.dev](https://sessionctrl.pages.dev) — what SessionCTRL does, screenshots and feature tour.  
-**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.114.5**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.2**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+
+**New in 0.2:** **permanent SMB remote agent, taskbar-safe window bounds and a larger taskbar icon** —
+- **Permanent SMB agent:** wherever SessionCTRL uses the SMB remote agent (elevated remote PowerShell, remote Services, RDP Sign out and the Ping Monitor proxy), it now installs the agent permanently on the remote PC as the automatic LocalSystem service **SessionCTRLRemoteAgent** at `C:\ProgramData\SessionCTRL\Agent\SessionCTRL.Agent.exe`. The service stays installed and running across sessions and restarts, answers new sessions through its control pipe (`SessionCTRL-Agent-ctl`), and closing a tab or connection only ends that client session instead of deleting the service or executable.
+- **Window stays above the taskbar:** maximized windows now fit the display's work area exactly (no resize-border overhang or fixed 7 px compensation), re-fit when the taskbar or display layout changes, and restored windows are clamped into the work area so the status bar and bottom panel never drop under the taskbar. Saved window size and maximized state are also restored correctly on startup.
+- **Taskbar icon:** regenerated `SessionCTRL.ico` with a larger, clearer logo mark inside the rounded tile (bigger at 16–64 px) and a brighter glow so it reads well on dark and light taskbars.
 
 **New in 0.114.5:** **documentation and test cleanup** - replaced illustrative domain/account examples with generic fictional names; no functional change from 0.114.4.
 
@@ -353,9 +358,10 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
   sessions.
 - **Quick Reconnect.** When a session tab's connection is stopped, failed or idle, a Reconnect button
   appears on the tab title (next to Close). One click reconnects that tab without selecting it first.
-- **Maximized window and the taskbar.** SessionCTRL's borderless window sizes itself to the work area of
-  its display (the part above the taskbar), on every display and DPI, so the status bar is never hidden
-  behind the taskbar when maximized.
+- **Maximized window and the taskbar.** SessionCTRL's borderless window fits itself exactly to the work area of
+  its display (the part above the taskbar), on every display and DPI, re-fits when the taskbar or display
+  layout changes, and restored windows are clamped inside the work area, so the status bar and bottom panel
+  are never hidden behind the taskbar. Saved window position, size and maximized state are restored on startup.
 - **Terminal color schemes.** Each SSH session inherits a terminal palette from its folder or global
   defaults: SessionCTRL Night, SessionCTRL Day, Paper, Breeze, Ember, Glacier, Midnight or Contrast.
   Schemes are stored in the session settings, so different sessions can use different palettes.
@@ -397,9 +403,10 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
   header to configure the proxy Windows computer used by Proxy tasks: enter the proxy hostname or IP,
   pick a transport (*Auto: WinRM first, fall back to SMB agent*, *WinRM only* or *SMB agent only*) and
   optionally a user name and password; leave both empty to use your current Windows user over WinRM.
-  The SMB agent uses TCP 445 and a local administrator account, copies a temporary agent that serves
-  ping requests as LocalSystem and removes it when the task switches to Direct, the proxy changes or
-  the tab closes; WinRM needs PowerShell Remoting on the proxy (TCP 5985, `Enable-PSRemoting -Force`).
+  The SMB agent uses TCP 445 and a local administrator account, permanently installs the SessionCTRL remote
+  agent as the automatic LocalSystem service **SessionCTRLRemoteAgent** and keeps it installed and running to
+  serve ping requests; closing a proxy session only disconnects that session. WinRM needs PowerShell Remoting
+  on the proxy (TCP 5985, `Enable-PSRemoting -Force`).
   Each target's route choice is persisted with the task and restored after restarting SessionCTRL;
   proxy credentials stay in memory only (the password is never saved), and connection settings
   (address, user name, transport) can be remembered across restarts. Changing the proxy PC updates and
@@ -410,10 +417,11 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
   *Open remote PowerShell*. *Elevated — saved credential* opens a real console on the remote computer through
   the SessionCTRL **SMB remote agent**: the session's saved username/password (a saved Password credential is
   required) is used only to authenticate SMB (TCP 445) and the Service Control Manager RPC pipe; SessionCTRL
-  copies a tiny agent executable to `C:\Windows\Temp`, starts it as a temporary service with a random name,
-  and connects to its two one-way named pipes. The agent hosts Windows PowerShell inside ConPTY **on the
-  remote computer** (as LocalSystem, so the session is elevated) and is stopped and removed when the tab or
-  session closes. No local PowerShell process is started for this session. *Non-elevated — current Windows
+  installs a tiny agent executable permanently at `C:\ProgramData\SessionCTRL\Agent\SessionCTRL.Agent.exe`,
+  registers and starts it as the automatic LocalSystem service `SessionCTRLRemoteAgent`, and connects to its
+  two one-way named pipes. The agent hosts Windows PowerShell inside ConPTY **on the remote computer** (as
+  LocalSystem, so the session is elevated) and stays installed and running; closing the tab or session only
+  ends that session. No local PowerShell process is started for this session. *Non-elevated — current Windows
   user* connects over WinRM using integrated authentication (`New-PSSession` without credentials, then
   `Enter-PSSession`), which requires WinRM/PowerShell Remoting on the target (`Enable-PSRemoting -Force` in
   an elevated PowerShell there) and TCP 5985 reachable; if the WinRM connection fails, the script prints the
@@ -431,9 +439,10 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
   buttons (Stop/Restart ask first); right-clicking a service row also offers **Start service**, **Stop
   service**, **Restart service** and **Refresh list**. Local queries and actions run through PowerShell locally. Remote queries and actions use the selected
   **Transport**: WinRM (saved credential when present, otherwise the current Windows user), the **SMB agent**
-  (TCP 445 + saved administrator password, temporary LocalSystem service, no WinRM or current-user elevation
-  needed), or **Auto** (WinRM first, automatic SMB agent fallback on connectivity errors). The badge shows which
-  transport actually served the request. Starting/stopping local services needs SessionCTRL to run as
+  (TCP 445 + saved administrator password, permanent automatic LocalSystem service `SessionCTRLRemoteAgent`
+  at `C:\ProgramData\SessionCTRL\Agent\SessionCTRL.Agent.exe`, no WinRM or current-user elevation needed), or
+  **Auto** (WinRM first, automatic SMB agent fallback on connectivity errors). The badge shows which transport
+  actually served the request. Starting/stopping local services needs SessionCTRL to run as
   administrator; remote WinRM actions need an administrator token, while SMB agent actions run as LocalSystem.
 - **PowerShell section.** Open it from the title-bar PowerShell icon, *New › PowerShell sessions*, the
   start page card or `open.powershell`. It has two panes in every tab: an **ISE-style script editor**
@@ -469,7 +478,7 @@ SessionCTRL.App             (WPF, net8.0-windows10.0.19041)
 | Untrusted input | Imported files are size-limited, schema-checked and length-truncated, and unknown enum values are skipped. Server-supplied file names are sanitized before any local path is built (no `..`, no device names, no path separators), and downloads are confined to the chosen folder. The terminal page is local-only: navigation away from it is blocked, and links open only after you confirm. |
 | App lock | Optional lock after idle time and when Windows locks or resumes. Unlocking requires **Windows Hello** (PIN, face or fingerprint). The lock screen disables the main window and every embedded surface. |
 | SMB copy credentials | Optional per-side user names and passwords are used for one copy only. They go straight from the password boxes to Windows (`WNetAddConnection2` with `CONNECT_TEMPORARY`), are never bound, logged or saved, and the boxes are cleared when the copy ends or the tab closes. Connections that Windows already has to a share are reused and left untouched. Destination path suggestions use the same temporary connection per lookup and release it afterwards; they never open dialogs or log the path contents. |
-| RDP Sign out | Sign out needs the account and password that opened the Remote Desktop connection; a saved Password credential is read from the vault, or a password typed at the sign-in prompt is kept in memory only for the active connection and cleared on disconnect, discard and dispose. It is passed to the remote logoff through the same DPAPI-protected short-lived credential file as Services (deleted immediately), or through the temporary SMB agent; only the matching RDP session (`RDP-…` window station) is logged off, never the console session, and only after the confirmation dialog. |
+| RDP Sign out | Sign out needs the account and password that opened the Remote Desktop connection; a saved Password credential is read from the vault, or a password typed at the sign-in prompt is kept in memory only for the active connection and cleared on disconnect, discard and dispose. It is passed to the remote logoff through the same DPAPI-protected short-lived credential file as Services (deleted immediately), or through the permanent SMB agent service; only the matching RDP session (`RDP-…` window station) is logged off, never the console session, and only after the confirmation dialog. |
 | Built-in tools | The TFTP server has no authentication or encryption by design (the tab warns about this); uploads and overwriting are off by default and clients can only reach files inside the chosen folder. Saved terminal output and SMB copies are user-initiated local actions recorded in the activity history without file contents. |
 | Staying signed in | Off by default (*Settings → General → Stay signed in while a session is connected*). While enabled and at least one session is connected, SessionCTRL holds the display/system execution state and resets Windows' last-input timer every 25 seconds with a two-step ±1 px mouse nudge (skipped while a mouse button is held; never sends keystrokes). This can defeat screensaver, idle-lock and domain machine-inactivity sign-out policies, so enable it only where that is acceptable. The status bar shows *Staying signed in* while it is active. |
 
@@ -631,7 +640,8 @@ page or the command palette (`open.powershell`). It is a regular tab that stays 
   session inside the PowerShell tab; the header badge shows **REMOTE PC · name (host)** with the access
   badge. Elevated sessions run over SMB through the SessionCTRL remote agent (no WinRM needed, only TCP 445
   and an administrator saved credential) and the console prompt is the remote `PS C:\Windows\system32>`; the
-  agent is removed automatically when the session closes. Non-elevated sessions use WinRM with your current
+  agent stays permanently installed and running on the remote PC as the automatic LocalSystem service
+  `SessionCTRLRemoteAgent` (closing a session only ends that session). Non-elevated sessions use WinRM with your current
   Windows user. A failed connection shows the reason in the console and keeps the session stopped, so
   commands can never run on the local computer by mistake.
 - **Saved scripts:** *Save as script* in the editor (or + in *Saved scripts*) stores the script name,
@@ -650,7 +660,7 @@ a saved session → *Open Services* to start on that remote computer. The header
 
 - **Target picker:** *Computer* lists *This PC — &lt;name&gt; (local)* followed by each saved session as
   *&lt;session name&gt; — &lt;host&gt; (remote)*. Switching targets reloads the list and updates the location badge.
-- **Transport:** ***Transport*** selects **Auto: WinRM, fall back to SMB agent**, **WinRM only (PowerShell remoting)** or **SMB agent only (TCP 445 + saved admin password)**. In Auto mode SessionCTRL tries WinRM (TCP 5985) first and, when WinRM is unavailable or fails with a connectivity/remoting error and the session has a saved Password credential, retries over the SMB agent. The SMB agent copies the temporary .NET Framework agent over SMB `C$`/`IPC$`, starts it as a temporary LocalSystem service through the SCM RPC pipe (svcctl), sends list/start/stop/restart requests over framed JSON named pipes and always stops/deletes the temporary service and removes the uploaded agent file on success, failure and cancellation. It needs only TCP 445, File and Printer Sharing, and a saved administrator password (no WinRM, no current-user elevation). The header badge and tab title show **REMOTE PC · name (host) via WinRM** or **via SMB agent** once a request runs; errors explain whether SMB/TCP 445, the administrator credential, the temporary service, or WinRM/TCP 5985 needs attention.
+- **Transport:** ***Transport*** selects **Auto: WinRM, fall back to SMB agent**, **WinRM only (PowerShell remoting)** or **SMB agent only (TCP 445 + saved admin password)**. In Auto mode SessionCTRL tries WinRM (TCP 5985) first and, when WinRM is unavailable or fails with a connectivity/remoting error and the session has a saved Password credential, retries over the SMB agent. The SMB agent installs the .NET Framework agent permanently at `C:\ProgramData\SessionCTRL\Agent\SessionCTRL.Agent.exe`, registers it as the automatic LocalSystem service `SessionCTRLRemoteAgent` through the SCM RPC pipe (svcctl), starts it if needed, opens an isolated services session over framed JSON named pipes and sends list/start/stop/restart requests; the permanent service and executable stay installed and running afterwards. It needs only TCP 445, File and Printer Sharing, and a saved administrator password (no WinRM, no current-user elevation). The header badge and tab title show **REMOTE PC · name (host) via WinRM** or **via SMB agent** once a request runs; errors explain whether SMB/TCP 445, the administrator credential, the permanent service, or WinRM/TCP 5985 needs attention.
 - **List and filters:** status, display name, service name, startup type and PID for every service, with
   All/Running/Stopped filter pills, search and a running/total summary; errors (for example WinRM not
   enabled on the target) appear in a clear banner with the hint to run `Enable-PSRemoting -Force`.
@@ -1008,9 +1018,10 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       PowerShell* → *Elevated — saved credential*. A new *Remote Admin · name* session appears with the
       REMOTE PC badge and, once connected, *Remote · Ready*; the prompt is the remote `PS C:\Windows\...>`.
       Type `hostname` and confirm it prints the **remote** computer name (not your local PC). Close the
-      session and check that the temporary `SCTRL...` service is gone from the remote PC (and the tab shows
-      *Remote · connection failed* with no local prompt if the credential is not a remote administrator or
-      SMB port 445 is blocked).
+      session and confirm the permanent `SessionCTRLRemoteAgent` service (and
+      `C:\ProgramData\SessionCTRL\Agent\SessionCTRL.Agent.exe`) remains installed and running on the remote PC
+      (and the tab shows *Remote · connection failed* with no local prompt if the credential is not a remote
+      administrator or SMB port 445 is blocked).
 - [ ] Remote PowerShell (non-elevated / WinRM): right-click a saved Windows computer → *Open remote
       PowerShell* → *Non-elevated — current Windows user*. With WinRM/PSRemoting enabled on the target and
       TCP 5985 reachable the prompt becomes `[host]: PS ...>`; otherwise a clear WinRM hint is printed and
@@ -1151,7 +1162,7 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
 - [ ] Language: click **עברית** in the header — the whole AD-UserStatus tab flips to right-to-left Hebrew (tabs, cards, dates, buttons, issues grid, settings) with no restart; click **English** to switch back. The choice survives closing/reopening the tab/app. The self-test page and demo mode are absent.
 
 **Services SMB agent and password vault**
-- [ ] Services transport: open Services and choose a saved remote PC with a saved administrator Password credential and no WinRM (only TCP 445 open). Pick *SMB agent only*: the service list loads and the badge shows *REMOTE PC · name (host) via SMB agent*. Start/stop/restart a safe test service: the action succeeds and is audited; the temporary `SCTRL…` service and `SessionCtrlRemoteAgent-…exe` in `C:\Windows\Temp` are gone afterwards. Choose *WinRM only* or *Auto* on a host with WinRM enabled: the badge shows *via WinRM*. With Auto on a host where WinRM is closed but the saved password works, it falls back to the SMB agent automatically. Without a saved password, SMB agent only explains that a saved administrator password is required.
+- [ ] Services transport: open Services and choose a saved remote PC with a saved administrator Password credential and no WinRM (only TCP 445 open). Pick *SMB agent only*: the service list loads and the badge shows *REMOTE PC · name (host) via SMB agent*. Start/stop/restart a safe test service: the action succeeds and is audited; the permanent `SessionCTRLRemoteAgent` service and `C:\ProgramData\SessionCTRL\Agent\SessionCTRL.Agent.exe` remain installed and running afterwards. Choose *WinRM only* or *Auto* on a host with WinRM enabled: the badge shows *via WinRM*. With Auto on a host where WinRM is closed but the saved password works, it falls back to the SMB agent automatically. Without a saved password, SMB agent only explains that a saved administrator password is required.
 - [ ] Password vault basics: open Vault ▸ Credential vault, create a password credential with folder, tags, URL, favorite and generated password (length/symbols, Show/Hide, strength line) and Save. The row appears with its folder/tags/health; selecting it shows details in the preview pane; Reveal/Hide masks and unmasks; Copy password copies it and the status line/toast says the clipboard clears in 30 s; Copy user name and Copy URL work.
 - [ ] Vault search/filter/sort/bulk: search for part of a name, user, URL, tag or note; filter by Folder, Tag and health pills; sort by Recently used / Weakest first / Folder. Select two credentials with Ctrl-click: the bulk bar appears and Move to folder…, Add tags…, Favorite/Unfavorite and Delete selected (with confirmation) work.
 - [ ] Password health: create weak (`abc`), duplicated (same password on two entries) and no-password entries: the score and counts update, Weak/Reused/Missing pills filter the list to the matching entries; an entry with a changed date older than 180 days shows Old.

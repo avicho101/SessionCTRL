@@ -13,10 +13,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 
-// SessionCTRL remote PowerShell agent. This file is compiled on the client with the in-box .NET Framework
-// C# compiler (csc.exe, C# 5) into a small x64 executable, copied to the remote computer over SMB and started
-// as a temporary LocalSystem service. It hosts a Windows PowerShell console in ConPTY (or redirected pipes on
-// older Windows) and exposes it through two SMB named pipes:
+// SessionCTRL permanent remote agent. This file is compiled on the client with the in-box .NET Framework
+// C# compiler (csc.exe, C# 5) into a small x64 executable and installed permanently on the remote computer as
+// the LocalSystem service "SessionCTRLRemoteAgent" (C:\ProgramData\SessionCTRL\Agent\SessionCTRL.Agent.exe).
+// The service stays installed and running. Each client asks the control pipe for a new session; the service
+// starts an isolated worker with its own two SMB named pipes:
 //   <name>-in   client -> agent  (framed input / resize / close)
 //   <name>-out  agent -> client  (framed terminal output / exit code)
 // Using two one-way pipes avoids concurrent read+write on the same handle over SMB named pipes.
@@ -24,23 +25,26 @@ using Microsoft.Win32.SafeHandles;
 
 internal static class Program
 {
-    internal static string PipeName;
-    internal static string ServiceName;
-    internal static int Cols = 120;
-    internal static int Rows = 32;
-    internal static string Mode = "terminal";
+    internal const string ServiceName = "SessionCTRLRemoteAgent";
+    internal const string ControlPipeName = "SessionCTRL-Agent-ctl";
+    internal static bool ConsoleMode;
 
     private static int Main(string[] args)
     {
         for (int i = 0; i < args.Length; i++)
         {
-            if (args[i] == "--pipe" && i + 1 < args.Length) PipeName = args[++i];
-            else if (args[i] == "--service" && i + 1 < args.Length) ServiceName = args[++i];
-            else if (args[i] == "--cols" && i + 1 < args.Length) { int v; if (int.TryParse(args[++i], out v)) Cols = v; }
-            else if (args[i] == "--rows" && i + 1 < args.Length) { int v; if (int.TryParse(args[++i], out v)) Rows = v; }
-            else if (args[i] == "--mode" && i + 1 < args.Length) Mode = args[++i];
+            if (args[i] == "--console")
+            {
+                ConsoleMode = true;
+                var server = new AgentServer();
+                server.Start();
+                var quit = new ManualResetEvent(false);
+                Console.CancelKeyPress += (sender, e) => { e.Cancel = true; quit.Set(); };
+                quit.WaitOne();
+                server.Stop();
+                return 0;
+            }
         }
-        if (string.IsNullOrEmpty(PipeName) || string.IsNullOrEmpty(ServiceName)) return 2;
         ServiceBase.Run(new AgentService());
         return 0;
     }
@@ -48,24 +52,164 @@ internal static class Program
 
 internal sealed class AgentService : ServiceBase
 {
-    private readonly AgentHost _host;
+    private readonly AgentServer _server;
 
     public AgentService()
     {
         ServiceName = Program.ServiceName;
         CanStop = true;
         CanShutdown = true;
-        _host = new AgentHost(this);
+        _server = new AgentServer();
     }
 
-    protected override void OnStart(string[] args) { _host.Start(); }
-    protected override void OnStop() { _host.RequestStop(); }
-    protected override void OnShutdown() { _host.RequestStop(); }
+    protected override void OnStart(string[] args) { _server.Start(); }
+    protected override void OnStop() { _server.Stop(); }
+    protected override void OnShutdown() { _server.Stop(); }
 }
 
-internal sealed class AgentHost
+// Listens on the permanent control pipe and starts one isolated worker per client session.
+internal sealed class AgentServer
 {
-    private readonly ServiceBase _service;
+    private readonly ManualResetEvent _stop = new ManualResetEvent(false);
+    private readonly object _gate = new object();
+    private readonly List<AgentWorker> _workers = new List<AgentWorker>();
+    private Thread _thread;
+
+    public void Start()
+    {
+        _thread = new Thread(AcceptLoop);
+        _thread.IsBackground = true;
+        _thread.Name = "SessionCTRL agent listener";
+        _thread.Start();
+    }
+
+    public void Stop()
+    {
+        _stop.Set();
+        AgentWorker[] copy;
+        lock (_gate) { copy = _workers.ToArray(); }
+        for (int i = 0; i < copy.Length; i++)
+        {
+            try { copy[i].RequestStop(); } catch { }
+        }
+    }
+
+    private void AcceptLoop()
+    {
+        while (!_stop.WaitOne(0))
+        {
+            NamedPipeServerStream pipe = null;
+            try
+            {
+                pipe = CreatePipe(Program.ControlPipeName, PipeDirection.InOut);
+                var wait = pipe.WaitForConnectionAsync();
+                while (!wait.Wait(200))
+                {
+                    if (_stop.WaitOne(0)) { pipe.Dispose(); return; }
+                }
+                HandleControl(pipe);
+                pipe.Dispose();
+                pipe = null;
+            }
+            catch (Exception)
+            {
+                if (pipe != null) { try { pipe.Dispose(); } catch { } }
+                if (_stop.WaitOne(200)) return;
+            }
+        }
+    }
+
+    private void HandleControl(NamedPipeServerStream pipe)
+    {
+        string request = ReadRequest(pipe);
+        string pipeBase = JsonText.GetString(request, "pipe");
+        string mode = JsonText.GetString(request, "mode");
+        int cols = (int)JsonText.GetLong(request, "cols");
+        int rows = (int)JsonText.GetLong(request, "rows");
+        if (string.IsNullOrEmpty(mode)) mode = "terminal";
+        if (cols <= 0) cols = 120;
+        if (rows <= 0) rows = 32;
+        string error = Validate(pipeBase, mode, cols, rows);
+        if (error != null)
+        {
+            WriteReply(pipe, "{\"ok\":false,\"error\":" + JsonText.Quote(error) + "}");
+            return;
+        }
+        var worker = new AgentWorker(pipeBase, mode, cols, rows, this);
+        lock (_gate) { _workers.Add(worker); }
+        worker.Start();
+        WriteReply(pipe, "{\"ok\":true}");
+    }
+
+    private static string Validate(string pipeBase, string mode, int cols, int rows)
+    {
+        if (string.IsNullOrEmpty(pipeBase) || !pipeBase.StartsWith("SessionCTRL-", StringComparison.Ordinal) || pipeBase.Length > 96)
+            return "Invalid pipe name.";
+        for (int i = 0; i < pipeBase.Length; i++)
+        {
+            char c = pipeBase[i];
+            if (!(char.IsLetterOrDigit(c) || c == '-' || c == '_')) return "Invalid pipe name.";
+        }
+        if (mode != "terminal" && mode != "services") return "Unsupported agent mode.";
+        if (cols < 1 || cols > 1000 || rows < 1 || rows > 1000) return "Invalid console size.";
+        return null;
+    }
+
+    private static string ReadRequest(Stream pipe)
+    {
+        var bytes = new List<byte>();
+        int b;
+        while (bytes.Count < 4096 && (b = pipe.ReadByte()) >= 0)
+        {
+            if (b == '\n') break;
+            if (b != '\r') bytes.Add((byte)b);
+        }
+        return Encoding.UTF8.GetString(bytes.ToArray());
+    }
+
+    private static void WriteReply(Stream pipe, string json)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(json + "\n");
+        pipe.Write(bytes, 0, bytes.Length);
+        pipe.Flush();
+    }
+
+    internal void RemoveWorker(AgentWorker worker)
+    {
+        lock (_gate) { _workers.Remove(worker); }
+    }
+
+    internal static NamedPipeServerStream CreatePipe(string name, PipeDirection direction)
+    {
+        try
+        {
+            var security = new PipeSecurity();
+            var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+            var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+            security.AddAccessRule(new PipeAccessRule(system, PipeAccessRights.FullControl, AccessControlType.Allow));
+            security.AddAccessRule(new PipeAccessRule(admins, PipeAccessRights.FullControl, AccessControlType.Allow));
+            if (Program.ConsoleMode)
+            {
+                var current = WindowsIdentity.GetCurrent().User;
+                if (current != null) security.AddAccessRule(new PipeAccessRule(current, PipeAccessRights.FullControl, AccessControlType.Allow));
+            }
+            return new NamedPipeServerStream(name, direction, 4, PipeTransmissionMode.Byte, PipeOptions.None, 65536, 65536, security);
+        }
+        catch (Exception)
+        {
+            return new NamedPipeServerStream(name, direction, 4, PipeTransmissionMode.Byte, PipeOptions.None, 65536, 65536);
+        }
+    }
+}
+
+// One remote client session hosted by the permanent service (terminal or services mode).
+internal sealed class AgentWorker
+{
+    private readonly string _pipeBase;
+    private readonly string _mode;
+    private readonly int _cols;
+    private readonly int _rows;
+    private readonly AgentServer _server;
     private readonly ManualResetEvent _stop = new ManualResetEvent(false);
     private readonly ManualResetEvent _done = new ManualResetEvent(false);
     private readonly object _pipeWriteGate = new object();
@@ -73,7 +217,14 @@ internal sealed class AgentHost
     private NamedPipeServerStream _outPipe;
     private Terminal _terminal;
 
-    public AgentHost(ServiceBase service) { _service = service; }
+    public AgentWorker(string pipeBase, string mode, int cols, int rows, AgentServer server)
+    {
+        _pipeBase = pipeBase;
+        _mode = mode;
+        _cols = cols;
+        _rows = rows;
+        _server = server;
+    }
 
     public void Start()
     {
@@ -94,20 +245,20 @@ internal sealed class AgentHost
     {
         try
         {
-            _inPipe = CreatePipeServer(Program.PipeName + "-in", PipeDirection.In);
-            _outPipe = CreatePipeServer(Program.PipeName + "-out", PipeDirection.Out);
+            _inPipe = AgentServer.CreatePipe(_pipeBase + "-in", PipeDirection.In);
+            _outPipe = AgentServer.CreatePipe(_pipeBase + "-out", PipeDirection.Out);
             var inConnect = _inPipe.WaitForConnectionAsync();
             var outConnect = _outPipe.WaitForConnectionAsync();
             if (!System.Threading.Tasks.Task.WaitAll(new System.Threading.Tasks.Task[] { inConnect, outConnect }, 60000))
                 throw new System.TimeoutException("The SessionCTRL client did not connect to the remote agent.");
 
-            if (Program.Mode == "services")
+            if (_mode == "services")
             {
                 RunServices();
                 return;
             }
 
-            _terminal = Terminal.Create(Program.Cols, Program.Rows);
+            _terminal = Terminal.Create(_cols, _rows);
             var toPipe = new Thread(PumpTerminalToPipe);
             toPipe.IsBackground = true;
             toPipe.Start();
@@ -129,8 +280,7 @@ internal sealed class AgentHost
             try { if (_inPipe != null) _inPipe.Dispose(); } catch { }
             try { if (_outPipe != null) _outPipe.Dispose(); } catch { }
             try { if (_terminal != null) _terminal.Dispose(); } catch { }
-            TrySelfDelete();
-            try { _service.Stop(); } catch { }
+            _server.RemoveWorker(this);
         }
     }
 
@@ -151,23 +301,6 @@ internal sealed class AgentHost
             string request = Encoding.UTF8.GetString(payload);
             string response = ServiceProtocol.Handle(request);
             WriteFrame(1, Encoding.UTF8.GetBytes(response));
-        }
-    }
-
-    private static NamedPipeServerStream CreatePipeServer(string name, PipeDirection direction)
-    {
-        try
-        {
-            var security = new PipeSecurity();
-            var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
-            var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
-            security.AddAccessRule(new PipeAccessRule(system, PipeAccessRights.FullControl, AccessControlType.Allow));
-            security.AddAccessRule(new PipeAccessRule(admins, PipeAccessRights.FullControl, AccessControlType.Allow));
-            return new NamedPipeServerStream(name, direction, 1, PipeTransmissionMode.Byte, PipeOptions.None, 65536, 65536, security);
-        }
-        catch (Exception)
-        {
-            return new NamedPipeServerStream(name, direction, 1, PipeTransmissionMode.Byte, PipeOptions.None, 65536, 65536);
         }
     }
 
@@ -262,29 +395,10 @@ internal sealed class AgentHost
             catch { }
         }
     }
-
-    private void TrySelfDelete()
-    {
-        IntPtr scm = IntPtr.Zero;
-        IntPtr svc = IntPtr.Zero;
-        try
-        {
-            scm = Native.OpenSCManagerW(null, null, 0x0001);
-            if (scm == IntPtr.Zero) return;
-            svc = Native.OpenServiceW(scm, Program.ServiceName, 0x00010000);
-            if (svc != IntPtr.Zero) Native.DeleteService(svc);
-        }
-        catch { }
-        finally
-        {
-            if (svc != IntPtr.Zero) Native.CloseServiceHandle(svc);
-            if (scm != IntPtr.Zero) Native.CloseServiceHandle(scm);
-        }
-    }
 }
 
 // ====================================================================== Services mode (remote Services agent)
-// The same executable can be started with "--mode services" to answer JSON service requests over the framed
+// A worker started in "services" session mode answers JSON service requests over the framed
 // pipes above: list services, start/stop/restart them, ping, or sign out an RDP user ("logoff") as LocalSystem.
 // Requests and responses are UTF-8 JSON frames: {"id":1,"op":"list"}, {"id":2,"op":"start|stop|restart","name":"Spooler"},
 // {"id":3,"op":"logoff","user":"PC\\alice"}.
@@ -463,7 +577,7 @@ internal static class ServiceProtocol
 }
 
 // ====================================================================== Ping proxy operation
-// Served by the same "--mode services" agent: one ICMP echo per request, executed on the proxy PC as
+// Served by the permanent agent's "services" session mode: one ICMP echo per request, executed on the proxy PC as
 // LocalSystem so firewall rules / routes that block the workstation still allow the proxy to reach the target.
 
 internal static class PingOperations

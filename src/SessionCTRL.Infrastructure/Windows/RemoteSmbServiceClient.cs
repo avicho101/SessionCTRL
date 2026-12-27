@@ -5,14 +5,13 @@ using SessionCTRL.Infrastructure.PowerShell;
 namespace SessionCTRL.Infrastructure.Windows;
 
 /// <summary>
-/// Client for the SessionCTRL remote agent's services mode. Each call uploads the agent over SMB, starts a temporary
-/// LocalSystem service, sends one JSON request (list services or start/stop/restart a service) and always cleans up
-/// the temporary service, uploaded agent file and SMB shares afterwards.
+/// Client for the SessionCTRL remote agent's services mode. Each call makes sure the agent is permanently
+/// installed and running on the remote PC, opens an isolated services session (list services or
+/// start/stop/restart a service), sends one JSON request and closes only this client session afterwards; the
+/// permanent service and its executable stay installed and running.
 /// </summary>
 public static class RemoteSmbServiceClient
 {
-    private const string ServiceDisplayName = "SessionCTRL Services Agent (temporary)";
-
     public static async Task<IReadOnlyList<WindowsServiceInfo>> ListAsync(RemoteSmbTarget target, CancellationToken ct = default)
     {
         var response = await SendAsync(target, "list", null, TimeSpan.FromSeconds(60), ct).ConfigureAwait(false);
@@ -37,7 +36,7 @@ public static class RemoteSmbServiceClient
 
     private static async Task<RemoteServiceResponse> SendAsync(RemoteSmbTarget target, string operation, string? serviceName, TimeSpan timeout, CancellationToken ct, string? userName = null)
     {
-        var connection = await Task.Run(() => RemoteAgentConnection.Connect(target, "--mode services", ServiceDisplayName, ct), ct).ConfigureAwait(false);
+        var connection = await Task.Run(() => RemoteAgentConnection.Connect(target, "services", 0, 0, ct), ct).ConfigureAwait(false);
         try
         {
             var payload = Encoding.UTF8.GetBytes(RemoteSmbServiceProtocol.BuildRequest(1, operation, serviceName, userName));
@@ -70,7 +69,7 @@ public static class RemoteSmbServiceClient
         }
         finally
         {
-            // Cleanup always runs: stop and delete the temporary service, remove the uploaded agent and close the SMB shares.
+            // End this client session: closing the pipes disconnects the worker; the permanent service stays installed.
             await Task.Run(() => connection.Dispose()).ConfigureAwait(false);
         }
     }

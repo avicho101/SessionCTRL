@@ -7,6 +7,9 @@ namespace SessionCTRL.App.Services;
 /// <summary>A display as Windows reports it. <see cref="Bounds"/> is in physical pixels.</summary>
 public sealed record MonitorInfo(int Number, string DeviceName, Int32Rect Bounds, bool IsPrimary, double Scale)
 {
+    /// <summary>The monitor's work area (the part not covered by the taskbar) in physical pixels.</summary>
+    public Int32Rect WorkArea { get; init; }
+
     public string Label => $"Display {Number}{(IsPrimary ? " (main)" : "")}";
     public string Description => $"{Bounds.Width} × {Bounds.Height}{(Math.Abs(Scale - 1) > 0.01 ? $" at {Scale * 100:0}%" : "")}";
     public override string ToString() => $"{Label} — {Description}";
@@ -73,7 +76,11 @@ public static class Monitors
             var digits = new string(name.Reverse().TakeWhile(char.IsDigit).Reverse().ToArray());
             var number = int.TryParse(digits, out var n) && n > 0 ? n : i + 1;
             var r = mi.rcMonitor;
-            result.Add(new MonitorInfo(number, name, new Int32Rect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top), (mi.dwFlags & 1) != 0, ScaleOf(h)));
+            var w = mi.rcWork;
+            result.Add(new MonitorInfo(number, name, new Int32Rect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top), (mi.dwFlags & 1) != 0, ScaleOf(h))
+            {
+                WorkArea = new Int32Rect(w.Left, w.Top, w.Right - w.Left, w.Bottom - w.Top),
+            });
         }
         // Keep numbers unique even if the device names are unusual.
         if (result.Select(m => m.Number).Distinct().Count() != result.Count)

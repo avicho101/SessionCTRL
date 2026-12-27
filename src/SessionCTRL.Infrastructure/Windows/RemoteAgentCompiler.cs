@@ -5,8 +5,9 @@ using System.Text;
 namespace SessionCTRL.Infrastructure.Windows;
 
 /// <summary>
-/// Produces the small .NET Framework x64 executable that is copied to a remote Windows computer and run as a
-/// temporary service for remote PowerShell, Services and Ping proxy. The C# 5 source is embedded in this assembly
+/// Produces the small .NET Framework x64 executable that is installed permanently on a remote Windows computer
+/// and run as the LocalSystem service "SessionCTRLRemoteAgent" for remote PowerShell, Services, RDP sign-out
+/// and the Ping proxy. The C# 5 source is embedded in this assembly
 /// and compiled on the local computer with the in-box .NET Framework compiler (<c>csc.exe</c>), so no external
 /// tooling or runtime is needed on either side. The compiled agent is cached in the SessionCTRL data folder by
 /// source hash.

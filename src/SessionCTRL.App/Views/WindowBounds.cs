@@ -17,11 +17,6 @@ internal static class WindowBounds
         if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var r)) return new Rect(w.Left, w.Top, w.ActualWidth, w.ActualHeight);
         var dpi = VisualTreeHelper.GetDpi(w);
         var rect = new Rect(r.Left / dpi.DpiScaleX, r.Top / dpi.DpiScaleY, (r.Right - r.Left) / dpi.DpiScaleX, (r.Bottom - r.Top) / dpi.DpiScaleY);
-        if (w.WindowState == WindowState.Maximized)
-        {
-            // Maximized chrome-less windows overhang the monitor by the resize border.
-            rect.Inflate(-7, -7);
-        }
         return rect;
     }
 }

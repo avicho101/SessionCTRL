@@ -8,7 +8,7 @@ namespace SessionCTRL.Infrastructure.Windows;
 
 /// <summary>
 /// Lists and controls Windows services on the local PC or on a remote PC through PowerShell remoting (WinRM), the
-/// temporary SMB remote agent (TCP 445 + saved administrator credentials, no WinRM required), or automatically WinRM
+/// permanent SMB remote agent service (TCP 445 + saved administrator credentials, no WinRM required), or automatically WinRM
 /// first with an SMB agent fallback when WinRM is unavailable and the session has a saved password.
 /// </summary>
 public sealed class WindowsServiceManager

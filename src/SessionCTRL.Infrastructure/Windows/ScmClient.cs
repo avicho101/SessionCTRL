@@ -17,7 +17,7 @@ public sealed class ScmException : Exception
 /// Minimal MS-SCMR (Service Control Manager) client speaking DCE/RPC over the SMB named pipe
 /// <c>\\host\pipe\svcctl</c>. It only needs TCP 445 and an administrator SMB session (established with
 /// <c>WNetAddConnection2</c> through <see cref="Smb.WindowsSmbConnector"/>), so it works even when WinRM and
-/// RPC dynamic ports are blocked. Used to launch the temporary SessionCTRL remote agent service.
+/// RPC dynamic ports are blocked. Used to install and start the permanent SessionCTRL remote agent service.
 /// </summary>
 public sealed class ScmClient : IDisposable
 {
@@ -26,8 +26,11 @@ public sealed class ScmClient : IDisposable
     public const uint ServiceAllAccess = 0x000F01FF;
     public const uint ServiceStart = 0x0010;
     public const uint ServiceStop = 0x0020;
+    public const uint ServiceQueryStatus = 0x0004;
     public const uint Delete = 0x00010000;
     public const uint ServiceControlStop = 0x00000001;
+    public const uint ServiceDemandStart = 0x00000003;
+    public const uint ServiceAutoStart = 0x00000002;
 
     private const ushort ContextId = 0;
     private readonly NamedPipeClientStream _pipe;
@@ -91,7 +94,7 @@ public sealed class ScmClient : IDisposable
         return resp.AsSpan(0, 20).ToArray();
     }
 
-    public byte[] CreateService(byte[] scmHandle, string serviceName, string displayName, string binaryPath)
+    public byte[] CreateService(byte[] scmHandle, string serviceName, string displayName, string binaryPath, uint startType = ServiceDemandStart)
     {
         var b = new List<byte>();
         b.AddRange(scmHandle);
@@ -100,7 +103,7 @@ public sealed class ScmClient : IDisposable
         Ndr.WStrPtr(b, ref next, displayName);       // lpDisplayName
         Ndr.DWord(b, ServiceAllAccess);              // dwDesiredAccess
         Ndr.DWord(b, 0x00000010);                    // SERVICE_WIN32_OWN_PROCESS
-        Ndr.DWord(b, 0x00000003);                    // SERVICE_DEMAND_START
+        Ndr.DWord(b, startType);                     // dwStartType
         Ndr.DWord(b, 0x00000001);                    // SERVICE_ERROR_NORMAL
         Ndr.WStrInline(b, binaryPath);               // lpBinaryPathName
         Ndr.PtrNull(b);                              // lpLoadOrderGroup

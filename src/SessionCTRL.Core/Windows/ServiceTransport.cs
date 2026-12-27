@@ -25,7 +25,8 @@ public static class ServiceTransport
 
     /// <summary>
     /// True when a failed WinRM attempt should be retried over the SMB agent: only in Auto mode, only when a saved
-    /// password credential is available (the SMB agent starts a temporary service and needs an administrator), and
+    /// password credential is available (the SMB agent runs a permanent LocalSystem service and needs an
+    /// administrator), and
     /// only when the WinRM error looks like a connectivity / remoting-unavailable problem rather than a service or
     /// permission error returned by a working WinRM session.
     /// </summary>

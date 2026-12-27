@@ -473,14 +473,17 @@ public class VaultAndTransportTests
         Assert.Contains("WinRM is not required", WindowsServiceManager.DescribeSmbError(new IOException("boom"), "pc01"));
         var agentError = WindowsServiceManager.DescribeSmbError(new RemoteSmbServiceException("Service \"x\" was not found."), "pc01");
         Assert.Equal("Service \"x\" was not found.", agentError);
-        var scmWrapped = new InvalidOperationException("SMB agent starts a temporary LocalSystem service; TCP 445 is required.");
+        var scmWrapped = new InvalidOperationException("SMB agent is installed permanently as a LocalSystem service; TCP 445 is required.");
         Assert.Equal(scmWrapped.Message, WindowsServiceManager.DescribeSmbError(scmWrapped, "pc01"));
 
         var steps = new List<string>();
         RemoteAgentConnection.RunCleanupSteps(
-            () => { steps.Add("stop"); throw new InvalidOperationException("scm failed"); },
-            () => { steps.Add("delete"); throw new IOException("file locked"); },
+            () => { steps.Add("pipes"); throw new IOException("pipe close failed"); },
             () => steps.Add("shares"));
-        Assert.Equal(new[] { "stop", "delete", "shares" }, steps);
+        Assert.Equal(new[] { "pipes", "shares" }, steps);
+        Assert.Equal("SessionCTRLRemoteAgent", RemoteAgentConnection.PermanentServiceName);
+        Assert.Equal(@"C:\ProgramData\SessionCTRL\Agent\SessionCTRL.Agent.exe", RemoteAgentConnection.InstalledExePath);
+        Assert.Contains("permanent", RemoteAgentCompiler.ReadSource(), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("SessionCTRL-Agent-ctl", RemoteAgentCompiler.ReadSource());
     }
 }

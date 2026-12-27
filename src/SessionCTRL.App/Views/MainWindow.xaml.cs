@@ -39,6 +39,7 @@ public partial class MainWindow : Window
     private Adorner? _treeInsertionAdorner;
     private TreeViewItem? _treeInsertionItem;
     private bool _treeInsertionAfter;
+    private bool _pendingMaximize;
     private Rect _boundsBeforeFullScreen;
     private WindowState _stateBeforeFullScreen;
 
@@ -69,7 +70,6 @@ public partial class MainWindow : Window
         vm.Hub.Settings.Changed += (_, _) => Dispatcher.BeginInvoke(SyncTrayVisibility);
         vm.Templates.CollectionChanged += (_, _) => BuildTemplatesMenu();
 
-        ApplyBounds(vm.Workspace);
         ApplyExplorerLayout();
         ApplyBottomLayout();
         BuildTemplatesMenu();
@@ -79,6 +79,7 @@ public partial class MainWindow : Window
         ApplySidePalette();
         Loaded += (_, _) =>
         {
+            if (_pendingMaximize) { _pendingMaximize = false; WindowState = WindowState.Maximized; }
             _toasts = new ToastWindow(this, vm.Notify);
             if (vm.Hub.Lock.IsLocked) ApplyLock(true);
             SyncTrayVisibility();
@@ -135,29 +136,57 @@ public partial class MainWindow : Window
         else if (tc.SelectedIndex == 1) _vm.Tunnels.Refresh();
     }
 
+    /// <summary>Applies the saved window placement after <see cref="MainViewModel.RestoreWorkspace"/> loaded the workspace.</summary>
+    public void ApplySavedBounds() => ApplyBounds(_vm.Workspace);
+
     private void ApplyBounds(WorkspaceState w)
     {
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        var width = double.IsFinite(w.WindowWidth) ? Math.Max(MinWidth, w.WindowWidth) : Width;
-        var height = double.IsFinite(w.WindowHeight) ? Math.Max(MinHeight, w.WindowHeight) : Height;
-        var desktop = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
-        width = Math.Min(width, desktop.Width);
-        height = Math.Min(height, desktop.Height);
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        var width = double.IsFinite(w.WindowWidth) && w.WindowWidth > 0 ? Math.Max(MinWidth, w.WindowWidth) : Width;
+        var height = double.IsFinite(w.WindowHeight) && w.WindowHeight > 0 ? Math.Max(MinHeight, w.WindowHeight) : Height;
+        var monitors = Monitors.All();
+
+        // Find the work area (screen minus taskbar) of the saved monitor; restored windows are clamped into it
+        // so the status bar and bottom panel can never end up under the taskbar or off-screen.
+        Rect work = default;
+        if (monitors.Count > 0 && double.IsFinite(w.WindowLeft) && double.IsFinite(w.WindowTop))
+        {
+            var saved = new Rect(w.WindowLeft, w.WindowTop, width, height);
+            MonitorInfo? best = null;
+            var bestArea = 0.0;
+            foreach (var m in monitors)
+            {
+                var dip = ToDip(m.Bounds, m.Scale);
+                var hit = Rect.Intersect(saved, dip);
+                var area = hit.IsEmpty ? 0 : hit.Width * hit.Height;
+                if (area > bestArea) { bestArea = area; best = m; }
+            }
+            if (best != null)
+                work = ToDip(best.WorkArea.Width > 0 ? best.WorkArea : best.Bounds, best.Scale);
+        }
+        if (work.IsEmpty) work = SystemParameters.WorkArea;
+
+        width = Math.Min(width, work.Width);
+        height = Math.Min(height, work.Height);
         Width = width;
         Height = height;
+
         if (double.IsFinite(w.WindowLeft) && double.IsFinite(w.WindowTop))
         {
-            // Only restore the position when the title bar would be visible on the current monitors.
-            var titleBar = new Rect(w.WindowLeft + 40, w.WindowTop, Math.Max(80, width - 80), 40);
-            if (desktop.IntersectsWith(titleBar))
-            {
-                WindowStartupLocation = WindowStartupLocation.Manual;
-                Left = w.WindowLeft;
-                Top = w.WindowTop;
-            }
+            Left = Math.Clamp(w.WindowLeft, work.Left, Math.Max(work.Left, work.Right - width));
+            Top = Math.Clamp(w.WindowTop, work.Top, Math.Max(work.Top, work.Bottom - height));
         }
-        if (w.WindowMaximized) WindowState = WindowState.Maximized;
+        else
+        {
+            Left = work.Left + Math.Max(0, (work.Width - width) / 2);
+            Top = work.Top + Math.Max(0, (work.Height - height) / 2);
+        }
+        _pendingMaximize = w.WindowMaximized;
+        if (_pendingMaximize && IsLoaded) { _pendingMaximize = false; WindowState = WindowState.Maximized; }
     }
+
+    private static Rect ToDip(Int32Rect rect, double scale)
+        => new(rect.X / scale, rect.Y / scale, rect.Width / scale, rect.Height / scale);
 
     private void CaptureBounds()
     {
@@ -173,10 +202,11 @@ public partial class MainWindow : Window
 
     private void OnWindowStateChanged(object? sender, EventArgs e)
     {
-        // A maximized chrome-less window extends past the monitor edge by the resize border; compensate.
-        RootBorder.BorderThickness = WindowState == WindowState.Maximized && !_vm.IsFullScreen ? new Thickness(7) : _vm.IsFullScreen ? new Thickness(0) : new Thickness(1);
+        // The window fills the work area exactly when maximized (WM_GETMINMAXINFO), so no border inset is needed.
+        RootBorder.BorderThickness = WindowState == WindowState.Maximized || _vm.IsFullScreen ? new Thickness(0) : new Thickness(1);
         RootBorder.BorderBrush = WindowState == WindowState.Maximized ? Brushes.Transparent : (Brush)FindResource("Brush.BorderStrong");
         MaxIcon.Data = (Geometry)FindResource(WindowState == WindowState.Maximized ? "Icon.Restore" : "Icon.Maximize");
+        if (WindowState == WindowState.Maximized) Dispatcher.BeginInvoke(FitMaximizedToWorkArea, DispatcherPriority.Loaded);
         if (WindowState == WindowState.Minimized && _vm.Hub.Settings.Current.MinimizeToTray) HideToTray();
     }
 
@@ -212,7 +242,8 @@ public partial class MainWindow : Window
     // =================================================================== maximize bounds
 
     private const int WM_GETMINMAXINFO = 0x0024;
-    private const double MaximizedBorderDip = 7; // must match RootBorder.BorderThickness when maximized (OnWindowStateChanged)
+    private const int WM_SETTINGCHANGE = 0x001A;
+    private const int WM_DISPLAYCHANGE = 0x007E;
 
     private void HookWindowMessages()
     {
@@ -220,23 +251,38 @@ public partial class MainWindow : Window
         HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
     }
 
+    /// <summary>Keeps a maximized window exactly on its display's work area (above the taskbar).</summary>
+    private void FitMaximizedToWorkArea()
+    {
+        if (WindowState != WindowState.Maximized || _vm.IsFullScreen) return;
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero || Monitors.WorkAreaOf(hwnd) is not { } area) return;
+        var work = area.Work;
+        var current = Monitors.BoundsOf(this);
+        if (current.X == work.X && current.Y == work.Y && current.Width == work.Width && current.Height == work.Height) return;
+        Monitors.Place(this, work);
+    }
+
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg == WM_GETMINMAXINFO && Monitors.WorkAreaOf(hwnd) is { } area)
         {
             // WindowChrome maximises a borderless window to the whole monitor, which hides the status bar under
-            // the taskbar. Maximise to the work area instead: the outer edges hang MaximizedBorder pixels off
-            // each side (WindowChrome's resize border) and RootBorder's matching thickness brings the visible
-            // content back to exactly the work area, independent of taskbar size and DPI.
-            var border = (int)Math.Round(MaximizedBorderDip * area.Scale);
+            // the taskbar. Maximise to exactly the display's work area instead (no overhang or fixed border
+            // compensation), so the status bar and bottom panel stay visible on every display and DPI.
             var mon = area.Monitor;
             var work = area.Work;
             var info = Marshal.PtrToStructure<MINMAXINFO>(lParam);
-            info.ptMaxPosition.X = work.X - mon.X - border;
-            info.ptMaxPosition.Y = work.Y - mon.Y - border;
-            info.ptMaxSize.X = work.Width + border * 2;
-            info.ptMaxSize.Y = work.Height + border * 2;
+            info.ptMaxPosition.X = work.X - mon.X;
+            info.ptMaxPosition.Y = work.Y - mon.Y;
+            info.ptMaxSize.X = work.Width;
+            info.ptMaxSize.Y = work.Height;
             Marshal.StructureToPtr(info, lParam, false);
+        }
+        else if ((msg == WM_SETTINGCHANGE || msg == WM_DISPLAYCHANGE) && WindowState == WindowState.Maximized && !_vm.IsFullScreen)
+        {
+            // Taskbar size/position or display layout changed while maximized: refit after the message settles.
+            Dispatcher.BeginInvoke(FitMaximizedToWorkArea, DispatcherPriority.Background);
         }
         return IntPtr.Zero;
     }

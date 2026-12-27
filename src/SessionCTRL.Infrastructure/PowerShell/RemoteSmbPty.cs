@@ -8,10 +8,11 @@ public sealed record RemoteSmbTarget(string Host, string DisplayName, string Use
 
 /// <summary>
 /// An interactive remote Windows PowerShell terminal that does not rely on WinRM. The SessionCTRL remote agent
-/// (a tiny .NET Framework executable compiled locally) is copied to the remote computer over SMB and started as
-/// a temporary LocalSystem service through the Service Control Manager RPC pipe (svcctl). The agent hosts
-/// Windows PowerShell inside ConPTY on the remote computer and bridges its terminal stream over two SMB named
-/// pipes (client → agent input, agent → client output). Only TCP 445 and administrator credentials are needed.
+/// (a tiny .NET Framework executable compiled locally) is installed permanently on the remote computer and runs
+/// as the LocalSystem service "SessionCTRLRemoteAgent" through the Service Control Manager RPC pipe (svcctl).
+/// The agent hosts Windows PowerShell inside ConPTY on the remote computer and bridges its terminal stream over
+/// two SMB named pipes (client → agent input, agent → client output). Only TCP 445 and administrator credentials
+/// are needed.
 /// </summary>
 public sealed class RemoteSmbPty : IPowerShellPty
 {
@@ -87,13 +88,14 @@ public sealed class RemoteSmbPty : IPowerShellPty
     public string ServiceName => _connection.ServiceName;
 
     /// <summary>
-    /// Connects to <paramref name="target"/> over SMB, uploads the agent, starts the temporary service, and returns a
-    /// connected terminal. Throws with a clear message when SMB, the service manager, or the agent is unavailable.
+    /// Connects to <paramref name="target"/> over SMB, ensures the permanent agent service is installed and
+    /// running, starts an isolated terminal session and returns a connected terminal. Throws with a clear
+    /// message when SMB, the service manager, or the agent is unavailable.
     /// </summary>
     public static Task<RemoteSmbPty> ConnectAsync(RemoteSmbTarget target, uint cols, uint rows, CancellationToken ct, Action<string>? progress = null)
         => Task.Run(() =>
         {
-            var connection = RemoteAgentConnection.Connect(target, $"--cols {cols} --rows {rows}", "SessionCTRL Remote PowerShell (temporary)", ct, progress);
+            var connection = RemoteAgentConnection.Connect(target, "terminal", (int)cols, (int)rows, ct, progress);
             return new RemoteSmbPty(connection);
         }, ct);
 
