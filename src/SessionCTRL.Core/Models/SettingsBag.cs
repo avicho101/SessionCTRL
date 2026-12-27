@@ -32,6 +32,7 @@ public enum RdpAudioMode { PlayOnThisComputer, PlayOnRemote, DoNotPlay }
 public enum RdpCertificatePolicy { WarnAndAsk, Block }
 public enum RdpGatewayMode { Off, Always, Detect }
 public enum TerminalCursorStyle { Block, Bar, Underline }
+public enum Osc52Policy { Off, Ask, Allow }
 
 /// <summary>
 /// Inheritable connection settings. Every property is nullable: null means "inherit from the parent
@@ -110,6 +111,9 @@ public sealed class SettingsBag
 
     [Setting("Terminal", "Copy on select", "Copy selected text to the clipboard automatically.", Protocols = new[] { ConnectionProtocol.Ssh })]
     public bool? CopyOnSelect { get; set; }
+
+    [Setting("Terminal", "Remote clipboard (OSC 52)", "Let remote programs put text on your clipboard with the OSC 52 escape sequence. Ask confirms every request; Allow copies immediately; Off ignores remote clipboard requests. Remote programs can never read your clipboard.", Protocols = new[] { ConnectionProtocol.Ssh })]
+    public Osc52Policy? Osc52Clipboard { get; set; }
 
     // ---- RDP ----
     [Setting("RDP", "Domain", "Windows domain for the user account.", Protocols = new[] { ConnectionProtocol.Rdp })]
@@ -207,6 +211,7 @@ public sealed class SettingsBag
         ScrollbackLines = 10000,
         CursorStyle = TerminalCursorStyle.Block,
         CopyOnSelect = false,
+        Osc52Clipboard = Osc52Policy.Ask,
         Domain = "",
         RdpDisplay = RdpDisplayMode.FitToTab,
         RdpWidth = 1920,

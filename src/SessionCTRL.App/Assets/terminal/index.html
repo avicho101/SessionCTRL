@@ -9,6 +9,11 @@
 </head>
 <body>
 <div id="terminal" role="application" aria-label="Terminal"></div>
+<div id="link-status" class="hidden" role="status" aria-live="polite"></div>
+<div id="zoom-hud" class="hidden" role="status" aria-live="polite">
+  <span id="zoom-percent"></span>
+  <small id="zoom-size"></small>
+</div>
 <div id="search" class="hidden" role="search">
   <input id="search-input" type="text" placeholder="Find in terminal" aria-label="Find in terminal" spellcheck="false">
   <span id="search-count" aria-live="polite"></span>

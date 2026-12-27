@@ -3,7 +3,11 @@
 SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**, **SSH** and **SFTP/SCP** sessions in one tabbed workspace, with built-in **PowerShell consoles**, **network and Windows administration tools**, a **professional password vault** and visual **shortcuts**. Everything stays on your PC: no account, cloud service or telemetry, and secrets stay encrypted.
 
 **Website:** [sessionctrl.pages.dev](https://sessionctrl.pages.dev) — what SessionCTRL does, screenshots and feature tour.  
-**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.2**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.3**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+
+**New in 0.3:** **richer SSH terminal and Cisco-aware Quick commands** —
+- **Richer SSH terminal:** live **terminal zoom** (`Ctrl+=` / `Ctrl+-` / `Ctrl+0`, toolbar `− 100% +` control and command palette actions, saved in the terminal font setting, with a transient percentage indicator), a native theme-aware **right-click menu** (Copy, Paste, Select all, Find…, Clear scrollback, Reset terminal, Save output, Split right/down) with clear disabled states and accessible labels, **OSC 8 hyperlinks** plus plain-URL links (Ctrl+Click opens a confirmation with *Open in browser* / *Copy link* and a hover hint), optional **OSC 52 remote clipboard** with a safe policy (Ask by default, Allow, or Off; reads are always denied; 64 KB limit), **scrollback shortcuts** (`Shift+PageUp/PageDown`, `Ctrl+Shift+Home/End`, `Ctrl+Shift+Up/Down`), optional **middle-click paste**, and **OSC 7 working-directory** + title + split-pane position in the tab toolbar. Bracketed paste, the multi-line paste warning, copy-on-select, word/line selection and true-color / Unicode 11 stay intact.
+- **Cisco IOS / IOS-XE Quick commands:** when an SSH session is Cisco — auto-detected from the banner (`SSH-2.0-Cisco-1.25`) or set to *Cisco router* / *Cisco switch* in the session editor — the terminal's Quick commands pane switches automatically to read-only Cisco **show** diagnostics grouped into *Device & health*, *Interfaces & switching*, *Routing*, *Neighbors & discovery* and *Logs & diagnostics*, with a **CISCO IOS COMMANDS** header, a **Cisco switch** / **Cisco router** / **Cisco device (detected)** badge and a short note explaining why the list changed. Manual switch and router profiles emphasise switch or router commands; Linux, Windows, generic SSH and the manual *No device icon* override keep the existing generic quick commands. Detection recorded while connecting refreshes the pane live without reconnecting or losing pane state.
 
 **New in 0.2:** **permanent SMB remote agent, taskbar-safe window bounds and a larger taskbar icon** —
 - **Permanent SMB agent:** wherever SessionCTRL uses the SMB remote agent (elevated remote PowerShell, remote Services, RDP Sign out and the Ping Monitor proxy), it now installs the agent permanently on the remote PC as the automatic LocalSystem service **SessionCTRLRemoteAgent** at `C:\ProgramData\SessionCTRL\Agent\SessionCTRL.Agent.exe`. The service stays installed and running across sessions and restarts, answers new sessions through its control pipe (`SessionCTRL-Agent-ctl`), and closing a tab or connection only ends that client session instead of deleting the service or executable.
@@ -50,6 +54,18 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
   <em>SessionCTRL 0.113 - Cisco, Windows and Linux icons beside session hosts in the sidebar, Recent sessions and Favorites</em>
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/rich-ssh-terminal.png" alt="SessionCTRL 0.3 rich SSH terminal with a colored Linux shell, search bar, zoom indicator, 115% zoom toolbar and right-click context menu" width="92%">
+  <br>
+  <em>SessionCTRL 0.3 - rich SSH terminal: 115% zoom, search with highlighted matches, OSC 8 / URL links and the right-click action menu</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/cisco-quick-commands.png" alt="SessionCTRL 0.3 Cisco switch session showing CISCO IOS COMMANDS with a Cisco device (detected) badge and read-only show commands after running show version" width="92%">
+  <br>
+  <em>SessionCTRL 0.3 - Cisco IOS commands appear automatically for a detected Cisco device, with read-only show commands grouped by category</em>
+</p>
+
 ## Features
 
 ### Sessions, terminals and files
@@ -57,8 +73,8 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
 - Folder defaults that sessions inherit, with every inherited and overridden value labelled
 - **Device icons for Cisco, Windows and Linux in the Sessions panel**: when a saved session is identified as a Cisco router/switch, Windows server/desktop or Linux machine, its row in the Sessions library (Workspace tree, Favorites, Recent and Start page Recent/Favorites) shows the matching badge next to the color tag and favorite star, with a tooltip naming the device. Cisco IOS / IOS-XE / ASA devices are detected from the SSH server banner (`SSH-2.0-Cisco-1.25`), Windows OpenSSH servers from `OpenSSH_for_Windows` / `Win32-OpenSSH`, and Linux hosts from distribution comments (Ubuntu, Debian, Fedora, Rocky, etc.) or generic OpenSSH; Remote Desktop sessions are Windows automatically. Detection is cached on the session, and the editor's **Device type** selector (Auto-detect, Cisco router, Cisco switch, Windows machine, Linux machine, No device icon) overrides or hides it.
 - Embedded RDP tabs that use the Windows Remote Desktop control, with clear **Disconnect** (leave the remote session signed in) and **Sign out** (end the remote session and close its apps after confirmation) actions
-- SSH terminal (xterm.js in WebView2) with split panes, search, logging, snippets, **foldable Quick commands** (the whole menu can be hidden), a **pinned snippets bar**, **drag & drop SFTP upload** and a **quick-connect dropdown** of saved sessions and recent hosts, broadcast input, color schemes and **Save output**
-- **SSH Quick commands & pinned snippets**: a foldable, category-grouped command pane in every SSH terminal tab with a Hide button (and toolbar toggle); pinned snippets appear as one-click chips at the bottom of every SSH tab, and dropping local files onto a terminal uploads them over SFTP and inserts the remote path
+- SSH terminal (xterm.js in WebView2) with split panes, search, logging, snippets, **live zoom** (Ctrl+= / Ctrl+- / Ctrl+0, toolbar control, command palette, saved in terminal font settings), a **right-click context menu** (Copy, Paste, Select all, Find…, Clear scrollback, Reset terminal, Save output, Split right/down), **OSC 8 links** with confirmation + copy link, optional **OSC 52 remote clipboard** (Ask/Allow/Off, reads denied), scrollback shortcuts, bracketed paste + multi-line paste warning, copy-on-select, optional middle-click paste, OSC 7 current-directory display, **foldable Quick commands** (the whole menu can be hidden), a **pinned snippets bar**, **drag & drop SFTP upload** and a **quick-connect dropdown** of saved sessions and recent hosts, broadcast input, color schemes and **Save output**
+- **SSH Quick commands & pinned snippets**: a foldable, category-grouped command pane in every SSH terminal tab with a Hide button (and toolbar toggle); **Cisco IOS / IOS-XE devices** (detected from the SSH banner or set as Cisco router / Cisco switch) automatically get a read-only Cisco **show** command library with a header badge explaining the detected/selected type, while Linux, Windows, generic SSH and *No device icon* sessions keep the generic commands. Pinned snippets appear as one-click chips at the bottom of every SSH tab, and dropping local files onto a terminal uploads them over SFTP and inserts the remote path
 - Dual-pane SFTP browser with a persistent transfer queue (SCP fallback), optional **SHA-256 verification after every upload/download**, **folder sync / mirror jobs** with preview and optional deletion of extras, a **built-in remote text editor** with syntax highlighting and automatic `.bak` backups, **recursive remote file search** and **Open with default app** with change detection and upload-back
 - Host-key verification and RDP certificate checks; local, remote and dynamic (SOCKS) port forwarding
 - **Wake-on-LAN**: optional MAC address per session; **Wake PC and connect** sends the magic packet and connects as soon as the host answers
@@ -508,12 +524,21 @@ All of these can be changed under *Settings → Shortcuts*, and the editor detec
 | Settings | Ctrl+, |
 | Lock | Ctrl+Shift+L |
 | Explorer: connect / rename / delete / multi-select | Enter / F2 / Delete / Ctrl+click or Ctrl+Space |
-| Terminal: copy / paste / find | Ctrl+Shift+C / Ctrl+Shift+V (or right-click) / Ctrl+Shift+F |
+| Terminal: copy / paste / find / select all | Ctrl+Shift+C, Ctrl+Insert / Ctrl+Shift+V, Shift+Insert (Ctrl+V also pastes) / Ctrl+Shift+F / Ctrl+Shift+A |
+| Terminal: copy on selection (Ctrl+C) | Ctrl+C copies and clears the selection when text is selected; with no selection Ctrl+C goes to the remote shell (SIGINT) |
+| Terminal zoom in / out / reset to 100% | Ctrl+= (also Ctrl+Shift+= and numpad +) / Ctrl+- (also numpad −) / Ctrl+0 — or the `− 100% +` toolbar control and command palette (`terminal.zoom.in`, `terminal.zoom.out`, `terminal.zoom.reset`) |
+| Terminal right-click menu / keyboard menu | Right-click, Shift+F10 or the Context-menu key → Copy, Paste, Select all, Find…, Clear scrollback, Reset terminal, Save output, Split right/down |
+| Terminal scrollback | Shift+PageUp / Shift+PageDown (page), Ctrl+Shift+Home / Ctrl+Shift+End (top / bottom), Ctrl+Shift+Up / Ctrl+Shift+Down (one line); mouse wheel also scrolls |
+| Terminal links (plain URL or OSC 8) | Ctrl+Click a link → confirmation with *Open in browser* or *Copy link*; hover shows a hint bar |
+| Terminal middle-click paste | Off by default; enable *Settings › Terminal › Middle-click pastes* |
+| Terminal clear scrollback | Right-click → Clear scrollback (or command palette `terminal.clearscrollback`) |
 
 Command palette prefixes: `>` commands only, `@` sessions and open tabs, `#` snippets.
 
-When a terminal has focus, **Ctrl+letter and Alt+letter keys always go to the remote shell** (for
-example Ctrl+W, Ctrl+L, Ctrl+K and Ctrl+F). Use the Ctrl+Shift variants, F-keys or Ctrl+Tab for
+When a terminal has focus, **Ctrl+letter and Alt+letter keys still go to the remote shell** (for
+example Ctrl+W, Ctrl+L, Ctrl+K and Ctrl+F). The only exceptions are the terminal editing keys listed
+above: Ctrl+C (copies only when text is selected), Ctrl+V (paste), Ctrl+Shift+letter shortcuts,
+Ctrl+= / Ctrl+- / Ctrl+0 (zoom) and F-keys. Use the Ctrl+Shift variants, F-keys or Ctrl+Tab for
 SessionCTRL actions while typing in a terminal.
 
 ---
@@ -712,16 +737,62 @@ Open with the title-bar AD-UserStatus icon, the **AD-UserStatus** card on the St
 - **Users with issues:** one domain-wide scan for **Locked out**, **Expired passwords** (expired or must-change), **Disabled** (optionally changed in the last N days) and **Long idle sessions** (console/RDP sessions idle at least N hours, default 8; all servers, all computers or the custom computer list from Account lookup). Built-in/system accounts (krbtgt, Guest, Exchange mailboxes, …) are hidden unless unticked. Summary tiles (All / Locked / Expired / Idle / Disabled) filter the grid; filter text searches user/name/department/computer; sort by severity, type, user, newest, oldest or department. Rows offer **Open** (or double-click to jump to Account lookup), **Unlock**, **Enable** and **Sign off**; **Export CSV** writes UTF-8 (Excel-friendly, including Hebrew).
 - **Audit log and settings:** the audit tab lists every unlock/enable/password reset/sign-off with time, success/failed pill, translated action, target, operator and details, plus *Open folder*. Settings cover domain/DC and alternate user/password (memory only, never saved; used for LDAP and Security-log access while session scans/sign-off use the Windows identity), lockout history days, parallel connections, skip-computers-inactive days, SMB file-share sessions and the interface language. Settings and the audit log are stored under `<data folder>\ad-userstatus\` (so portable and `--data-dir` runs stay isolated).
 
+### SSH terminal
+
+Every SSH tab renders xterm.js inside WebView2 with all addons bundled locally in the app folder (no CDN, fully offline): Fit, Search, Unicode 11 and WebLinks, plus true-color output, split panes, broadcast input, session logging, pinned snippets and drag & drop SFTP upload.
+
+- **Zoom and font controls:** `Ctrl+=` (also `Ctrl+Shift+=` and numpad `+`) zooms in, `Ctrl+-` (also numpad `−`) zooms out and `Ctrl+0` resets to 100% (13 pt). The terminal toolbar has a compact `− 100% +` control (click the percentage to reset), and the command palette offers *Terminal: increase font size (zoom in)*, *Terminal: decrease font size (zoom out)* and *Terminal: reset font size to 100%* (`terminal.zoom.in`, `terminal.zoom.out`, `terminal.zoom.reset`). Each shortcut is a normal customizable app shortcut (Settings › Shortcuts). Zoom changes the font size live with a transient percentage overlay (for example `115% · Font 15 pt`), re-fits the terminal to the pane, and is saved in the terminal font setting (`Settings › Connection defaults › Terminal › Font size`, or the folder/session override that currently supplies the size). Sizes are clamped to 6–48 pt. Because these use Ctrl+= / Ctrl+- / Ctrl+0 (not Ctrl+letter), **Ctrl+letter and Alt+letter keys still go to the remote shell**.
+- **Right-click context menu:** right-clicking a terminal (or pressing `Shift+F10` / the Context-menu key) opens a native, theme-aware and accessible menu: **Copy** (`Ctrl+Shift+C`), **Paste** (`Ctrl+Shift+V`), **Select all** (`Ctrl+Shift+A`), **Find…** (`Ctrl+Shift+F`), **Clear scrollback**, **Reset terminal**, **Save output…** (`Ctrl+Shift+S`), **Split right** (`Alt+Shift+=`) and **Split down** (`Alt+Shift+-`). Unavailable actions are visibly dimmed and their accessible names explain why (for example *Copy — unavailable: select text first*, *Paste — unavailable: the clipboard has no text*, *Clear scrollback — unavailable: there is no scrollback yet*); Save output and the split actions are shown in SSH terminals. `Clear scrollback` removes the history above the screen but keeps what is currently displayed; `Reset terminal` resets the local emulator state. Clicking outside the menu returns focus to the terminal.
+- **Links (OSC 8 and plain URLs):** applications can emit OSC 8 hyperlinks, and plain `http(s)://` URLs are detected by the WebLinks addon. Hovering a link shows a small hint bar (`Ctrl+Click: open or copy link · <url>`). Ctrl+Click opens a confirmation dialog with *Open in browser* and *Copy link*; only `http` and `https` links are accepted (other schemes are blocked with a warning), and *Copy link* copies the address without opening the browser.
+- **Remote clipboard (OSC 52) with confirmation policy:** remote programs can request a clipboard write with OSC 52 (for example `tmux`/`nvim` copy). The policy is set in **Settings › Connection defaults › Terminal › Remote clipboard (OSC 52)** and can be overridden per folder or session: **Ask first** (default) shows a confirmation dialog with a preview of the incoming text and *Copy to clipboard* / *Cancel*; **Allow** copies immediately; **Off** ignores requests. Clipboard **reads** (`OSC 52 ; c ; ?`) are always denied, malformed requests are ignored, and requests larger than 64 KB are blocked with a notification. Overrides are editable in the session/folder editor under *Terminal*.
+- **Paste, selection and clipboard:** double-click selects a word, triple-click selects a line, drag selects, Shift+Click extends the selection. `Ctrl+Shift+C` / `Ctrl+Insert` copy, `Ctrl+Shift+V` / `Shift+Insert` (and `Ctrl+V`) paste, `Ctrl+C` copies and clears the selection when text is selected and otherwise goes to the remote shell as SIGINT, and `Ctrl+Shift+A` selects all. **Copy on select** remains available in terminal settings. **Middle-click paste** is off by default; enable *Settings › Terminal › Middle-click pastes*. Pastes go through xterm.js' paste path so **bracketed paste** mode (`CSI ?2004h`) is respected, and the existing **multi-line paste warning** still previews the lines and asks before multi-line text is pasted (with *Don't warn me about multi-line paste again*).
+- **Scrollback:** `Shift+PageUp` / `Shift+PageDown` scroll a page, `Ctrl+Shift+Home` / `Ctrl+Shift+End` jump to the top / bottom, `Ctrl+Shift+Up` / `Ctrl+Shift+Down` scroll one line, and the mouse wheel works as before. Right-click → *Clear scrollback* (or command palette `terminal.clearscrollback`) clears history. The scrollback size remains configurable in *Terminal › Scrollback lines* (100–200,000).
+- **Title, directory and panes:** the tab toolbar shows the connection state, the remote title (OSC 0/2, for example `deploy@ubuntu-lab: ~/projects`), the current working directory reported by OSC 7 (folder icon and path, for example `/home/deploy/projects`) and a subtle `Pane 2 of 3` badge when a tab is split. The zoom control and the other terminal actions sit on the right of the same toolbar.
+- **Terminal settings:** *Terminal* settings cover font family, font size (6–48 pt), color scheme (all eight schemes plus the light Mist palette for embedded PowerShell), scrollback lines, cursor style (block / bar / underline), copy on select and remote clipboard (OSC 52). App-level *Settings › Terminal* adds *Warn on multi-line paste*, *Middle-click pastes*, session-log retention and max log size.
+
 ### SSH terminal quick commands
 
 Every SSH terminal tab has a right-hand **Quick commands** pane, toggled with the lightning button in the
-terminal toolbar. Like the PowerShell library it is a foldable *QUICK COMMANDS* expander with foldable
-categories (System, Network, Files &amp; disks, Processes, Logs &amp; users) of read-only diagnostic
-commands such as kernel/OS, uptime, IP addresses, routes, listening ports, disk usage, top processes,
-failed/running services and recent logs/users. Click a command to paste it into the active terminal pane
-and press Enter. The **x** button in the pane header hides the whole Quick commands menu (and the
+terminal toolbar. It is a foldable expander with foldable categories; click a command to paste it into the
+active terminal pane and press Enter. The **x** button in the pane header hides the whole Quick commands menu (and the
 lightning button shows it again); the choice is remembered for new SSH tabs and restarts. The same
 Hide / lightning toggle hides or shows the whole Quick commands section in the PowerShell tab.
+
+For **Linux, Windows, generic SSH** sessions (including a session whose Device type is manually set to
+*No device icon*), the pane keeps the existing *QUICK COMMANDS* library with read-only diagnostic
+commands in System, Network, Files & disks, Processes and Logs & users (kernel/OS, uptime, IP addresses,
+routes, listening ports, disk usage, top processes, failed/running services and recent logs/users).
+
+**Cisco IOS / IOS-XE quick commands (automatic):** when the session resolves as Cisco — either from the
+SSH server banner (`SSH-2.0-Cisco-1.25`; the detected device is cached on the session) or because the
+session editor's **Device type** is set to *Cisco router* or *Cisco switch* — the pane switches to the
+built-in Cisco library. The header reads **CISCO IOS COMMANDS** with a subtle accent badge and note
+explaining the type: *Cisco switch* (set in the session editor), *Cisco router* (set in the session
+editor) or *Cisco device (detected)* (SSH banner). Commands are grouped into **Device & health**,
+**Interfaces & switching**, **Routing**, **Neighbors & discovery** and **Logs & diagnostics**, with a
+description in each tooltip plus the exact command. Every Cisco entry is a safe, read-only `show`
+command (for example `show version`, `show inventory`, `show environment`, `show clock`,
+`show running-config`, `show ip interface brief`, `show interfaces`, `show interfaces status`,
+`show interfaces trunk`, `show VLAN brief`, `show mac address-table`, `show spanning-tree`,
+`show etherchannel summary`, `show power inline`, `show interfaces counters errors`, `show ip route`,
+`show ip protocols`, `show ip ospf neighbor`, `show ip eigrp neighbors`, `show ip bgp summary`,
+`show ip nat translations`, `show standby`, `show ip dhcp binding`, `show ip access-lists`,
+`show cdp neighbors`, `show cdp neighbors detail`, `show lldp neighbors`, `show ip arp`,
+`show logging`, `show users`); there are **no reload, erase, write erase, format or configuration-changing commands**.
+
+- **Cisco switch profile** (manual *Cisco switch*): emphasises VLANs, port status/trunking, MAC table,
+  spanning-tree, EtherChannel, PoE, interface error counters, CDP/LLDP neighbors and IP interface
+  brief/route, plus common `show version`, `show running-config`, `show logging` and `show clock`.
+- **Cisco router profile** (manual *Cisco router*): emphasises IP interface brief, interfaces, IP route,
+  IP protocols, OSPF/EIGRP/BGP neighbors, NAT translations, HSRP standby, DHCP bindings, ACLs, CDP
+  neighbors detail, environment, running-config, version, logging and clock.
+- **Detected Cisco device** (*Auto-detect* + Cisco SSH banner): shows the full shared Cisco IOS set
+  (the common switch and router commands in the five categories) so either device type is covered
+  before you pick a more specific manual type.
+- **Live refresh without reconnect:** device detection is recorded while connecting; the terminal tab
+  listens for session/folder updates and rebuilds the groups as soon as the detected device is saved or
+  the session is edited. The connection and panes stay untouched, quick-command open/collapsed state is
+  preserved (per category name), and clicking a command still sends it plus Enter to the active pane.
 
 - **Pinned snippets bar:** pin frequently used snippets in the Snippets tab (the pin button on each row,
   or *Pin to the SSH terminal snippet bar* + Save). Every SSH terminal tab then shows a **PINNED
@@ -1042,6 +1113,47 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
       the lightning toolbar button brings it back, and a new SSH tab opens with the same choice remembered.
       On the PowerShell tab, click the lightning button in the sidebar header (or **x** in QUICK COMMANDS):
       the whole section hides with a *Show quick commands* button, and stays hidden across restarts.
+- [ ] Rich SSH terminal: connect an SSH session. Press `Ctrl+=` twice (or click `+` in the toolbar
+      `− 100% +` control): a transient `115% · Font 15 pt` indicator appears, the terminal re-fits and
+      the toolbar readout shows `115%`; reopen Settings › Connection defaults › Terminal and confirm
+      Font size is 15 (or the session/folder override was updated). `Ctrl+-` steps back, `Ctrl+0` returns
+      to 100% / 13 pt; the command palette lists the three zoom actions. With the terminal focused,
+      confirm `Ctrl+W`, `Ctrl+L`, `Ctrl+A` and `Alt+B` still reach the remote shell.
+- [ ] Terminal context menu: right-click with no selection and an empty clipboard — Copy and Paste are
+      dimmed and their accessible names explain why; select text and copy text to the clipboard — both
+      become enabled. Run Copy, Paste, Select all, Find…, Clear scrollback (keeps the visible screen),
+      Reset terminal, Save output…, Split right and Split down; `Shift+F10` / the Context-menu key opens
+      the same menu. Paste a 2-line clipboard with *Warn on multi-line paste* on: the multi-line preview
+      dialog appears; with bracketed paste enabled (`printf '\e[?2004h'`) the pasted text arrives wrapped
+      in `ESC[200~ … ESC[201~`.
+- [ ] Terminal links and OSC 52: display an OSC 8 link (`printf '\e]8;;https://example.com\e\\example\e]8;;\e\\\n'`)
+      and a plain URL; hover shows the hint bar, Ctrl+Click opens the confirmation with *Open in browser*
+      and *Copy link*; *Copy link* fills the clipboard, non-http(s) links are blocked. Run
+      `printf '\e]52;c;%s\a' "$(printf 'hello' | base64)"`: with the default *Ask first* policy a preview
+      dialog appears and *Copy to clipboard* sets the clipboard; *Allow* copies immediately; *Off* ignores
+      it; an OSC 52 read (`\e]52;c;?\a`) never returns clipboard contents; a >64 KB payload is blocked.
+- [ ] Scrollback and directory: produce more than a screen of output, then `Shift+PageUp`/`Shift+PageDown`,
+      `Ctrl+Shift+Home`/`Ctrl+Shift+End` and `Ctrl+Shift+Up`/`Ctrl+Shift+Down` scroll the viewport. In a
+      shell that emits OSC 7 (`file://host/path`) and a title, the toolbar shows the title and the
+      folder-icon current directory; splitting a tab shows `Pane 1 of 2` / `Pane 2 of 2`. Enable
+      *Settings › Terminal › Middle-click pastes* and middle-click a terminal to paste.
+- [ ] Cisco quick commands (auto-detected): connect to a Cisco IOS device whose SSH banner is
+      `SSH-2.0-Cisco-1.25` (Device type *Auto-detect*). The Quick commands pane changes live — without
+      reconnecting — to **CISCO IOS COMMANDS** with the **Cisco device (detected)** badge and the note
+      *Detected from the SSH banner · read-only show commands*, showing *Device & health* (`Show version`,
+      `Show inventory`, …), *Interfaces & switching* (`Show IP interface brief`, `Show VLAN brief`, …),
+      *Routing*, *Neighbors & discovery* and *Logs & diagnostics*; Linux quick commands are gone.
+      Click *Show version* — the command is typed and run with Enter. A Linux or Windows SSH session
+      still shows the generic categories.
+- [ ] Cisco quick commands (manual profiles): set Device type to *Cisco switch* and connect to a
+      non-Cisco host: the pane shows **Cisco switch** with `Show VLAN brief`, `Show interfaces trunk`,
+      `Show MAC address-table`, `Show spanning-tree`, `Show EtherChannel summary`, `Show power inline`
+      and `Show interfaces counters errors` near the top. Set *Cisco router*: the **Cisco router** badge
+      shows `Show IP route`, `Show IP protocols`, `Show IP OSPF neighbor`, `Show IP EIGRP neighbors`,
+      `Show IP BGP summary`, `Show NAT translations`, `Show standby`, `Show IP DHCP binding` and
+      `Show CDP neighbors detail`. Pick *No device icon*: the generic *QUICK COMMANDS* list returns even
+      if the banner was Cisco. Edit a session, save, and confirm the pane refreshes while the connection
+      and its output stay intact.
 - [ ] Pinned snippets: open Snippets (New → Snippets), pin two snippets with the pin button (or tick *Pin
       to the SSH terminal snippet bar* and Save). Open an SSH tab: the bottom bar shows PINNED SNIPPETS
       chips; click one — `{prompt:…}`/`{secret:…}` prompts appear as usual and the command is sent to that

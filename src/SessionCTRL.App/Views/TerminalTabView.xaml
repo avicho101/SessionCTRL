@@ -29,6 +29,30 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="ZoomChipButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Width" Value="24"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="B" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.Hover}"/><Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.Pressed}"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="QuickSideItem" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
@@ -58,6 +82,19 @@
                 Visibility="{Binding IsSessionFullScreen, Converter={StaticResource BoolToVisInv}}">
             <DockPanel>
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <Border Background="{DynamicResource Brush.SurfaceAlt}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="7" Padding="1" Margin="0,0,6,0" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource ZoomChipButton}" Command="{Binding ZoomOutCommand}" ToolTip="Decrease terminal font size (Ctrl+-)" AutomationProperties.Name="Decrease terminal font size">
+                                <c:IconView Data="{StaticResource Icon.Minus}" Width="11" Height="11" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                            </Button>
+                            <Button Style="{StaticResource ZoomChipButton}" Width="44" Command="{Binding ZoomResetCommand}" ToolTip="Terminal font size — click to reset to 100% (Ctrl+0)" AutomationProperties.Name="Reset terminal font size to 100 percent">
+                                <TextBlock Text="{Binding ZoomText}" FontSize="{DynamicResource Fs.11}" FontWeight="SemiBold" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
+                            </Button>
+                            <Button Style="{StaticResource ZoomChipButton}" Command="{Binding ZoomInCommand}" ToolTip="Increase terminal font size (Ctrl+=)" AutomationProperties.Name="Increase terminal font size">
+                                <c:IconView Data="{StaticResource Icon.Plus}" Width="11" Height="11" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                            </Button>
+                        </StackPanel>
+                    </Border>
                     <c:IconButton Icon="{StaticResource Icon.Lightning}" ToolTip="Show or hide quick commands" Command="{Binding ToggleQuickCommandsCommand}" AutomationProperties.Name="Quick commands"/>
                     <c:IconButton Icon="{StaticResource Icon.Search}" ToolTip="Find in terminal (Ctrl+Shift+F)" Command="{Binding SearchCommand}" AutomationProperties.Name="Find in terminal"/>
                     <c:IconButton Icon="{StaticResource Icon.SplitRight}" ToolTip="Split right (Alt+Shift+=)" Command="{Binding SplitRightCommand}" AutomationProperties.Name="Split right"/>
@@ -79,7 +116,14 @@
                     <Ellipse Width="8" Height="8" Fill="{Binding State, Converter={StaticResource StateToBrush}}" Margin="2,0,8,0"/>
                     <TextBlock Text="{Binding Status.Label}" Style="{StaticResource Text.Muted}"/>
                     <TextBlock Text="  ·  " Style="{StaticResource Text.Muted}" Visibility="{Binding ActivePane.RemoteTitle, Converter={StaticResource NullToVis}}"/>
-                    <TextBlock Text="{Binding ActivePane.RemoteTitle}" Style="{StaticResource Text.Muted}" TextTrimming="CharacterEllipsis" MaxWidth="420"/>
+                    <TextBlock Text="{Binding ActivePane.RemoteTitle}" Style="{StaticResource Text.Muted}" TextTrimming="CharacterEllipsis" MaxWidth="360"/>
+                    <StackPanel Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="{Binding ActivePane.CurrentDirectory, Converter={StaticResource NullToVis}}" ToolTip="{Binding ActivePane.CurrentDirectory}">
+                        <c:IconView Data="{StaticResource Icon.Folder}" Width="11" Height="11" Foreground="{DynamicResource Brush.TextFaint}" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding ActivePane.CurrentDirectory}" Style="{StaticResource Text.Muted}" TextTrimming="CharacterEllipsis" MaxWidth="260"/>
+                    </StackPanel>
+                    <Border Style="{StaticResource Badge}" Margin="8,0,0,0" Padding="5,1" Visibility="{Binding PaneStatus, Converter={StaticResource NullToVis}}" ToolTip="Split pane position">
+                        <TextBlock Text="{Binding PaneStatus}" FontSize="{DynamicResource Fs.10_5}" Foreground="{DynamicResource Brush.TextMuted}"/>
+                    </Border>
                     <Border Style="{StaticResource Badge}" Margin="10,0,0,0" Background="{DynamicResource Brush.WarningSoft}" Visibility="{Binding IsBroadcastTarget, Converter={StaticResource BoolToVis}}"
                             ToolTip="Input typed here is sent to every broadcast target">
                         <StackPanel Orientation="Horizontal">
@@ -178,9 +222,19 @@
                 <DockPanel Margin="9,6,9,8">
                     <c:IconButton DockPanel.Dock="Right" Icon="{StaticResource Icon.Close}" IconSize="10" Width="24" Height="24" MinWidth="24" MinHeight="24" Padding="0" VerticalAlignment="Top"
                                   Command="{Binding ToggleQuickCommandsCommand}" ToolTip="Hide the whole Quick commands menu" AutomationProperties.Name="Hide SSH quick commands"/>
-                    <Expander Header="QUICK COMMANDS" IsExpanded="{Binding QuickCommandsExpanded, Mode=TwoWay}" HorizontalContentAlignment="Stretch"
-                              ToolTip="Click a command to send it to the active SSH terminal and press Enter">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,2,0,0">
+                    <Expander Header="{Binding QuickCommandsTitle}" IsExpanded="{Binding QuickCommandsExpanded, Mode=TwoWay}" HorizontalContentAlignment="Stretch"
+                              ToolTip="{Binding QuickCommandsNote}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Margin="0,4,0,6" Visibility="{Binding QuickCommandsBadge, Converter={StaticResource NullToVis}}">
+                                <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.AccentSoft}" BorderBrush="{DynamicResource Brush.Accent}" BorderThickness="1" HorizontalAlignment="Left" Padding="7,2">
+                                    <StackPanel Orientation="Horizontal">
+                                        <c:IconView Data="{StaticResource Icon.Cisco}" Width="13" Height="13" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,5,0"/>
+                                        <TextBlock Text="{Binding QuickCommandsBadge}" FontSize="{DynamicResource Fs.11}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}"/>
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Text="{Binding QuickCommandsNote}" Style="{StaticResource Text.Small}" Margin="2,5,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,2,0,0" ToolTip="Click a command to send it to the active SSH terminal and press Enter">
                             <ItemsControl ItemsSource="{Binding QuickCommandGroups}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -209,7 +263,8 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                        </ScrollViewer>
+                            </ScrollViewer>
+                        </DockPanel>
                     </Expander>
                 </DockPanel>
             </Border>

@@ -86,4 +86,7 @@
     <Geometry x:Key="Icon.Pin">M5.2,2 H10.8 M6,2 L5.2,6 L3.4,8 H12.6 L10.8,6 L10,2 Z M8,8 V14.2</Geometry>
     <Geometry x:Key="Icon.SignOut">M9.5,2.5 H4 V13.5 H9.5 M7.5,8 H14.5 M11.8,5.3 L14.5,8 L11.8,10.7</Geometry>
     <Geometry x:Key="Icon.Grip">M5,4 H5.1 M10,4 H10.1 M5,8 H5.1 M10,8 H10.1 M5,12 H5.1 M10,12 H10.1</Geometry>
+    <Geometry x:Key="Icon.Paste">M5.5,3.5 H3.5 V13.5 H12.5 V3.5 H10.5 M6,2 H10 V4.8 H6 Z M6,7.5 H10 M6,10 H10</Geometry>
+    <Geometry x:Key="Icon.SelectAll">M2.5,5 V2.5 H5 M7,2.5 H9 M11,2.5 H13.5 V5 M13.5,7 V9 M13.5,11 V13.5 H11 M9,13.5 H7 M5,13.5 H2.5 V11 M2.5,9 V7 M6.2,8.2 L7.7,9.7 L10.2,6.8</Geometry>
+    <Geometry x:Key="Icon.Erase">M6,12.5 L2.8,9.3 L9.3,2.8 L13.5,7 L8,12.5 Z M5,12.5 H13.5 M6.5,5.5 L10.7,9.7</Geometry>
 </ResourceDictionary>

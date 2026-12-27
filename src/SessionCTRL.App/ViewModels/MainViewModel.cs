@@ -302,6 +302,10 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("terminal.splitdown", "Split terminal down", "Terminal", "Alt+Shift+OemMinus", () => (SelectedTab as TerminalTabViewModel)?.Split(false), () => SelectedTab is TerminalTabViewModel);
         c.Add("terminal.closepane", "Close terminal pane", "Terminal", null, () => (SelectedTab as TerminalTabViewModel)?.ClosePaneCommand.Execute(null), () => SelectedTab is TerminalTabViewModel);
         c.Add("terminal.saveoutput", "Save terminal output to a file…", "Terminal", "Ctrl+Shift+S", () => ActiveTerminal()?.SaveOutputCommand.Execute(null), () => ActiveTerminal() != null);
+        c.Add("terminal.zoom.in", "Terminal: increase font size (zoom in)", "Terminal", "Ctrl+OemPlus", () => ActiveTerminal()?.ZoomInCommand.Execute(null), () => ActiveTerminal() != null);
+        c.Add("terminal.zoom.out", "Terminal: decrease font size (zoom out)", "Terminal", "Ctrl+OemMinus", () => ActiveTerminal()?.ZoomOutCommand.Execute(null), () => ActiveTerminal() != null);
+        c.Add("terminal.zoom.reset", "Terminal: reset font size to 100%", "Terminal", "Ctrl+D0", () => ActiveTerminal()?.ZoomResetCommand.Execute(null), () => ActiveTerminal() != null);
+        c.Add("terminal.clearscrollback", "Terminal: clear scrollback buffer", "Terminal", null, () => ActiveTerminal()?.ClearScrollbackCommand.Execute(null), () => ActiveTerminal() != null);
         c.Add("terminal.files", "Open file browser for this session", "Terminal", null, () => { if (SelectedTab?.Session is { } s) OpenFiles(s); }, () => SelectedTab is TerminalTabViewModel);
         c.Add("terminal.broadcast", "Broadcast input to sessions…", "Terminal", "Ctrl+Shift+B", Broadcast.Toggle, () => Tabs.OfType<TerminalTabViewModel>().Count() > 1 || Broadcast.IsActive);
         c.Add("view.explorer", "Toggle session explorer", "View", "Ctrl+Shift+E", () => ExplorerVisible = !ExplorerVisible);

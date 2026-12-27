@@ -179,6 +179,9 @@ public sealed class AppSettings
     [AppSetting("Terminal", "Warn on multi-line paste", "Ask before pasting text that contains line breaks into a terminal.")]
     public bool WarnMultilinePaste { get; set; } = true;
 
+    [AppSetting("Terminal", "Middle-click pastes", "Paste the clipboard when middle-clicking inside a terminal pane (X11-style). Off by default so a stray click never pastes.")]
+    public bool MiddleClickPaste { get; set; }
+
     [AppSetting("Terminal", "Log retention (days)", "Session logs older than this are deleted.", Min = 1, Max = 3650)]
     public int SessionLogRetentionDays { get; set; } = 14;
 

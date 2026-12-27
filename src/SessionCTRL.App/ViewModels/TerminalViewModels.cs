@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 using SessionCTRL.App.Services;
 using SessionCTRL.Core.Connections;
 using SessionCTRL.Core.Models;
+using SessionCTRL.Core.Settings;
 using SessionCTRL.Infrastructure.Ssh;
 using SessionCTRL.Infrastructure.Storage;
 using SessionCTRL.Infrastructure.Transfers;
@@ -25,6 +26,9 @@ public interface ITerminalSurface
     void CopySelection();
     void Paste(string text, bool pressEnter = false);
     void ApplyOptions();
+    void ClearScrollback();
+    void ResetTerminal();
+    void ShowZoom(int percent, double fontSize);
     void WriteNotice(string text);
     Task<string?> GetBufferTextAsync();
 }
@@ -111,6 +115,7 @@ public sealed partial class TerminalPaneViewModel : ObservableObject, IDisposabl
     public void Focused() { Tab.ActivePane = this; IsFocused = true; }
     public void Bell() { if (!Tab.IsSelected) Tab.HasActivity = true; }
     [ObservableProperty] private string? _remoteTitle;
+    [ObservableProperty] private string? _currentDirectory;
     [ObservableProperty] private bool _isFocused;
     [ObservableProperty] private bool _isClosed;
 
@@ -288,14 +293,14 @@ public sealed partial class TerminalTabViewModel : TabViewModel
         Status = Connection.Status;
         Primary = new TerminalPaneViewModel(this, isPrimary: true);
         Connection.Output += Primary.Emit;
-        ActivePane = Primary;
         Root = new PaneLeaf(Primary);
-        QuickCommandGroups = Core.Shell.SshCommandLibrary.Categories
-            .Select(c => new SshQuickCommandGroup(c, Core.Shell.SshCommandLibrary.QuickCommands.Where(q => q.Category == c).ToList()))
-            .ToList();
-        hub.Store.Changed += OnStoreChanged;
-        hub.Transfers.JobFinished += OnTransferJobFinished;
+        ActivePane = Primary;
         QuickCommandsOpen = hub.Store.GetState(QuickCommandsStateKey) != "0";
+        RefreshQuickCommands(force: true);
+        UpdateZoomText();
+        hub.Store.Changed += OnStoreChanged;
+        hub.Settings.Changed += OnSettingsChanged;
+        hub.Transfers.JobFinished += OnTransferJobFinished;
         ReloadPinnedSnippets();
         hub.Registry.Register(Connection);
     }
@@ -323,7 +328,108 @@ public sealed partial class TerminalTabViewModel : TabViewModel
     [ObservableProperty] private bool _quickCommandsOpen = true;
     [ObservableProperty] private bool _quickCommandsExpanded = true;
     [ObservableProperty] private bool _isFileDragOver;
-    public IReadOnlyList<SshQuickCommandGroup> QuickCommandGroups { get; }
+    [ObservableProperty] private IReadOnlyList<SshQuickCommandGroup> _quickCommandGroups = Array.Empty<SshQuickCommandGroup>();
+    [ObservableProperty] private string _quickCommandsTitle = "QUICK COMMANDS";
+    [ObservableProperty] private string? _quickCommandsBadge;
+    [ObservableProperty] private string? _quickCommandsNote;
+    [ObservableProperty] private string _zoomText = "100%";
+    [ObservableProperty] private string? _paneStatus;
+
+    partial void OnRootChanged(PaneNode value) => UpdatePaneStatus();
+    partial void OnActivePaneChanged(TerminalPaneViewModel value) => UpdatePaneStatus();
+
+    private void UpdatePaneStatus()
+    {
+        if (Root == null || ActivePane == null) return;
+        var panes = Panes.ToList();
+        PaneStatus = panes.Count > 1 ? $"Pane {Math.Max(0, panes.IndexOf(ActivePane)) + 1} of {panes.Count}" : null;
+    }
+
+    /// <summary>Rebuilds the quick-command groups from the session's device type / detected device, preserving category expand state.</summary>
+    private void RefreshQuickCommands(bool force)
+    {
+        var set = Core.Shell.SshQuickCommandSelector.Resolve(SessionModel.DeviceKind, SessionModel.DetectedDevice);
+        var title = set.Title.ToUpperInvariant();
+        var groups = set.Categories
+            .Select(c => new SshQuickCommandGroup(c, set.Commands.Where(q => q.Category == c).ToList()))
+            .Where(g => g.Commands.Count > 0)
+            .ToList();
+        var unchanged = QuickCommandGroups.Count == groups.Count && QuickCommandsTitle == title && QuickCommandsBadge == set.Badge && QuickCommandsNote == set.Note
+                        && QuickCommandGroups.Zip(groups, (a, b) => a.Name == b.Name && a.Commands.SequenceEqual(b.Commands)).All(x => x);
+        if (!force && unchanged) return;
+        var expanded = QuickCommandGroups.ToDictionary(g => g.Name, g => g.IsExpanded);
+        foreach (var g in groups)
+            if (expanded.TryGetValue(g.Name, out var wasExpanded)) g.IsExpanded = wasExpanded;
+        QuickCommandsTitle = title;
+        QuickCommandsBadge = set.Badge;
+        QuickCommandsNote = string.IsNullOrEmpty(set.Note) ? null : set.Note;
+        QuickCommandGroups = groups;
+    }
+
+    private void RefreshSessionFromStore()
+    {
+        var latest = Hub.Store.GetSession(SessionModel.Id);
+        if (latest != null)
+        {
+            if (latest.Name != SessionModel.Name) Title = latest.Name;
+            if (latest.Host != SessionModel.Host) Subtitle = latest.Host;
+            SessionModel = latest;
+            Connection.UpdateSession(latest);
+        }
+        RefreshQuickCommands(force: false);
+        UpdateZoomText();
+    }
+
+    private void OnSettingsChanged(object? sender, EventArgs e) => Hub.OnUi(UpdateZoomText);
+
+    public double CurrentFontSize => Hub.Settings.Resolve(SessionModel).TerminalFontSize ?? Core.Shell.TerminalZoom.DefaultFontSize;
+
+    private void UpdateZoomText() => ZoomText = Core.Shell.TerminalZoom.FormatPercent(CurrentFontSize);
+
+    [RelayCommand] private void ZoomIn() => ZoomBy(1);
+    [RelayCommand] private void ZoomOut() => ZoomBy(-1);
+    [RelayCommand] private void ZoomReset() => SetTerminalFontSize(Core.Shell.TerminalZoom.Reset());
+    [RelayCommand] private void ClearScrollback() => ActivePane.Surface?.ClearScrollback();
+    [RelayCommand] private void ResetTerminal() => ActivePane.Surface?.ResetTerminal();
+
+    /// <summary>Changes the terminal font size by whole points (±1), clamped to 6–48 and persisted in the resolved terminal font setting.</summary>
+    public void ZoomBy(int steps) => SetTerminalFontSize(Core.Shell.TerminalZoom.Adjust(CurrentFontSize, steps));
+
+    public void SetTerminalFontSize(double requested)
+    {
+        var target = Core.Shell.TerminalZoom.Clamp(requested);
+        if (Math.Abs(target - CurrentFontSize) > 0.001)
+        {
+            PersistTerminalFontSize(target);
+            UpdateZoomText();
+            foreach (var p in Panes) p.Surface?.ApplyOptions();
+        }
+        var final = CurrentFontSize;
+        ActivePane.Surface?.ShowZoom(Core.Shell.TerminalZoom.Percent(final), final);
+    }
+
+    /// <summary>Writes the new size back to the layer that currently supplies the font size (global default, folder defaults or the session).</summary>
+    private void PersistTerminalFontSize(double size)
+    {
+        var resolved = Hub.Settings.Resolver.ResolveDetailed(SessionModel.FolderId, SessionModel.Settings);
+        var source = resolved.TryGetValue(nameof(SettingsBag.TerminalFontSize), out var rv) ? rv.Source : new SettingSource(SettingSourceKind.Global, "Global", null);
+        switch (source.Kind)
+        {
+            case SettingSourceKind.Global:
+                Hub.Settings.Update(s => s.ConnectionDefaults.TerminalFontSize = size);
+                break;
+            case SettingSourceKind.Folder when source.Id is { } folderId:
+                var folder = Hub.Store.GetFolder(folderId);
+                if (folder != null) { folder.Defaults.TerminalFontSize = size; Hub.Store.SaveFolder(folder); }
+                else Hub.Settings.Update(s => s.ConnectionDefaults.TerminalFontSize = size);
+                break;
+            default:
+                var session = Hub.Store.GetSession(SessionModel.Id);
+                if (session != null) { session.Settings.TerminalFontSize = size; Hub.Store.SaveSession(session); }
+                else SessionModel.Settings.TerminalFontSize = size;
+                break;
+        }
+    }
 
     /// <summary>Snippets pinned in the library; shown as one-click buttons at the bottom of every SSH terminal.</summary>
     public ObservableCollection<Snippet> PinnedSnippets { get; } = new();
@@ -332,6 +438,7 @@ public sealed partial class TerminalTabViewModel : TabViewModel
     private void OnStoreChanged(object? sender, DataChangedEventArgs e)
     {
         if (e.Kind == DataKind.Snippets) Hub.OnUi(ReloadPinnedSnippets);
+        else if (e.Kind is DataKind.Sessions or DataKind.Folders) Hub.OnUi(RefreshSessionFromStore);
     }
 
     private void ReloadPinnedSnippets()
@@ -672,6 +779,7 @@ public sealed partial class TerminalTabViewModel : TabViewModel
         }
         _connectCts?.Cancel();
         Hub.Store.Changed -= OnStoreChanged;
+        Hub.Settings.Changed -= OnSettingsChanged;
         Hub.Transfers.JobFinished -= OnTransferJobFinished;
         _drops.Clear();
         foreach (var p in Panes) p.Dispose();

@@ -289,6 +289,7 @@ public sealed partial class SettingsEditorModel : ObservableObject
         "PublicKey" => "Public key", "Socks4" => "SOCKS4", "Socks5" => "SOCKS5", "Http" => "HTTP CONNECT",
         "Sftp" => "SFTP", "Scp" => "SCP",
         "Off" => "Off", "Always" => "Always", "Detect" => "Detect automatically",
+        "Ask" => "Ask first",
         _ => System.Text.RegularExpressions.Regex.Replace(name, "(?<=[a-z])(?=[A-Z])", " "),
     };
 

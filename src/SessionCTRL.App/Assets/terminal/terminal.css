@@ -69,6 +69,60 @@ html, body {
 #search .toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
 #search .toggle input:checked + span { background: var(--accent, #4f8cff); color: #fff; }
 
+/* Hover hint for Ctrl+clickable links (OSC 8 and plain URLs) */
+#link-status {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  max-width: calc(100% - 24px);
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: var(--panel, #1d2029);
+  border: 1px solid var(--border, #313644);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .28);
+  color: var(--fg, #e6e9ef);
+  font: 11.5px "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  z-index: 9;
+  opacity: .96;
+}
+
+#link-status.hidden { display: none; }
+
+/* Transient zoom percentage indicator */
+#zoom-hud {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translate(-50%, -6px);
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: 10px;
+  background: var(--panel, #1d2029);
+  border: 1px solid var(--border, #313644);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+  color: var(--fg, #e6e9ef);
+  font: 600 20px "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  pointer-events: none;
+  z-index: 20;
+  opacity: 0;
+  transition: opacity .18s ease, transform .18s ease;
+}
+
+#zoom-hud small {
+  font: 500 11.5px "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  color: var(--muted, #8a93a3);
+}
+
+#zoom-hud.show { opacity: 1; transform: translate(-50%, 0); }
+#zoom-hud.fade { opacity: 0; transform: translate(-50%, -4px); }
+#zoom-hud.hidden { display: none; }
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
