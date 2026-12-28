@@ -71,7 +71,8 @@ public static class ArchiveFormats
         get
         {
             var all = string.Join(";", ReadableExtensions.Select(e => "*" + e));
-            var parts = new List<string> { "All supported archives|" + all + "|*.001" };
+            // The first filter pattern lists every archive extension plus the numbered split-volume suffix (*.001) in ONE pattern token.
+            var parts = new List<string> { "All supported archives|" + all + ";*.001" };
             foreach (var f in AllFormats.Where(f => f.CanOpen))
                 parts.Add($"{f.Name}|" + string.Join(";", f.Extensions.Select(e => "*" + e)));
             parts.Add("All files|*.*");

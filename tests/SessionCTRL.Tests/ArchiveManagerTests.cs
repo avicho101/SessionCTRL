@@ -74,6 +74,49 @@ public sealed class ArchiveManagerTests
     }
 
     [Fact]
+    public void Dialog_filter_strings_are_valid_win32_description_pattern_pairs()
+    {
+        // File dialogs (WPF OpenFileDialog/SaveFileDialog) accept only "description|pattern|description|pattern|..."
+        // with an even number of '|' tokens; a stray '|' throws "Provided filter string is not valid" when a dialog opens.
+        static void AssertValid(string filter, string what)
+        {
+            var tokens = filter.Split('|');
+            Assert.True(tokens.Length >= 2 && tokens.Length % 2 == 0, $"{what}: expected description/pattern pairs, got {tokens.Length} tokens: {filter}");
+            for (var i = 0; i < tokens.Length; i += 2)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(tokens[i]), $"{what}: empty description in pair {i / 2}");
+                Assert.False(string.IsNullOrWhiteSpace(tokens[i + 1]), $"{what}: empty pattern in pair {i / 2}");
+                foreach (var ext in tokens[i + 1].Split(';')) Assert.StartsWith("*.", ext);
+            }
+        }
+
+        AssertValid(ArchiveFormats.OpenFilter, "OpenFilter");
+        var openPairs = ArchiveFormats.OpenFilter.Split('|');
+        Assert.Equal("All supported archives", openPairs[0]);
+        var allPatterns = openPairs[1].Split(';');
+        Assert.Contains("*.zip", allPatterns);
+        Assert.Contains("*.7z", allPatterns);
+        Assert.Contains("*.rar", allPatterns);
+        Assert.Contains("*.tar.gz", allPatterns);
+        Assert.Contains("*.001", allPatterns); // numbered split-volume parts are part of the FIRST pattern, not a separate filter
+        Assert.Equal("All files", openPairs[^2]);
+        Assert.Equal("*.*", openPairs[^1]);
+        // Every readable extension is offered by the "All supported archives" pattern and each has its own named pair after it.
+        foreach (var ext in ArchiveFormats.ReadableExtensions) Assert.Contains("*" + ext, allPatterns);
+        var namedPairs = Enumerable.Range(1, (openPairs.Length - 4) / 2).Select(i => openPairs[2 * i]).ToList();
+        foreach (var f in ArchiveFormats.ReadableFormats) Assert.Contains(f.Name, namedPairs);
+
+        foreach (var f in ArchiveFormats.CreatableFormats)
+        {
+            var save = ArchiveFormats.SaveFilter(f.Format);
+            AssertValid(save, "SaveFilter(" + f.Format + ")");
+            var pairs = save.Split('|');
+            Assert.Equal("*" + f.SaveExtension, pairs[1]); // the selected format is listed first
+            Assert.Contains($"*{f.SaveExtension}", pairs[1]);
+        }
+    }
+
+    [Fact]
     public void Signature_detection_recognises_magic_numbers()
     {
         Assert.Equal(ArchiveFormat.Zip, ArchiveFormats.DetectFromSignature(new byte[] { 0x50, 0x4B, 0x03, 0x04, 0 }));
