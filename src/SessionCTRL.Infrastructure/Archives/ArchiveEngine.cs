@@ -103,11 +103,11 @@ public sealed class ArchiveEngine
 
     // =================================================================== extraction
 
-    /// <summary>Extracts the archive (or selected entries) honoring overwrite policy, sanitised paths and cancellation.</summary>
-    public Task<ArchiveResult> ExtractAsync(string archivePath, ArchiveExtractOptions options, IProgress<ArchiveProgress>? progress = null, CancellationToken ct = default)
-        => Task.Run(() => Extract(archivePath, options, progress, ct), ct);
+    /// <summary>Extracts the archive (or selected entries) honoring overwrite policy, sanitised paths, cancellation and an optional pause gate.</summary>
+    public Task<ArchiveResult> ExtractAsync(string archivePath, ArchiveExtractOptions options, IProgress<ArchiveProgress>? progress = null, CancellationToken ct = default, ArchivePauseGate? pause = null)
+        => Task.Run(() => Extract(archivePath, options, progress, ct, pause), ct);
 
-    public ArchiveResult Extract(string archivePath, ArchiveExtractOptions options, IProgress<ArchiveProgress>? progress = null, CancellationToken ct = default)
+    public ArchiveResult Extract(string archivePath, ArchiveExtractOptions options, IProgress<ArchiveProgress>? progress = null, CancellationToken ct = default, ArchivePauseGate? pause = null)
     {
         if (string.IsNullOrWhiteSpace(options.DestinationFolder)) throw new ArchiveOperationException("Choose a destination folder.");
         var started = DateTime.UtcNow;
@@ -136,6 +136,7 @@ public sealed class ArchiveEngine
         void Handle(OldEntry entry, Func<Stream> open)
         {
             ct.ThrowIfCancellationRequested();
+            pause?.WaitIfPaused(ct);
             var rawKey = entry.Key;
             if (string.IsNullOrEmpty(rawKey) && singleFile) rawKey = defaultName;
             var isDir = entry.IsDirectory || rawKey.EndsWith('/');
@@ -198,9 +199,13 @@ public sealed class ArchiveEngine
                 using (var fs = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, BufferSize, FileOptions.SequentialScan))
                 {
                     var buffer = new byte[BufferSize];
-                    int n;
-                    while ((n = src.Read(buffer, 0, buffer.Length)) > 0)
+                    while (true)
                     {
+                        // Checked per chunk (not per file) so Cancel and Pause act mid-file on large or slow entries.
+                        ct.ThrowIfCancellationRequested();
+                        pause?.WaitIfPaused(ct);
+                        var n = src.Read(buffer, 0, buffer.Length);
+                        if (n <= 0) break;
                         ct.ThrowIfCancellationRequested();
                         fs.Write(buffer, 0, n);
                         reporter.AddBytes(n);
@@ -279,11 +284,11 @@ public sealed class ArchiveEngine
 
     // =================================================================== create / update
 
-    /// <summary>Creates a new archive from files and folders, or adds to / updates an existing archive, optionally splitting it into volumes.</summary>
-    public Task<ArchiveResult> CreateOrUpdateAsync(string archivePath, IReadOnlyList<string> sources, ArchiveCreateOptions options, IProgress<ArchiveProgress>? progress = null, CancellationToken ct = default)
-        => Task.Run(() => CreateOrUpdate(archivePath, sources, options, progress, ct), ct);
+    /// <summary>Creates a new archive from files and folders, or adds to / updates an existing archive, optionally splitting it into volumes. Cancellation and pause are honoured chunk by chunk inside files.</summary>
+    public Task<ArchiveResult> CreateOrUpdateAsync(string archivePath, IReadOnlyList<string> sources, ArchiveCreateOptions options, IProgress<ArchiveProgress>? progress = null, CancellationToken ct = default, ArchivePauseGate? pause = null)
+        => Task.Run(() => CreateOrUpdate(archivePath, sources, options, progress, ct, pause), ct);
 
-    public ArchiveResult CreateOrUpdate(string archivePath, IReadOnlyList<string> sources, ArchiveCreateOptions options, IProgress<ArchiveProgress>? progress = null, CancellationToken ct = default)
+    public ArchiveResult CreateOrUpdate(string archivePath, IReadOnlyList<string> sources, ArchiveCreateOptions options, IProgress<ArchiveProgress>? progress = null, CancellationToken ct = default, ArchivePauseGate? pause = null)
     {
         if (string.IsNullOrWhiteSpace(archivePath)) throw new ArchiveOperationException("Choose a file name for the archive.");
         if (sources == null || sources.Count == 0) throw new ArchiveOperationException("Add at least one file or folder to the archive.");
@@ -307,7 +312,7 @@ public sealed class ArchiveEngine
             throw new ArchiveOperationException("Password protection is only supported for ZIP archives. Choose ZIP to create a password-protected archive.");
 
         reporter.Report(ArchivePhase.Scanning, 0, 0, "Scanning sources", 0, 0);
-        var items = CollectSourceItems(sources, archivePath, format, result.Warnings);
+        var items = CollectSourceItems(sources, archivePath, format, result.Warnings, ct, pause);
 
         // Read the existing entries (metadata first; streams are read in a second pass while writing).
         var oldEntries = new List<OldEntry>();
@@ -375,7 +380,8 @@ public sealed class ArchiveEngine
         {
             using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, BufferSize, FileOptions.SequentialScan))
             {
-                using (var writer = OpenWriter(fs, format, options.CompressionLevel, options.Password))
+                var writer = OpenWriter(fs, format, options.CompressionLevel, options.Password);
+                try
                 {
                     // 1. Kept entries from the existing archive, streamed entry by entry.
                     if (oldToWrite.Count > 0)
@@ -388,10 +394,12 @@ public sealed class ArchiveEngine
                             foreach (var e in oldArchive.Enumerate())
                             {
                                 ct.ThrowIfCancellationRequested();
+                                pause?.WaitIfPaused(ct);
                                 if (!keepKeys.Contains(e.Key)) continue;
                                 if (e.IsDirectory) { if (!singleFile) writer.WriteDirectory(EnsureTrailingSlash(e.Key), e.ModifiedUtc); continue; }
                                 using var s = e.OpenStream();
-                                using var counted = new ProgressReadStream(s, n => reporter.AddBytes(n), e.Size);
+                                using var counted = new ProgressReadStream(s, n => reporter.AddBytes(n), e.Size, ct, pause);
+                                reporter.Report(ArchivePhase.Compressing, reporter.Completed, total, e.Key, filesDone, filesTotal);
                                 writer.Write(e.Key, counted, e.ModifiedUtc);
                                 filesDone++;
                                 reporter.Report(ArchivePhase.Compressing, reporter.Completed, total, e.Key, filesDone, filesTotal);
@@ -405,10 +413,12 @@ public sealed class ArchiveEngine
                             foreach (var e in streamOld.Enumerate())
                             {
                                 ct.ThrowIfCancellationRequested();
+                                pause?.WaitIfPaused(ct);
                                 if (!keepKeys.Contains(e.Key)) continue;
                                 if (e.IsDirectory) { writer.WriteDirectory(EnsureTrailingSlash(e.Key), e.ModifiedUtc); continue; }
                                 using var s = e.OpenStream();
-                                using var counted = new ProgressReadStream(s, n => reporter.AddBytes(n), e.Size);
+                                using var counted = new ProgressReadStream(s, n => reporter.AddBytes(n), e.Size, ct, pause);
+                                reporter.Report(ArchivePhase.Compressing, reporter.Completed, total, e.Key, filesDone, filesTotal);
                                 writer.Write(e.Key, counted, e.ModifiedUtc);
                                 filesDone++;
                                 reporter.Report(ArchivePhase.Compressing, reporter.Completed, total, e.Key, filesDone, filesTotal);
@@ -421,6 +431,7 @@ public sealed class ArchiveEngine
                     foreach (var it in sourcesToWrite)
                     {
                         ct.ThrowIfCancellationRequested();
+                        pause?.WaitIfPaused(ct);
                         if (it.IsDirectory)
                         {
                             if (singleFile) continue;
@@ -438,21 +449,29 @@ public sealed class ArchiveEngine
                                 if (writtenDirs.Add(chain[i])) writer.WriteDirectory(EnsureTrailingSlash(chain[i]), it.ModifiedUtc);
                         }
                         using var src = new FileStream(it.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.SequentialScan);
-                        using var counted = new ProgressReadStream(src, n => reporter.AddBytes(n), it.Size);
+                        using var counted = new ProgressReadStream(src, n => reporter.AddBytes(n), it.Size, ct, pause);
+                        reporter.Report(ArchivePhase.Compressing, reporter.Completed, total, it.EntryPath, filesDone, filesTotal);
                         writer.Write(it.EntryPath, counted, it.ModifiedUtc);
                         filesDone++;
                         reporter.Report(ArchivePhase.Compressing, reporter.Completed, total, it.EntryPath, filesDone, filesTotal);
                     }
+                }
+                finally
+                {
+                    // Cancelling mid-entry can leave the writer unable to finish its central directory; the temp file is discarded
+                    // either way, so a dispose error during cancellation must never hide the OperationCanceledException.
+                    try { writer.Dispose(); } catch (Exception) when (ct.IsCancellationRequested) { }
                 }
             }
 
             // 3. Replace the old archive, splitting into volumes when requested.
             if (options.VolumeSizeBytes > 0)
             {
+                ct.ThrowIfCancellationRequested();
                 reporter.Report(ArchivePhase.Splitting, 0, 0, "Splitting into volumes", filesDone, filesTotal);
                 foreach (var p in existingParts) TryDelete(p);
                 TryDelete(archivePath);
-                var parts = SplitIntoVolumes(temp, archivePath, options.VolumeSizeBytes, ct);
+                var parts = SplitIntoVolumes(temp, archivePath, options.VolumeSizeBytes, ct, pause);
                 TryDelete(temp);
                 result.ArchivePaths.AddRange(parts);
                 result.Message = $"Created {parts.Count} volume{(parts.Count == 1 ? "" : "s")} ({ArchiveVolumeSize.Format(options.VolumeSizeBytes)} each)";
@@ -485,7 +504,7 @@ public sealed class ArchiveEngine
     }
 
     /// <summary>Deletes entries (folders delete everything below them) by rewriting the archive atomically.</summary>
-    public Task<ArchiveResult> DeleteEntriesAsync(string archivePath, IReadOnlyCollection<string> paths, string? password = null, IProgress<ArchiveProgress>? progress = null, CancellationToken ct = default)
+    public Task<ArchiveResult> DeleteEntriesAsync(string archivePath, IReadOnlyCollection<string> paths, string? password = null, IProgress<ArchiveProgress>? progress = null, CancellationToken ct = default, ArchivePauseGate? pause = null)
         => Task.Run(() => Rewrite(archivePath, password, key =>
         {
             var k = key.TrimEnd('/');
@@ -496,10 +515,10 @@ public sealed class ArchiveEngine
                 if (k.StartsWith(target + "/", StringComparison.OrdinalIgnoreCase)) return null;
             }
             return key;
-        }, progress, ct), ct);
+        }, progress, ct, pause), ct);
 
     /// <summary>Renames one entry (a folder renames everything below it) by rewriting the archive atomically.</summary>
-    public Task<ArchiveResult> RenameEntryAsync(string archivePath, string entryPath, string newName, string? password = null, IProgress<ArchiveProgress>? progress = null, CancellationToken ct = default)
+    public Task<ArchiveResult> RenameEntryAsync(string archivePath, string entryPath, string newName, string? password = null, IProgress<ArchiveProgress>? progress = null, CancellationToken ct = default, ArchivePauseGate? pause = null)
         => Task.Run(() =>
         {
             var cleanName = newName?.Trim() ?? "";
@@ -517,10 +536,10 @@ public sealed class ArchiveEngine
                 else if (k.StartsWith(target + "/", StringComparison.OrdinalIgnoreCase)) mapped = newPath + k[target.Length..];
                 if (mapped == null) return key;
                 return trailingSlash ? mapped + "/" : mapped;
-            }, progress, ct);
+            }, progress, ct, pause);
         }, ct);
 
-    private ArchiveResult Rewrite(string archivePath, string? password, Func<string, string?> mapKey, IProgress<ArchiveProgress>? progress, CancellationToken ct)
+    private ArchiveResult Rewrite(string archivePath, string? password, Func<string, string?> mapKey, IProgress<ArchiveProgress>? progress, CancellationToken ct, ArchivePauseGate? pause = null)
     {
         var started = DateTime.UtcNow;
         var parts = ExistingArchiveParts(archivePath);
@@ -552,46 +571,58 @@ public sealed class ArchiveEngine
         try
         {
             using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, BufferSize, FileOptions.SequentialScan))
-            using (var writer = OpenWriter(fs, format, 5, password))
             {
-                if (!sequential)
+                var writer = OpenWriter(fs, format, 5, password);
+                try
                 {
-                    using var oldArchive = OldArchive.Open(parts, format, readerOptions, allowSequentialFallback: false);
-                    foreach (var e in oldArchive.Enumerate())
+                    if (!sequential)
                     {
-                        ct.ThrowIfCancellationRequested();
-                        var key = mapKey(e.Key);
-                        if (key == null) continue;
-                        if (e.IsDirectory) { if (!singleFile) writer.WriteDirectory(EnsureTrailingSlash(key), e.ModifiedUtc); continue; }
-                        using var s = e.OpenStream();
-                        using var counted = new ProgressReadStream(s, n => reporter.AddBytes(n), e.Size);
-                        writer.Write(key, counted, e.ModifiedUtc);
-                        filesDone++;
-                        reporter.Report(ArchivePhase.Compressing, reporter.Completed, total, key, filesDone, filesTotal);
+                        using var oldArchive = OldArchive.Open(parts, format, readerOptions, allowSequentialFallback: false);
+                        foreach (var e in oldArchive.Enumerate())
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            pause?.WaitIfPaused(ct);
+                            var key = mapKey(e.Key);
+                            if (key == null) continue;
+                            if (e.IsDirectory) { if (!singleFile) writer.WriteDirectory(EnsureTrailingSlash(key), e.ModifiedUtc); continue; }
+                            using var s = e.OpenStream();
+                            using var counted = new ProgressReadStream(s, n => reporter.AddBytes(n), e.Size, ct, pause);
+                            reporter.Report(ArchivePhase.Compressing, reporter.Completed, total, key, filesDone, filesTotal);
+                            writer.Write(key, counted, e.ModifiedUtc);
+                            filesDone++;
+                            reporter.Report(ArchivePhase.Compressing, reporter.Completed, total, key, filesDone, filesTotal);
+                        }
+                    }
+                    else
+                    {
+                        using var streamOld = OldArchive.Open(parts, format, readerOptions, allowSequentialFallback: true);
+                        foreach (var e in streamOld.Enumerate())
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            pause?.WaitIfPaused(ct);
+                            var key = mapKey(e.Key);
+                            if (key == null) continue;
+                            if (e.IsDirectory) { if (!singleFile) writer.WriteDirectory(EnsureTrailingSlash(key), e.ModifiedUtc); continue; }
+                            using var s = e.OpenStream();
+                            using var counted = new ProgressReadStream(s, n => reporter.AddBytes(n), e.Size, ct, pause);
+                            reporter.Report(ArchivePhase.Compressing, reporter.Completed, total, key, filesDone, filesTotal);
+                            writer.Write(key, counted, e.ModifiedUtc);
+                            filesDone++;
+                            reporter.Report(ArchivePhase.Compressing, reporter.Completed, total, key, filesDone, filesTotal);
+                        }
                     }
                 }
-                else
+                finally
                 {
-                    using var streamOld = OldArchive.Open(parts, format, readerOptions, allowSequentialFallback: true);
-                    foreach (var e in streamOld.Enumerate())
-                    {
-                        ct.ThrowIfCancellationRequested();
-                        var key = mapKey(e.Key);
-                        if (key == null) continue;
-                        if (e.IsDirectory) { if (!singleFile) writer.WriteDirectory(EnsureTrailingSlash(key), e.ModifiedUtc); continue; }
-                        using var s = e.OpenStream();
-                        using var counted = new ProgressReadStream(s, n => reporter.AddBytes(n), e.Size);
-                        writer.Write(key, counted, e.ModifiedUtc);
-                        filesDone++;
-                        reporter.Report(ArchivePhase.Compressing, reporter.Completed, total, key, filesDone, filesTotal);
-                    }
+                    try { writer.Dispose(); } catch (Exception) when (ct.IsCancellationRequested) { }
                 }
             }
+            ct.ThrowIfCancellationRequested();
             foreach (var p in parts) TryDelete(p);
             TryDelete(archivePath);
             if (volumeSize > 0)
             {
-                var newParts = SplitIntoVolumes(temp, archivePath, volumeSize, ct);
+                var newParts = SplitIntoVolumes(temp, archivePath, volumeSize, ct, pause);
                 TryDelete(temp);
                 result.ArchivePaths.AddRange(newParts);
             }
@@ -622,7 +653,7 @@ public sealed class ArchiveEngine
     // =================================================================== test
 
     /// <summary>Reads every entry to verify the archive is intact (like 7-Zip's Test). Reports damaged entries instead of throwing.</summary>
-    public Task<ArchiveResult> TestAsync(string archivePath, string? password = null, IProgress<ArchiveProgress>? progress = null, CancellationToken ct = default)
+    public Task<ArchiveResult> TestAsync(string archivePath, string? password = null, IProgress<ArchiveProgress>? progress = null, CancellationToken ct = default, ArchivePauseGate? pause = null)
         => Task.Run(() =>
         {
             var started = DateTime.UtcNow;
@@ -645,10 +676,12 @@ public sealed class ArchiveEngine
                 {
                     using var s = open();
                     var buf = new byte[BufferSize];
-                    int n;
-                    while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                    while (true)
                     {
                         ct.ThrowIfCancellationRequested();
+                        pause?.WaitIfPaused(ct);
+                        var n = s.Read(buf, 0, buf.Length);
+                        if (n <= 0) break;
                         reporter.AddBytes(n);
                     }
                     result.FilesProcessed++;
@@ -697,7 +730,7 @@ public sealed class ArchiveEngine
     // =================================================================== volume splitting
 
     /// <summary>Splits <paramref name="sourceFile"/> into <c>basePath.001</c>, <c>.002</c>, … parts of at most <paramref name="volumeSize"/> bytes and returns the part paths.</summary>
-    public static IReadOnlyList<string> SplitIntoVolumes(string sourceFile, string basePath, long volumeSize, CancellationToken ct = default)
+    public static IReadOnlyList<string> SplitIntoVolumes(string sourceFile, string basePath, long volumeSize, CancellationToken ct = default, ArchivePauseGate? pause = null)
     {
         if (volumeSize <= 0) throw new ArchiveOperationException("The volume size must be greater than zero.");
         var produced = new List<string>();
@@ -717,6 +750,7 @@ public sealed class ArchiveEngine
                 while (remaining > 0)
                 {
                     ct.ThrowIfCancellationRequested();
+                    pause?.WaitIfPaused(ct);
                     var want = (int)Math.Min(buffer.Length, remaining);
                     var read = input.Read(buffer, 0, want);
                     if (read <= 0) { atEnd = true; break; }
@@ -930,7 +964,7 @@ public sealed class ArchiveEngine
     /// <summary>One file or folder collected from the sources to be written into the archive.</summary>
     private sealed record SourceItem(string FullPath, string EntryPath, bool IsDirectory, long Size, DateTime ModifiedUtc);
 
-    private static List<SourceItem> CollectSourceItems(IReadOnlyList<string> sources, string archivePath, ArchiveFormat format, List<string> warnings)
+    private static List<SourceItem> CollectSourceItems(IReadOnlyList<string> sources, string archivePath, ArchiveFormat format, List<string> warnings, CancellationToken ct = default, ArchivePauseGate? pause = null)
     {
         var items = new List<SourceItem>();
         var usedTopNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -940,6 +974,8 @@ public sealed class ArchiveEngine
 
         foreach (var raw in sources)
         {
+            ct.ThrowIfCancellationRequested();
+            pause?.WaitIfPaused(ct);
             var source = Path.GetFullPath(raw);
             var top = ArchivePath.SourceName(source);
             if (single)
@@ -971,6 +1007,8 @@ public sealed class ArchiveEngine
             var files = new List<string>();
             while (stack.Count > 0)
             {
+                ct.ThrowIfCancellationRequested();
+                pause?.WaitIfPaused(ct);
                 var dir = stack.Pop();
                 dirs.Add(dir);
                 IEnumerable<string> children;
@@ -978,6 +1016,8 @@ public sealed class ArchiveEngine
                 catch (Exception ex) { warnings.Add($"Skipped folder “{dir}”: {ex.Message}"); continue; }
                 foreach (var child in children.OrderBy(c => c, StringComparer.OrdinalIgnoreCase))
                 {
+                    ct.ThrowIfCancellationRequested();
+                    pause?.WaitIfPaused(ct);
                     FileAttributes attrs;
                     try { attrs = File.GetAttributes(child); }
                     catch (Exception) { continue; }
@@ -988,6 +1028,8 @@ public sealed class ArchiveEngine
             }
             foreach (var d in dirs.OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
             {
+                ct.ThrowIfCancellationRequested();
+                pause?.WaitIfPaused(ct);
                 var rel = Path.GetRelativePath(root, d).Replace('\\', '/');
                 DateTime t;
                 try { t = Directory.GetLastWriteTimeUtc(d); } catch (Exception) { t = DateTime.UtcNow; }
@@ -995,6 +1037,8 @@ public sealed class ArchiveEngine
             }
             foreach (var f in files.OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
+                ct.ThrowIfCancellationRequested();
+                pause?.WaitIfPaused(ct);
                 var full = Path.GetFullPath(f);
                 if (string.Equals(full, archivePath, StringComparison.OrdinalIgnoreCase)) continue;
                 if (IsVolumeOf(full, archivePath)) continue;
@@ -1059,12 +1103,16 @@ public sealed class ArchiveEngine
         private readonly Stream _inner;
         private readonly Action<int> _onRead;
         private readonly long _length;
+        private readonly CancellationToken _ct;
+        private readonly ArchivePauseGate? _pause;
         private long _position;
-        public ProgressReadStream(Stream inner, Action<int> onRead, long knownLength = -1)
+        public ProgressReadStream(Stream inner, Action<int> onRead, long knownLength = -1, CancellationToken ct = default, ArchivePauseGate? pause = null)
         {
             _inner = inner;
             _onRead = onRead;
             _length = knownLength >= 0 ? knownLength : (inner.CanSeek ? inner.Length : 0);
+            _ct = ct;
+            _pause = pause;
         }
         public override bool CanRead => true;
         public override bool CanSeek => true;
@@ -1082,12 +1130,17 @@ public sealed class ArchiveEngine
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         public override int Read(byte[] buffer, int offset, int count)
         {
+            // Checked on every chunk (not once per entry) so Cancel aborts and Pause parks the writer mid-file.
+            _ct.ThrowIfCancellationRequested();
+            _pause?.WaitIfPaused(_ct);
             var n = _inner.Read(buffer, offset, count);
             if (n > 0) { _position += n; _onRead(n); }
             return n;
         }
         public override int Read(Span<byte> buffer)
         {
+            _ct.ThrowIfCancellationRequested();
+            _pause?.WaitIfPaused(_ct);
             var n = _inner.Read(buffer);
             if (n > 0) { _position += n; _onRead(n); }
             return n;

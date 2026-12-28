@@ -815,6 +815,142 @@ public sealed class ArchiveManagerTests
         Assert.Contains(seen, p => p.Phase == ArchivePhase.Done && p.Percent >= 99.9 && p.FilesDone == 6 && p.FilesTotal == 6);
     }
 
+    private static void WriteRandomFile(string path, int size, int seed = 12345, int skip = 0)
+    {
+        var data = new byte[size + skip];
+        new Random(seed).NextBytes(data);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var fs = File.Create(path);
+        fs.Write(data, skip, size);
+    }
+
+    [Theory]
+    [InlineData(ArchiveFormat.Zip)]
+    [InlineData(ArchiveFormat.SevenZip)]
+    public async Task Creation_cancel_stops_mid_file_and_leaves_no_partial_archive(ArchiveFormat format)
+    {
+        using var dir = new TempDir("sccancelmid");
+        var big = dir.Combine("big.bin");
+        WriteRandomFile(big, 48 * 1024 * 1024); // incompressible: level 9 takes seconds for one single file
+        var archive = dir.Combine("out" + ArchiveFormats.Info(format).SaveExtension);
+        using var cts = new CancellationTokenSource();
+        var cancelAt = new System.Diagnostics.Stopwatch();
+        var progress = new SyncProgress<ArchiveProgress>(p =>
+        {
+            if (p.Phase == ArchivePhase.Compressing && p.FilesDone == 0 && p.CompletedBytes >= 512 * 1024 && cancelAt.ElapsedMilliseconds == 0)
+            {
+                cancelAt.Start();
+                cts.Cancel();
+            }
+        });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _engine.CreateOrUpdateAsync(archive, new[] { big },
+            new ArchiveCreateOptions { Format = format, CompressionLevel = 9 }, progress, cts.Token));
+
+        // Cancel must take effect inside the file (not after the file is compressed): the old code only checked between entries.
+        Assert.True(cancelAt.IsRunning, "the progress callback should have requested the cancellation mid-file");
+        Assert.True(cancelAt.Elapsed < TimeSpan.FromSeconds(2), $"cancelling took {cancelAt.Elapsed.TotalSeconds:0.00}s after the request");
+        Assert.False(File.Exists(archive));
+        Assert.Empty(Directory.GetFiles(dir.Path, ArchiveEngine.TempPrefix + "*"));
+    }
+
+    [Fact]
+    public async Task Cancelling_an_update_mid_file_keeps_the_existing_archive_untouched()
+    {
+        using var dir = new TempDir("sccancelupd");
+        var keep = dir.Combine("keep.txt");
+        WriteText(keep, "original");
+        var archive = dir.Combine("existing.zip");
+        await _engine.CreateOrUpdateAsync(archive, new[] { keep }, new ArchiveCreateOptions { Format = ArchiveFormat.Zip, CompressionLevel = 5 }, null, Ct);
+        var before = File.ReadAllBytes(archive);
+
+        var big = dir.Combine("big.bin");
+        WriteRandomFile(big, 32 * 1024 * 1024, seed: 99);
+        using var cts = new CancellationTokenSource();
+        var requested = false;
+        var progress = new SyncProgress<ArchiveProgress>(p =>
+        {
+            // Reported when big.bin starts (keep.txt is already done), i.e. before any byte of the 32 MB file is compressed.
+            if (p.Phase == ArchivePhase.Compressing && p.CurrentItem.EndsWith("big.bin", StringComparison.OrdinalIgnoreCase) && p.FilesDone == 1 && !requested)
+            {
+                requested = true;
+                cts.Cancel();
+            }
+        });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _engine.CreateOrUpdateAsync(archive, new[] { keep, big },
+            new ArchiveCreateOptions { Format = ArchiveFormat.Zip, CompressionLevel = 9, UpdateMode = ArchiveUpdateMode.AddAndReplace }, progress, cts.Token));
+        Assert.True(requested);
+        Assert.Equal(before, File.ReadAllBytes(archive)); // the old archive is swapped in atomically only after a complete write
+        Assert.Empty(Directory.GetFiles(dir.Path, ArchiveEngine.TempPrefix + "*"));
+    }
+
+    [Fact]
+    public async Task Creation_can_be_paused_and_resumed_without_losing_data()
+    {
+        using var dir = new TempDir("scpausemid");
+        var big = dir.Combine("big.bin");
+        WriteRandomFile(big, 16 * 1024 * 1024, seed: 777);
+        var archive = dir.Combine("paused.zip");
+        var gate = new ArchivePauseGate();
+        var pauseRequested = new ManualResetEventSlim(false);
+        long lastSeen = 0;
+        var progress = new SyncProgress<ArchiveProgress>(p =>
+        {
+            if (p.Phase == ArchivePhase.Compressing && p.FilesDone == 0 && p.CompletedBytes >= 256 * 1024 && !gate.IsPaused && !pauseRequested.IsSet)
+            {
+                gate.Pause();
+                pauseRequested.Set();
+            }
+            Interlocked.Exchange(ref lastSeen, p.CompletedBytes);
+        });
+        var task = _engine.CreateOrUpdateAsync(archive, new[] { big }, new ArchiveCreateOptions { Format = ArchiveFormat.Zip, CompressionLevel = 6 }, progress, Ct, gate);
+        Assert.True(pauseRequested.Wait(TimeSpan.FromSeconds(30)), "the create should reach the pause point");
+        await Task.Delay(300);
+        Assert.True(gate.IsPaused);
+        Assert.False(task.IsCompleted);
+        var whilePaused = Interlocked.Read(ref lastSeen);
+        await Task.Delay(300);
+        Assert.Equal(whilePaused, Interlocked.Read(ref lastSeen)); // nothing is read or compressed while paused
+        Assert.False(File.Exists(archive)); // and the archive is not published half-written
+
+        gate.Resume();
+        var result = await task.WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.True(result.Success);
+        Assert.True(File.Exists(archive));
+        var listing = await _engine.ListAsync(archive, null, Ct);
+        Assert.Contains(listing.Entries, e => e.Path == "big.bin" && e.Size == new FileInfo(big).Length);
+        var dest = dir.Combine("out");
+        await _engine.ExtractAsync(archive, new ArchiveExtractOptions { DestinationFolder = dest, Overwrite = ArchiveOverwritePolicy.Overwrite }, null, Ct);
+        Assert.Equal(File.ReadAllBytes(big), File.ReadAllBytes(Path.Combine(dest, "big.bin")));
+    }
+
+    [Fact]
+    public async Task Cancelling_while_paused_aborts_the_creation()
+    {
+        using var dir = new TempDir("scpausecancel");
+        var big = dir.Combine("big.bin");
+        WriteRandomFile(big, 16 * 1024 * 1024, seed: 4242);
+        var archive = dir.Combine("paused.zip");
+        var gate = new ArchivePauseGate();
+        using var cts = new CancellationTokenSource();
+        var pauseRequested = new ManualResetEventSlim(false);
+        var progress = new SyncProgress<ArchiveProgress>(p =>
+        {
+            if (p.Phase == ArchivePhase.Compressing && p.FilesDone == 0 && p.CompletedBytes >= 256 * 1024 && !pauseRequested.IsSet)
+            {
+                gate.Pause();
+                pauseRequested.Set();
+            }
+        });
+        var task = _engine.CreateOrUpdateAsync(archive, new[] { big }, new ArchiveCreateOptions { Format = ArchiveFormat.Zip, CompressionLevel = 6 }, progress, cts.Token, gate);
+        Assert.True(pauseRequested.Wait(TimeSpan.FromSeconds(30)));
+        await Task.Delay(150);
+        Assert.False(task.IsCompleted);
+        cts.Cancel(); // the pause gate waits with the token, so Cancel wakes the paused worker immediately
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.False(File.Exists(archive));
+        Assert.Empty(Directory.GetFiles(dir.Path, ArchiveEngine.TempPrefix + "*"));
+    }
+
     [Fact]
     public async Task Split_creation_progress_reports_splitting_phase_then_done()
     {

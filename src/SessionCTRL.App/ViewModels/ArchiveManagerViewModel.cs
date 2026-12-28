@@ -106,6 +106,7 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
     private readonly MainViewModel _main;
     private readonly Hub _hub;
     private readonly ArchiveEngine _engine = new();
+    private readonly ArchivePauseGate _pauseGate = new();
     private IReadOnlyList<ArchiveEntryModel> _allEntries = Array.Empty<ArchiveEntryModel>();
     private ArchiveListing? _listing;
     private readonly HashSet<string> _selectedPaths = new(StringComparer.OrdinalIgnoreCase);
@@ -185,6 +186,13 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
     [ObservableProperty] private bool _isProgressIndeterminate;
     /// <summary>Short progress caption next to the bar, e.g. "42% · 5 of 20 files · 4.2 MB of 10 MB".</summary>
     [ObservableProperty] private string _progressSummary = "";
+    /// <summary>True while the current operation is parked by the Pause button (the worker thread waits until Resume or Cancel).</summary>
+    [ObservableProperty] private bool _isPaused;
+    /// <summary>True when the current operation supports pausing (create/update, extract, test, rename/delete rewrites).</summary>
+    [ObservableProperty] private bool _canPause;
+
+    public string PauseButtonText => IsPaused ? "Resume" : "Pause";
+    partial void OnIsPausedChanged(bool value) => OnPropertyChanged(nameof(PauseButtonText));
     [ObservableProperty] private bool _explorerIntegrationInstalled;
     [ObservableProperty] private string _explorerIntegrationLabel = "";
     [ObservableProperty] private string _supportedFormatsNote = "";
@@ -281,7 +289,7 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
         CancelOperation();
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
-        IsBusy = true; BusyTitle = "Opening archive"; BusyDetail = System.IO.Path.GetFileName(path); ProgressPercent = 0; IsProgressIndeterminate = true; ProgressSummary = "";
+        IsBusy = true; CanPause = false; BusyTitle = "Opening archive"; BusyDetail = System.IO.Path.GetFileName(path); ProgressPercent = 0; IsProgressIndeterminate = true; ProgressSummary = "";
         try
         {
             var listing = await _engine.ListAsync(path, _archivePassword, ct);
@@ -555,11 +563,11 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
         CancelOperation();
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
-        IsBusy = true; BusyTitle = "Extracting"; BusyDetail = System.IO.Path.GetFileName(archive); ProgressPercent = 0; IsProgressIndeterminate = false; ProgressSummary = "";
+        IsBusy = true; CanPause = true; BusyTitle = "Extracting"; BusyDetail = System.IO.Path.GetFileName(archive); ProgressPercent = 0; IsProgressIndeterminate = false; ProgressSummary = "";
         try
         {
             var progress = ProgressFor(System.IO.Path.GetFileName(archive));
-            var result = await _engine.ExtractAsync(archive, new ArchiveExtractOptions { DestinationFolder = destination, Overwrite = policy, KeepPaths = keepPaths, SelectedPaths = selected, Password = password }, progress, ct);
+            var result = await _engine.ExtractAsync(archive, new ArchiveExtractOptions { DestinationFolder = destination, Overwrite = policy, KeepPaths = keepPaths, SelectedPaths = selected, Password = password }, progress, ct, _pauseGate);
             StatusText = result.Message;
             foreach (var w in result.Warnings.Take(10)) _hub.Log.Warn("archives", w);
             if (result.EntriesExtracted > 0 || result.FoldersExtracted > 0)
@@ -600,7 +608,7 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
             var target = PathUtil.MakeUnique(System.IO.Path.Combine(tempDir, System.IO.Path.GetFileName(row.Name)));
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
             var selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { row.Path };
-            IsBusy = true; BusyTitle = "Opening file"; BusyDetail = row.Name; ProgressPercent = 0; IsProgressIndeterminate = true; ProgressSummary = "";
+            IsBusy = true; CanPause = false; BusyTitle = "Opening file"; BusyDetail = row.Name; ProgressPercent = 0; IsProgressIndeterminate = true; ProgressSummary = "";
             var extract = await _engine.ExtractAsync(ArchivePath!, new ArchiveExtractOptions { DestinationFolder = System.IO.Path.GetDirectoryName(target)!, Overwrite = ArchiveOverwritePolicy.Rename, KeepPaths = false, SelectedPaths = selected, Password = _archivePassword }, null, CancellationToken.None);
             IsBusy = false;
             if (extract.EntriesExtracted == 0) { _hub.Notify.Warning("Could not open the file", extract.Message); return; }
@@ -624,11 +632,11 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
     {
         if (string.IsNullOrEmpty(ArchivePath)) return;
         CancelOperation(); _cts = new CancellationTokenSource(); var ct = _cts.Token;
-        IsBusy = true; BusyTitle = "Testing archive"; BusyDetail = System.IO.Path.GetFileName(ArchivePath); ProgressPercent = 0; IsProgressIndeterminate = false; ProgressSummary = "";
+        IsBusy = true; CanPause = true; BusyTitle = "Testing archive"; BusyDetail = System.IO.Path.GetFileName(ArchivePath); ProgressPercent = 0; IsProgressIndeterminate = false; ProgressSummary = "";
         try
         {
             var progress = ProgressFor(System.IO.Path.GetFileName(ArchivePath));
-            var result = await _engine.TestAsync(ArchivePath!, _archivePassword, progress, ct);
+            var result = await _engine.TestAsync(ArchivePath!, _archivePassword, progress, ct, _pauseGate);
             StatusText = result.Message;
             if (result.Success) _hub.Notify.Success("Archive is OK", result.Message);
             else _hub.Notify.Error("Archive has errors", result.Message + " " + string.Join(" ", result.Warnings.Take(3)));
@@ -651,7 +659,7 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
         }
         var names = _selectedPaths.Count == 1 ? _selectedPaths.First() : $"{_selectedPaths.Count} selected items";
         if (!await _hub.Dialogs.ConfirmAsync("Delete from archive?", $"Delete {names} from “{ArchiveTitle}”?\nThe archive is rewritten without them.", "Delete", danger: true)) return;
-        await RewriteAsync(paths => _engine.DeleteEntriesAsync(ArchivePath!, paths, _archivePassword, null, CancellationToken.None), "Deleting entries", "Deleted from archive");
+        await RewriteAsync((paths, progress, ct, pause) => _engine.DeleteEntriesAsync(ArchivePath!, paths, _archivePassword, progress, ct, pause), "Deleting entries", "Deleted from archive");
     }
 
     [RelayCommand]
@@ -673,16 +681,18 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
         };
         var newName = await _hub.Dialogs.ShowAsync(dialog);
         if (string.IsNullOrWhiteSpace(newName) || newName == current) return;
-        await RewriteAsync(_ => _engine.RenameEntryAsync(ArchivePath!, path, newName, _archivePassword, null, CancellationToken.None), "Renaming entry", "Renamed entry");
+        await RewriteAsync((_, progress, ct, pause) => _engine.RenameEntryAsync(ArchivePath!, path, newName, _archivePassword, progress, ct, pause), "Renaming entry", "Renamed entry");
     }
 
-    private async Task RewriteAsync(Func<IReadOnlyCollection<string>, Task<ArchiveResult>> deleteOp, string busyTitle, string okTitle)
+    private async Task RewriteAsync(Func<IReadOnlyCollection<string>, IProgress<ArchiveProgress>, CancellationToken, ArchivePauseGate, Task<ArchiveResult>> operation, string busyTitle, string okTitle)
     {
         var paths = _selectedPaths.Where(p => !_selectedPaths.Any(other => other.Length > p.Length && other.StartsWith(p + "/", StringComparison.OrdinalIgnoreCase))).ToList();
-        IsBusy = true; BusyTitle = busyTitle; BusyDetail = ArchiveTitle; ProgressPercent = 0; IsProgressIndeterminate = true; ProgressSummary = "";
+        CancelOperation(); _cts = new CancellationTokenSource(); var ct = _cts.Token;
+        IsBusy = true; CanPause = true; BusyTitle = busyTitle; BusyDetail = ArchiveTitle; ProgressPercent = 0; IsProgressIndeterminate = true; ProgressSummary = "";
         try
         {
-            await deleteOp(paths);
+            var progress = ProgressFor(ArchiveTitle);
+            await operation(paths, progress, ct, _pauseGate);
             var keepFolder = CurrentFolder;
             var password = _archivePassword;
             await LoadArchiveAsync(ArchivePath!, password);
@@ -690,7 +700,8 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
             RefreshView();
             _hub.Notify.Success(okTitle, ArchiveTitle);
         }
-        catch (ArchivePasswordException ex) { ShowPasswordPrompt(ex.Message, () => RewriteAsync(deleteOp, busyTitle, okTitle)); }
+        catch (OperationCanceledException) { StatusText = "Cancelled."; }
+        catch (ArchivePasswordException ex) { ShowPasswordPrompt(ex.Message, () => RewriteAsync(operation, busyTitle, okTitle)); }
         catch (Exception ex) { StatusText = ex.Message; _hub.Notify.Error(busyTitle + " failed", ex.Message); }
         finally { ResetProgress(); }
     }
@@ -1051,11 +1062,11 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
         IsCreateOpen = false;
         CancelOperation(); _cts = new CancellationTokenSource(); var ct = _cts.Token;
         var archiveName = System.IO.Path.GetFileName(rawPath);
-        IsBusy = true; BusyTitle = IsUpdatingExisting ? "Adding to archive" : "Creating archive"; BusyDetail = archiveName; ProgressPercent = 0; IsProgressIndeterminate = true; ProgressSummary = "Scanning files…";
+        IsBusy = true; CanPause = true; BusyTitle = IsUpdatingExisting ? "Adding to archive" : "Creating archive"; BusyDetail = archiveName; ProgressPercent = 0; IsProgressIndeterminate = true; ProgressSummary = "Scanning files…";
         try
         {
             var progress = ProgressFor(archiveName);
-            var result = await _engine.CreateOrUpdateAsync(rawPath, sources, new ArchiveCreateOptions { Format = format, CompressionLevel = level, VolumeSizeBytes = volumeSize, UpdateMode = mode, Password = password }, progress, ct);
+            var result = await _engine.CreateOrUpdateAsync(rawPath, sources, new ArchiveCreateOptions { Format = format, CompressionLevel = level, VolumeSizeBytes = volumeSize, UpdateMode = mode, Password = password }, progress, ct, _pauseGate);
             var isUpdate = IsUpdatingExisting;
             CreateEncrypt = false;
             CreatePassword = "";
@@ -1183,7 +1194,18 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
     [RelayCommand]
     private void CancelOperation()
     {
+        _pauseGate.Resume(); // reset the pause switch so the next operation starts running
+        IsPaused = false;
         try { _cts?.Cancel(); } catch (Exception) { }
+    }
+
+    /// <summary>Pause/Resume button: parks the worker thread (mid-file for large files) until resumed or cancelled.</summary>
+    [RelayCommand]
+    private void TogglePause()
+    {
+        if (!IsBusy || !CanPause) return;
+        if (IsPaused) { _pauseGate.Resume(); IsPaused = false; }
+        else { _pauseGate.Pause(); IsPaused = true; }
     }
 
     /// <summary>Builds the progress callback for an engine operation: keeps the busy card (title, detail, bar, summary) up to date.</summary>
@@ -1213,6 +1235,9 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
 
     private void ResetProgress()
     {
+        _pauseGate.Resume();
+        IsPaused = false;
+        CanPause = false;
         IsBusy = false;
         IsProgressIndeterminate = false;
         ProgressSummary = "";

@@ -280,11 +280,18 @@
                 AutomationProperties.Name="{Binding BusyTitle}">
             <StackPanel>
                 <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelOperationCommand}" Margin="14,0,0,0" VerticalAlignment="Center"/>
+                    <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelOperationCommand}" Margin="12,0,0,0" VerticalAlignment="Center" ToolTip="Stop the operation"/>
+                    <Button DockPanel.Dock="Right" Content="{Binding PauseButtonText}" Command="{Binding TogglePauseCommand}" Margin="10,0,0,0" VerticalAlignment="Center" MinWidth="72"
+                            Visibility="{Binding CanPause, Converter={StaticResource BoolToVis}}"
+                            ToolTip="Pause or resume this operation (Cancel stops it)" AutomationProperties.Name="{Binding PauseButtonText}"/>
                     <TextBlock DockPanel.Dock="Right" Text="{Binding ProgressSummary}" Style="{StaticResource Text.Small}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0,0,0"/>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="{Binding BusyTitle}" FontWeight="SemiBold" FontSize="{DynamicResource Fs.12}"/>
-                        <TextBlock Text="{Binding BusyDetail}" Style="{StaticResource Text.Small}" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" MaxWidth="340" ToolTip="{Binding BusyDetail}"/>
+                        <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.WarningSoft}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                Visibility="{Binding IsPaused, Converter={StaticResource BoolToVis}}" ToolTip="The operation is paused; click Resume to continue or Cancel to stop.">
+                            <TextBlock Text="Paused" FontSize="{DynamicResource Fs.10}" FontWeight="SemiBold"/>
+                        </Border>
+                        <TextBlock Text="{Binding BusyDetail}" Style="{StaticResource Text.Small}" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" MaxWidth="300" ToolTip="{Binding BusyDetail}"/>
                     </StackPanel>
                 </DockPanel>
                 <ProgressBar Height="8" Margin="0,8,0,0" Minimum="0" Maximum="100" Value="{Binding ProgressPercent, Mode=OneWay}" IsIndeterminate="{Binding IsProgressIndeterminate}" Foreground="{DynamicResource Brush.Accent}" AutomationProperties.Name="{Binding BusyTitle}"/>

@@ -102,6 +102,41 @@ public sealed class ArchiveCreateOptions
 /// <summary>What the engine is doing right now.</summary>
 public enum ArchivePhase { Idle, Scanning, Reading, Extracting, Compressing, Testing, Splitting, Done }
 
+/// <summary>
+/// Cooperative pause switch for long archive operations. The engine's worker thread calls <see cref="WaitIfPaused"/>
+/// between chunks (inside file reads and between entries); pausing parks that thread until <see cref="Resume"/> is called
+/// or the operation's cancellation token fires (which throws <see cref="OperationCanceledException"/> and aborts the
+/// operation). Safe to use from any thread: the UI calls Pause/Resume while the worker waits.
+/// </summary>
+public sealed class ArchivePauseGate
+{
+    private readonly ManualResetEventSlim _resume = new(initialState: true);
+    private int _paused;
+
+    public bool IsPaused => Volatile.Read(ref _paused) == 1;
+
+    public void Pause()
+    {
+        if (Interlocked.Exchange(ref _paused, 1) == 1) return;
+        _resume.Reset();
+    }
+
+    public void Resume()
+    {
+        if (Interlocked.Exchange(ref _paused, 0) == 0) return;
+        _resume.Set();
+    }
+
+    /// <summary>Blocks while paused (and throws when cancelled meanwhile); returns immediately when running.</summary>
+    public void WaitIfPaused(CancellationToken ct = default)
+    {
+        if (Volatile.Read(ref _paused) == 0) return;
+        ct.ThrowIfCancellationRequested();
+        _resume.Wait(ct);
+        ct.ThrowIfCancellationRequested();
+    }
+}
+
 /// <summary>Progress snapshot reported while an archive operation runs.</summary>
 public sealed record ArchiveProgress(ArchivePhase Phase, long CompletedBytes, long TotalBytes, string CurrentItem, int FilesDone, int FilesTotal)
 {
