@@ -747,6 +747,44 @@ public sealed class ArchiveManagerTests
     }
 
     [Fact]
+    public async Task Creation_progress_reports_scanning_compressing_with_files_and_bytes_then_done()
+    {
+        using var dir = new TempDir("sccreateprog");
+        var src = dir.Combine("src");
+        for (var i = 0; i < 6; i++) WriteText(Path.Combine(src, $"file{i}.txt"), new string((char)('a' + i), 200_000));
+        var archive = dir.Combine("big.zip");
+        var seen = new List<ArchiveProgress>();
+        await _engine.CreateOrUpdateAsync(archive, new[] { src }, new ArchiveCreateOptions { Format = ArchiveFormat.Zip, CompressionLevel = 1 }, new SyncProgress<ArchiveProgress>(seen.Add), Ct);
+
+        Assert.NotEmpty(seen);
+        Assert.Equal(ArchivePhase.Scanning, seen[0].Phase);
+        Assert.Equal("Scanning sources", seen[0].CurrentItem);
+        var compressing = seen.Where(p => p.Phase == ArchivePhase.Compressing).ToList();
+        Assert.NotEmpty(compressing);
+        // The bar is driven by real totals: 6 files, at least their 1.2 MB of source bytes.
+        Assert.Contains(compressing, p => p.TotalBytes >= 1_200_000 && p.FilesTotal == 6);
+        Assert.All(compressing, p => Assert.InRange(p.Percent, 0, 100));
+        Assert.Contains(compressing, p => p.FilesDone > 0 && p.FilesDone <= 6 && p.CompletedBytes > 0 && p.Percent > 0);
+        Assert.Contains(seen, p => p.Phase == ArchivePhase.Done && p.Percent >= 99.9 && p.FilesDone == 6 && p.FilesTotal == 6);
+    }
+
+    [Fact]
+    public async Task Split_creation_progress_reports_splitting_phase_then_done()
+    {
+        using var dir = new TempDir("scsplitprog");
+        var src = dir.Combine("src");
+        WriteText(Path.Combine(src, "a.bin"), new string('a', 250_000));
+        var archive = dir.Combine("parts.zip");
+        var seen = new List<ArchiveProgress>();
+        await _engine.CreateOrUpdateAsync(archive, new[] { src }, new ArchiveCreateOptions { Format = ArchiveFormat.Zip, CompressionLevel = 0, VolumeSizeBytes = 100_000 }, new SyncProgress<ArchiveProgress>(seen.Add), Ct);
+
+        Assert.Contains(seen, p => p.Phase == ArchivePhase.Compressing);
+        Assert.Contains(seen, p => p.Phase == ArchivePhase.Splitting && p.CurrentItem == "Splitting into volumes");
+        var splitIndex = seen.FindIndex(p => p.Phase == ArchivePhase.Splitting);
+        Assert.Contains(seen.Skip(splitIndex + 1), p => p.Phase == ArchivePhase.Done && p.Percent >= 99.9);
+    }
+
+    [Fact]
     public async Task Extracts_nested_archive_paths_safely_from_linux_style_separators()
     {
         using var dir = new TempDir("scnested");

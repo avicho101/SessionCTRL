@@ -177,26 +177,12 @@
                     </DockPanel>
                 </Border>
 
-                <!-- Footer: busy progress + status -->
+                <!-- Footer: status -->
                 <Border DockPanel.Dock="Bottom" Padding="26,8,26,12">
-                    <StackPanel>
-                        <Border Style="{StaticResource Card}" Padding="12,8" Margin="0,0,0,8" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelOperationCommand}" Margin="12,0,0,0" VerticalAlignment="Center"/>
-                                <StackPanel>
-                                    <DockPanel>
-                                        <TextBlock Text="{Binding BusyTitle}" FontWeight="SemiBold" FontSize="{DynamicResource Fs.12}"/>
-                                        <TextBlock Text="{Binding BusyDetail}" Style="{StaticResource Text.Small}" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                    </DockPanel>
-                                    <ProgressBar Height="6" Margin="0,6,0,0" Minimum="0" Maximum="100" Value="{Binding ProgressPercent, Mode=OneWay}" IsIndeterminate="{Binding IsProgressIndeterminate}" Foreground="{DynamicResource Brush.Accent}"/>
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="Open containing folder" Command="{Binding OpenContainingFolderCommand}" Margin="12,0,0,0" ToolTip="{Binding SummaryLocation}"/>
-                            <TextBlock Text="{Binding StatusText}" Style="{StaticResource Text.Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusText}"/>
-                        </DockPanel>
-                    </StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Open containing folder" Command="{Binding OpenContainingFolderCommand}" Margin="12,0,0,0" ToolTip="{Binding SummaryLocation}"/>
+                        <TextBlock Text="{Binding StatusText}" Style="{StaticResource Text.Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusText}"/>
+                    </DockPanel>
                 </Border>
 
                 <!-- Hint row -->
@@ -286,6 +272,24 @@
             </DockPanel>
             </Grid>
         </DockPanel>
+
+        <!-- ===================== Busy progress card: visible in the empty state, the workspace and over dialogs' backdrop ===================== -->
+        <Border Panel.ZIndex="19" Style="{StaticResource Card}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="26,0,26,28"
+                MinWidth="540" MaxWidth="780" Padding="16,12" Background="{DynamicResource Brush.Surface}"
+                Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"
+                AutomationProperties.Name="{Binding BusyTitle}">
+            <StackPanel>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelOperationCommand}" Margin="14,0,0,0" VerticalAlignment="Center"/>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding ProgressSummary}" Style="{StaticResource Text.Small}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0,0,0"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding BusyTitle}" FontWeight="SemiBold" FontSize="{DynamicResource Fs.12}"/>
+                        <TextBlock Text="{Binding BusyDetail}" Style="{StaticResource Text.Small}" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" MaxWidth="340" ToolTip="{Binding BusyDetail}"/>
+                    </StackPanel>
+                </DockPanel>
+                <ProgressBar Height="8" Margin="0,8,0,0" Minimum="0" Maximum="100" Value="{Binding ProgressPercent, Mode=OneWay}" IsIndeterminate="{Binding IsProgressIndeterminate}" Foreground="{DynamicResource Brush.Accent}" AutomationProperties.Name="{Binding BusyTitle}"/>
+            </StackPanel>
+        </Border>
 
         <!-- ===================== Create / Add dialog ===================== -->
         <Grid Visibility="{Binding IsCreateOpen, Converter={StaticResource BoolToVis}}" Background="#99000000" Panel.ZIndex="20">
