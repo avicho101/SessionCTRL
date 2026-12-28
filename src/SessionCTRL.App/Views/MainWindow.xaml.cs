@@ -548,6 +548,7 @@ public partial class MainWindow : Window
     private void OnImportPutty(object sender, RoutedEventArgs e) => _vm.ImportPuttyCommand.Execute(null);
     private void OnImportMobaXterm(object sender, RoutedEventArgs e) => _vm.ImportMobaXtermCommand.Execute(null);
     private void OnExport(object sender, RoutedEventArgs e) => _vm.ExportCommand.Execute(null);
+    private void OnExportAll(object sender, RoutedEventArgs e) => RunCommand("session.exportall");
     private void OnOpenSnippets(object sender, RoutedEventArgs e) => _vm.OpenSnippetsTabCommand.Execute(null);
     private void OnOpenPowerShell(object sender, RoutedEventArgs e) => _vm.OpenPowerShellTabCommand.Execute(null);
     private void OnOpenShortcuts(object sender, RoutedEventArgs e) => _vm.OpenShortcutsTabCommand.Execute(null);

@@ -227,6 +227,57 @@ public sealed partial class ExportDialog : DialogBase<ExportChoice>
     }
 }
 
+/// <summary>
+/// "Export all sessions &amp; folders" dialog: moves the whole sessions directory to another PC, keeping the folder
+/// hierarchy, with an explicit choice between exporting without credentials or with credentials (encrypted).
+/// </summary>
+public sealed partial class ExportAllDialog : DialogBase<ExportChoice>
+{
+    public ExportAllDialog(int folderCount, int sessionCount, int credentialCount, int keyCount)
+    {
+        Title = "Export all sessions & folders";
+        Width = 580;
+        FolderCount = folderCount;
+        SessionCount = sessionCount;
+        CredentialCount = credentialCount;
+        KeyCount = keyCount;
+    }
+
+    public int FolderCount { get; }
+    public int SessionCount { get; }
+    public int CredentialCount { get; }
+    public int KeyCount { get; }
+    public string Summary => $"{FolderCount} folder{(FolderCount == 1 ? "" : "s")} · {SessionCount} session{(SessionCount == 1 ? "" : "s")} · {CredentialCount} credential profile{(CredentialCount == 1 ? "" : "s")}" + (KeyCount > 0 ? $" · {KeyCount} key{(KeyCount == 1 ? "" : "s")}" : "");
+
+    /// <summary>False (default) exports without credentials; true exports passwords, passphrases and private keys inside the encrypted file.</summary>
+    [ObservableProperty] private bool _includeCredentials;
+    [ObservableProperty] private string? _error;
+
+    /// <summary>Radio-button counterpart of <see cref="IncludeCredentials"/> (selecting "Without credentials" clears the flag).</summary>
+    public bool WithoutCredentials
+    {
+        get => !IncludeCredentials;
+        set { if (value) IncludeCredentials = false; }
+    }
+
+    partial void OnIncludeCredentialsChanged(bool value)
+    {
+        Error = null;
+        OnPropertyChanged(nameof(WithoutCredentials));
+    }
+
+    internal void Accept(string passphrase, string confirmation)
+    {
+        if (IncludeCredentials)
+        {
+            if (passphrase.Length < Core.ImportExport.NativeFormat.MinPassphraseLength) { Error = $"Use a passphrase of at least {Core.ImportExport.NativeFormat.MinPassphraseLength} characters."; return; }
+            if (passphrase != confirmation) { Error = "The passphrases do not match."; return; }
+            Complete(new ExportChoice(true, passphrase));
+        }
+        else Complete(new ExportChoice(false, null));
+    }
+}
+
 public sealed record ExportChoice(bool IncludeSecrets, string? Passphrase);
 
 public sealed partial class BroadcastDialog : DialogBase<bool>

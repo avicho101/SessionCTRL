@@ -276,6 +276,7 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("session.import.putty", "Import sessions from PuTTY (registry)…", "Sessions", null, () => Hub.Fire(ImportPuttyAsync));
         c.Add("session.import.mobaxterm", "Import sessions from MobaXterm…", "Sessions", null, () => Hub.Fire(ImportMobaXtermAsync));
         c.Add("session.export", "Export sessions…", "Sessions", null, () => Hub.Fire(ExportAsync));
+        c.Add("session.exportall", "Export all sessions & folders for another PC (with or without credentials)…", "Sessions", null, () => Hub.Fire(ExportAllAsync));
         c.Add("tab.close", "Close tab", "Tabs", "Ctrl+W, Ctrl+F4", () => { if (SelectedTab != null) Hub.Fire(() => CloseTabAsync(SelectedTab)); }, () => SelectedTab != null);
         c.Add("tab.next", "Next tab", "Tabs", "Ctrl+Tab, Ctrl+PageDown", () => CycleTab(1), () => Tabs.Count > 1);
         c.Add("tab.prev", "Previous tab", "Tabs", "Ctrl+Shift+Tab, Ctrl+PageUp", () => CycleTab(-1), () => Tabs.Count > 1);
@@ -508,6 +509,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand] private void ImportPutty() => Hub.Fire(ImportPuttyAsync);
     [RelayCommand] private void ImportMobaXterm() => Hub.Fire(ImportMobaXtermAsync);
     [RelayCommand] private void Export() => Hub.Fire(ExportAsync);
+    [RelayCommand] private void ExportAll() => Hub.Fire(ExportAllAsync);
     [RelayCommand] private void NewSessionOf(ConnectionProtocol? protocol) => NewSession(protocol);
     [RelayCommand] private void NewFolder() => Hub.Fire(NewFolderAsync);
     [RelayCommand] private void ToggleBroadcast() => Broadcast.Toggle();
@@ -1165,6 +1167,50 @@ public sealed partial class MainViewModel : ObservableObject
         var json = await Task.Run(() => Hub.ImportExport.Export(options));
         await File.WriteAllTextAsync(path, json);
         Notify.Success("Export finished", choice.IncludeSecrets ? "Secrets are included and encrypted with your passphrase." : "No passwords or keys were included.");
+    }
+
+    /// <summary>
+    /// Sidebar "Export all": writes the entire sessions directory (every folder and sub-folder with its sessions,
+    /// the folder hierarchy included) to one file for another PC, either without credentials (no passwords or keys)
+    /// or with credentials (encrypted with a passphrase).
+    /// </summary>
+    private async Task ExportAllAsync()
+    {
+        var folders = Hub.Store.Folders.Count;
+        var sessions = Hub.Store.Sessions.Count + Hub.Store.Templates.Count;
+        if (sessions == 0 && folders == 0)
+        {
+            Notify.Info("Nothing to export", "Your sessions library is empty. Create sessions or folders first.");
+            return;
+        }
+        var choice = await Hub.Dialogs.ShowAsync(new ExportAllDialog(folders, sessions, Hub.Store.Credentials.Count, Hub.Store.Keys.Count));
+        if (choice == null) return;
+        var path = FilePicker.Save("Export all sessions & folders", "SessionCTRL export (*.json)|*.json", $"sessionctrl-export-all-{DateTime.Now:yyyyMMdd}.json");
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try
+        {
+            // FolderIds and SessionIds are null: everything is exported, so every folder's ParentId and every session's
+            // FolderId travel with the file and the import recreates the same tree on the other PC.
+            var options = new ExportOptions(null, null, choice.IncludeSecrets, choice.Passphrase, IncludeSnippetsAndKnownHosts: true);
+            var json = await Task.Run(() => Hub.ImportExport.Export(options));
+            await File.WriteAllTextAsync(path, json, new System.Text.UTF8Encoding(false));
+            var what = $"{folders} folder{(folders == 1 ? "" : "s")} and {sessions} session{(sessions == 1 ? "" : "s")} exported with the folder hierarchy kept";
+            Notify.Success("Export finished",
+                choice.IncludeSecrets
+                    ? $"{what}; passwords, passphrases and private keys are included and encrypted with your passphrase."
+                    : $"{what}, without credentials (no passwords, passphrases or private keys).",
+                "Open folder", () => RevealInExplorer(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or NotSupportedException)
+        {
+            Notify.Error("Export failed", ex.Message);
+        }
+    }
+
+    private static void RevealInExplorer(string filePath)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{filePath}\"") { UseShellExecute = true }); }
+        catch (Exception) { }
     }
 
     public async Task ExportRdpAsync(Session s)

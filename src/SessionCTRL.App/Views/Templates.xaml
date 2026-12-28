@@ -443,6 +443,50 @@
         </StackPanel>
     </DataTemplate>
 
+    <DataTemplate DataType="{x:Type svc:ExportAllDialog}">
+        <StackPanel>
+            <TextBlock TextWrapping="Wrap" Text="Exports your entire sessions directory &#x2014; every folder, sub-folder, session and template with the credential profiles and keys they use &#x2014; into one file you can import on another computer."/>
+            <Border Style="{StaticResource Card}" Background="{DynamicResource Brush.SurfaceAlt}" Padding="12,10" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Text="{Binding Summary}" FontWeight="SemiBold"/>
+                    <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <c:IconView Grid.Column="0" Data="{StaticResource Icon.Folder}" Width="13" Height="13" Margin="0,2,8,0" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Top"/>
+                        <TextBlock Grid.Column="1" Style="{StaticResource Text.Small}" TextWrapping="Wrap" Text="Folder hierarchy is kept: parent/child folders, folder settings and the folder each session lives in are exported as they are and recreated the same way on import."/>
+                    </Grid>
+                    <Grid Margin="0,5,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <c:IconView Grid.Column="0" Data="{StaticResource Icon.Import}" Width="13" Height="13" Margin="0,2,8,0" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Top"/>
+                        <TextBlock Grid.Column="1" Style="{StaticResource Text.Small}" TextWrapping="Wrap" Text="On the other PC open New &#x203A; Import sessions&#x2026; and choose this file. Folders are merged as new folders under the library root, so existing sessions there are not overwritten."/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <TextBlock Text="Credentials" Style="{StaticResource Text.Label}" Margin="0,14,0,4"/>
+            <RadioButton GroupName="ExportAllCredentials" IsChecked="{Binding WithoutCredentials}" Content="Without credentials &#x2014; no passwords, passphrases or private keys" Margin="0,2" AutomationProperties.Name="Export without credentials"/>
+            <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="24,1,0,10" Text="Hosts, folders, user names, ports, settings, notes, snippets and known hosts are exported. Credential profiles arrive without their passwords and SSH private keys; enter them once on the new PC (or add the key again). The file is plain JSON and safe to store."/>
+            <RadioButton GroupName="ExportAllCredentials" IsChecked="{Binding IncludeCredentials}" Content="With credentials &#x2014; include passwords, passphrases and private keys" Margin="0,2" AutomationProperties.Name="Export with credentials"/>
+            <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="24,1,0,0" Text="The whole file is encrypted with a passphrase you choose (AES-256-GCM, PBKDF2-SHA256). Importing it on the other PC asks for that passphrase and restores saved passwords and SSH keys."/>
+            <StackPanel Visibility="{Binding IncludeCredentials, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
+                <TextBlock Text="Passphrase (at least 10 characters)" Style="{StaticResource Text.Label}"/>
+                <PasswordBox x:Name="Secret" c:Ui.TrackPassword="True" AutomationProperties.Name="Passphrase"/>
+                <TextBlock Text="Confirm passphrase" Style="{StaticResource Text.Label}" Margin="0,8,0,0"/>
+                <PasswordBox x:Name="Confirm" c:Ui.TrackPassword="True" AutomationProperties.Name="Confirm passphrase"/>
+                <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,6,0,0" Text="Keep the passphrase safe: it cannot be recovered and is required to import this file. Without it the credentials in the export cannot be read."/>
+            </StackPanel>
+            <TextBlock Style="{StaticResource Text.Error}" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToVis}}" Margin="0,8,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>
+                <Button Content="Export all…" Tag="Accept" IsDefault="True" Style="{StaticResource Button.Primary}" Margin="8,0,0,0" MinWidth="100"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type svc:BroadcastDialog}">
         <StackPanel>
             <TextBlock Text="The text below is sent to every session listed. Check the targets carefully." TextWrapping="Wrap"/>

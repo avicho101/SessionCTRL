@@ -83,6 +83,7 @@ public partial class DialogWindow : Window
         {
             case SecretDialog s: s.Accept(Get("Secret"), Get("Confirm")); break;
             case ExportDialog x: x.Accept(Get("Secret"), Get("Confirm")); break;
+            case ExportAllDialog xa: xa.Accept(Get("Secret"), Get("Confirm")); break;
             case CredentialDialog c: c.Accept(Get("Secret")); break;
             case KeePassImportDialog k: k.Accept(Get("KeePassPassword")); break;
             case KeePassSyncDialog k: k.Accept(Get("KeePassSyncPassword")); break;

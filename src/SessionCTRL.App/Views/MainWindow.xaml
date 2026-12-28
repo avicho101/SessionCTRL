@@ -458,6 +458,7 @@
                                     <MenuItem Header="Import from PuTTY registry…" Click="OnImportPutty" c:Ui.Icon="{StaticResource Icon.Plug}" ToolTip="Import SSH sessions saved in PuTTY (HKCU\Software\SimonTatham\PuTTY\Sessions)"/>
                                     <MenuItem Header="Import from MobaXterm…" Click="OnImportMobaXterm" c:Ui.Icon="{StaticResource Icon.Files}" ToolTip="Import sessions from a MobaXterm .mxtsessions / .moba export or MobaXterm.ini"/>
                                     <MenuItem Header="Export sessions…" Click="OnExport" c:Ui.Icon="{StaticResource Icon.Export}"/>
+                                    <MenuItem Header="Export all sessions &amp; folders for another PC…" Click="OnExportAll" c:Ui.Icon="{StaticResource Icon.Export}" ToolTip="Export the whole sessions directory (folder hierarchy kept) with or without credentials"/>
                                     <Separator/>
                                     <MenuItem Header="Exit" Click="OnExit" c:Ui.Icon="{StaticResource Icon.Close}"/>
                                 </ContextMenu>
@@ -618,6 +619,9 @@
                                     </Button>
                                     <Button Width="34" Height="34" MinHeight="34" Padding="0" Margin="6,0,0,0" Click="OnImport" ToolTip="Import sessions" AutomationProperties.Name="Import sessions">
                                         <c:IconView Data="{StaticResource Icon.Import}" Width="14" Height="14"/>
+                                    </Button>
+                                    <Button Width="34" Height="34" MinHeight="34" Padding="0" Margin="6,0,0,0" Click="OnExportAll" ToolTip="Export all sessions &amp; folders to another PC — with or without credentials; the folder hierarchy is kept" AutomationProperties.Name="Export all sessions and folders">
+                                        <c:IconView Data="{StaticResource Icon.Export}" Width="14" Height="14"/>
                                     </Button>
                                 </StackPanel>
                             </Grid>
