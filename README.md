@@ -3,7 +3,19 @@
 SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**, **SSH** and **SFTP/SCP** sessions in one tabbed workspace, with built-in **PowerShell consoles**, **network and Windows administration tools**, a **professional password vault** and visual **shortcuts**. Everything stays on your PC: no account, cloud service or telemetry, and secrets stay encrypted.
 
 **Website:** [sessionctrl.pages.dev](https://sessionctrl.pages.dev) — what SessionCTRL does, screenshots and feature tour.  
-**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.3**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.4**) — Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+
+**New in 0.4:** **Archive manager — a 7-Zip-style ZIP, 7z, RAR and TAR workspace with File Explorer integration** —
+- **Archive manager tab:** a dedicated workspace (Start page *Tools & workspace* card, *Tools* and *New* menus, command palette `open.archive`, `archive.new`, `archive.open`, `archive.test`) with an archive details strip (format, entry and folder counts, total and packed size, ratio, volumes, encryption), folder navigation with clickable breadcrumbs and *Up*, live entry filtering, and a list showing name, size, packed size, compression ratio, modified time and kind, with an encrypted badge for password-protected entries.
+- **Extract:** *Extract all* or *Extract selected* into any folder with a destination picker, conflict policy (*Replace existing files*, *Skip files that already exist*, or *Keep both (rename new files)*), optional folder-structure flattening, timestamp preservation and password entry for encrypted archives; files are written atomically through `.sessionctrl-part` temp files and progress can be cancelled mid-way.
+- **Create, add and update:** create archives in **7z, ZIP, TAR, TAR.GZ, TAR.BZ2 and GZ** with a compression level from *Store* to *Ultra*, add files or folders to an open archive with *Add files*, and update existing archives with *Add or replace files*, *Update existing files only* or *Synchronize (mirror)*. Adding to an archive rewrites it atomically and replaces the old file only when the new archive is complete.
+- **Encrypted ZIP:** tick **Encrypt with password (AES-256)** when creating a ZIP and enter the password twice — entries are written with WinZip AES-256 encryption (HMAC-SHA1 authenticated, readable by 7-Zip, WinRAR, Windows archivers and SessionCTRL). Encrypted archives show an `encrypted` badge, ask for the password when opened, and keep their encryption when files are added, renamed or deleted.
+- **Split volumes:** tick *Split into volumes* and enter a size such as `700m`, `4480m` or `4g` to produce `name.001`, `name.002`, … parts. Opening any part (or the base name) reads the whole set; updating or re-splitting removes stale parts; saving without splitting merges back to a single file.
+- **Many formats:** opens ZIP, 7z, RAR/RAR5, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, GZ, BZ2, XZ, ZST, LZ/LZIP and numbered split archives. Entry rows can be opened (folders navigate, files open from a temporary copy after an executable warning), tested (*Test archive* reads every entry and verifies CRCs), renamed or deleted for writable formats.
+- **Zip-slip protection:** every entry path is sanitised before extraction — `..` traversal, absolute/UNC/drive-letter paths, invalid characters, reserved DOS device names and symbolic links are neutralised or skipped with a warning; the destination is verified to stay under the extraction root.
+- **File Explorer integration:** one click on *Add to Explorer menu* registers per-user verbs (no administrator rights) — **Add to archive with SessionCTRL…** for files and folders, **Add folder to archive with SessionCTRL…** on folder backgrounds, and **Open in SessionCTRL Archive Manager**, **Extract here with SessionCTRL**, **Extract to folder with SessionCTRL** and **Extract with SessionCTRL…** for every supported archive type. Multi-selection launches one process per item which hands its path to the running SessionCTRL instance over a per-user named pipe; rapid *Add to archive* requests merge into one Create dialog. Quick *Extract here / to folder* never overwrites existing files silently: conflicts open the Extract dialog preselected to *Keep both (rename new files)*.
+- **Settings & diagnostics:** a new *Archives* settings group (default format, compression level, split volume size, Explorer right-click menu toggle); every archive create/extract/update/test and the Explorer install/remove is logged in the application log.
+- **Links and Shortcuts export / import:** the Links and Shortcuts header now has **Export all** and **Import…** buttons. *Export all* writes every link, file, folder and command card — with names, targets, categories, favorites, descriptions and captured icons/screenshots — to one portable `sessionctrl-shortcuts` JSON file. *Import…* on another PC merges such a file into the deck, skipping cards whose kind and target already exist (importing twice or merging two machines never duplicates) and reporting how many cards were added, already existed or were skipped as invalid. The regular **Import sessions…** dialog recognises the same file too.
 
 **New in 0.3:** **richer SSH terminal and Cisco-aware Quick commands** —
 - **Richer SSH terminal:** live **terminal zoom** (`Ctrl+=` / `Ctrl+-` / `Ctrl+0`, toolbar `− 100% +` control and command palette actions, saved in the terminal font setting, with a transient percentage indicator), a native theme-aware **right-click menu** (Copy, Paste, Select all, Find…, Clear scrollback, Reset terminal, Save output, Split right/down) with clear disabled states and accessible labels, **OSC 8 hyperlinks** plus plain-URL links (Ctrl+Click opens a confirmation with *Open in browser* / *Copy link* and a hover hint), optional **OSC 52 remote clipboard** with a safe policy (Ask by default, Allow, or Off; reads are always denied; 64 KB limit), **scrollback shortcuts** (`Shift+PageUp/PageDown`, `Ctrl+Shift+Home/End`, `Ctrl+Shift+Up/Down`), optional **middle-click paste**, and **OSC 7 working-directory** + title + split-pane position in the tab toolbar. Bracketed paste, the multi-line paste warning, copy-on-select, word/line selection and true-color / Unicode 11 stay intact.
@@ -55,6 +67,18 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
 </p>
 
 <p align="center">
+  <img src="docs/screenshots/archive-manager.png" alt="SessionCTRL 0.4 Archive manager showing the details strip with format, counts, sizes, ratio and volumes, breadcrumb navigation, entry filtering, extract/add/rename/delete/test actions and the file list with size, packed size, ratio, modified time and kind" width="92%">
+  <br>
+  <em>SessionCTRL 0.4 - Archive manager: 7-Zip-style browsing, details strip, filtering, extraction, updating, testing and split-volume archives</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/archive-manager-create.png" alt="SessionCTRL 0.4 Create archive dialog with source files and folders, archive path, format and compression level, split into volumes and AES-256 password encryption options" width="92%">
+  <br>
+  <em>SessionCTRL 0.4 - Create archive dialog: 7z, ZIP, TAR, TAR.GZ, TAR.BZ2 and GZ, compression levels, update modes and split volumes (.001, .002, …)</em>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/rich-ssh-terminal.png" alt="SessionCTRL 0.3 rich SSH terminal with a colored Linux shell, search bar, zoom indicator, 115% zoom toolbar and right-click context menu" width="92%">
   <br>
   <em>SessionCTRL 0.3 - rich SSH terminal: 115% zoom, search with highlighted matches, OSC 8 / URL links and the right-click action menu</em>
@@ -74,6 +98,7 @@ SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**
 - **Device icons for Cisco, Windows and Linux in the Sessions panel**: when a saved session is identified as a Cisco router/switch, Windows server/desktop or Linux machine, its row in the Sessions library (Workspace tree, Favorites, Recent and Start page Recent/Favorites) shows the matching badge next to the color tag and favorite star, with a tooltip naming the device. Cisco IOS / IOS-XE / ASA devices are detected from the SSH server banner (`SSH-2.0-Cisco-1.25`), Windows OpenSSH servers from `OpenSSH_for_Windows` / `Win32-OpenSSH`, and Linux hosts from distribution comments (Ubuntu, Debian, Fedora, Rocky, etc.) or generic OpenSSH; Remote Desktop sessions are Windows automatically. Detection is cached on the session, and the editor's **Device type** selector (Auto-detect, Cisco router, Cisco switch, Windows machine, Linux machine, No device icon) overrides or hides it.
 - Embedded RDP tabs that use the Windows Remote Desktop control, with clear **Disconnect** (leave the remote session signed in) and **Sign out** (end the remote session and close its apps after confirmation) actions
 - SSH terminal (xterm.js in WebView2) with split panes, search, logging, snippets, **live zoom** (Ctrl+= / Ctrl+- / Ctrl+0, toolbar control, command palette, saved in terminal font settings), a **right-click context menu** (Copy, Paste, Select all, Find…, Clear scrollback, Reset terminal, Save output, Split right/down), **OSC 8 links** with confirmation + copy link, optional **OSC 52 remote clipboard** (Ask/Allow/Off, reads denied), scrollback shortcuts, bracketed paste + multi-line paste warning, copy-on-select, optional middle-click paste, OSC 7 current-directory display, **foldable Quick commands** (the whole menu can be hidden), a **pinned snippets bar**, **drag & drop SFTP upload** and a **quick-connect dropdown** of saved sessions and recent hosts, broadcast input, color schemes and **Save output**
+- **Archive manager (7-Zip-style ZIP, 7z, RAR, TAR, GZ and split-volume workspace)**: browse archives with folder navigation, breadcrumbs, filtering and a details strip; extract all or selected entries with overwrite/skip/rename policies, password support, timestamp preservation and cancellable progress; create 7z, ZIP, TAR, TAR.GZ, TAR.BZ2 and GZ archives with compression levels, add or update existing archives (add/replace, update existing, synchronize), test archives for damage, rename or delete entries, and split archives into numbered `.001`, `.002`, … volumes. Reads ZIP, 7z, RAR/RAR5, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, GZ, BZ2, XZ, ZST and LZ/LZIP. Optional per-user File Explorer right-click verbs (*Add to archive with SessionCTRL…*, *Open in SessionCTRL Archive Manager*, *Extract here*, *Extract to folder*, *Extract…*) with named-pipe forwarding and multi-select coalescing.
 - **SSH Quick commands & pinned snippets**: a foldable, category-grouped command pane in every SSH terminal tab with a Hide button (and toolbar toggle); **Cisco IOS / IOS-XE devices** (detected from the SSH banner or set as Cisco router / Cisco switch) automatically get a read-only Cisco **show** command library with a header badge explaining the detected/selected type, while Linux, Windows, generic SSH and *No device icon* sessions keep the generic commands. Pinned snippets appear as one-click chips at the bottom of every SSH tab, and dropping local files onto a terminal uploads them over SFTP and inserts the remote path
 - Dual-pane SFTP browser with a persistent transfer queue (SCP fallback), optional **SHA-256 verification after every upload/download**, **folder sync / mirror jobs** with preview and optional deletion of extras, a **built-in remote text editor** with syntax highlighting and automatic `.bak` backups, **recursive remote file search** and **Open with default app** with change detection and upload-back
 - Host-key verification and RDP certificate checks; local, remote and dynamic (SOCKS) port forwarding
@@ -814,6 +839,24 @@ command (for example `show version`, `show inventory`, `show environment`, `show
   host through quick connect). Enter without a highlighted suggestion keeps using the typed text as
   before. Recent hosts are stored locally in the database (`quickconnect.history`).
 
+### Archive manager (ZIP, 7z, RAR, TAR, GZ, split volumes)
+
+Open with the **Archive manager** card on the Start page (*Tools & workspace*), the *Tools* or *New* menus, the command palette (`open.archive`, `archive.new`, `archive.open`, `archive.test`), or the File Explorer verbs below. The tab is a 7-Zip-style workspace that stays in the SessionCTRL theme and works completely offline.
+
+- **Formats.** *Opened and extracted:* ZIP (plain, ZipCrypto and WinZip AES-128/AES-256 encrypted), 7z, RAR and RAR5 (including multi-volume RAR sets), TAR, TAR.GZ/TGZ, TAR.BZ2/TBZ2, TAR.XZ/TXZ, TAR.ZST, GZ, BZ2, XZ, ZST and LZ/LZIP, plus split volumes named `name.001`, `name.002`, … (opening any part reads the complete set). *Created and updated:* 7z (LZMA2), ZIP (Deflate or Store, optionally WinZip AES-256 encrypted), TAR, TAR.GZ, TAR.BZ2 and GZ. RAR, TAR.XZ, TAR.ZST, BZ2, XZ, ZST and LZ are read-only — the manager explains this instead of failing.
+- **Browse.** The details strip shows the archive format, file and folder counts, original → packed size, ratio, single-file or volume count and encryption state. Folders open on double-click; the breadcrumb bar and *Up* button navigate; the *Filter entries* box lists every matching path in the archive with its folder. Rows show name, size, packed size, ratio, modified time and kind, with an `encrypted` badge on protected entries. Double-clicking a file extracts it to a temporary copy under the data folder and opens it with the default app — executable and script extensions ask for confirmation first.
+- **Extract.** *Extract all* or *Extract selected* opens the Extract dialog: destination folder with *Browse…*, conflict policy (*Replace existing files*, *Skip files that already exist*, *Keep both (rename new files)*), *Keep folder structure from the archive* (turn off to flatten everything into the destination), and an archive password field when the archive is encrypted. Folders, timestamps and empty folders are preserved. Files are written to `<name>.sessionctrl-part` and renamed into place when complete; cancelling leaves no partial files. Entries with unsafe names are skipped and reported as warnings.
+- **Create, add, update.** *New archive* (or dropping files onto the tab) opens the Create dialog: add files and folders with *Add files* / *Add folder* (or drop them onto the window), choose the archive path, format, compression level (*Store*, *Fastest*, *Fast*, *Normal*, *Maximum*, *Ultra*; 0–9), and tick *Split into volumes* with a size such as `700m`, `4480m` or `4g`. From an open archive, *Add files* opens the same dialog as *Add to archive* with three update modes: *Add or replace files*, *Update existing files only* (only names already in the archive are replaced) and *Synchronize (mirror)* (the archive ends up containing only the selected sources). Archives are built in a temp file and atomically swapped in; existing files are never half-overwritten. For new ZIP archives, tick **Encrypt with password (AES-256)** and enter the password twice: file data and checksums are written with WinZip AES-256 (HMAC-SHA1 authenticated) while folder entries stay unencrypted so the folder tree can be listed without the password. Updating an existing encrypted ZIP re-encrypts every kept and added entry with the same password; adding to it without the password or with a wrong one is refused and leaves the archive untouched (rename and delete behave the same way). Password-protected ZIPs can also be split into volumes.
+- **Split volumes.** Volumes are written as `name.ext.001`, `name.ext.002`, … of the chosen size (the last one may be smaller). Opening any part, or the base name, opens the whole archive. Re-splitting an archive replaces all old parts and removes stale ones beyond the new count; saving with splitting off deletes the parts and writes a single file again. Volumes are plain byte splits of a standard archive, so they can be joined back with any concatenation tool.
+- **Test, rename, delete.** *Test archive* reads every entry completely to verify CRCs (like 7-Zip's Test) and reports the count of intact files or lists the damaged entries. *Rename* (F2) and *Delete* (Del) work on writable formats by rewriting the archive atomically; renaming a folder renames everything under it.
+- **Safety.** Archive entry names are treated as untrusted input: `..` segments that would escape the destination, absolute paths, UNC paths, drive letters, reserved device names (`CON`, `NUL`, `COM1`, …) and invalid characters are neutralised or refused, symbolic links stored in archives are never recreated or followed, and every resolved path is checked to remain under the chosen destination folder before anything is written.
+- **File Explorer integration.** The *Add to Explorer menu* button in the Archive manager header (or *Settings › Archives › File Explorer right-click menu*) installs per-user registry verbs under `HKCU\Software\Classes` — no administrator rights and nothing in Program Files:
+  - for every file: **Add to archive with SessionCTRL…** (`--archive-create "%1"`), and for folders the same, plus **Add folder to archive with SessionCTRL…** on folder backgrounds (`%V`);
+  - for `.zip`, `.7z`, `.rar`, `.tar`, `.gz`, `.tgz`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.tar.zst`, `.bz2`, `.xz`, `.zst`, `.lz` and `.001`: **Open in SessionCTRL Archive Manager**, **Extract here with SessionCTRL**, **Extract to folder with SessionCTRL** and **Extract with SessionCTRL…**.
+  Explorer starts one process per selected item; each passes its command line to the running SessionCTRL instance through a per-user named pipe (`SessionCTRL.ArchiveCommand.<user>`), so nothing flashes on screen. Rapid *Add to archive* requests (one per selected file) are coalesced over ~0.65 s into one Create dialog containing every selected item; *Open* and *Extract* requests act immediately. *Extract here* / *Extract to folder* run directly when there is no conflict and open the Extract dialog preselected to *Keep both* when files already exist. Removing the toggle deletes exactly the keys it created. On startup SessionCTRL repairs the verbs if the executable moved and removes them when the setting is off.
+- **Command line.** `SessionCTRL.exe --archive-open <file>`, `--archive-extract <file>`, `--archive-extract-here <file>`, `--archive-extract-to <file>`, `--archive-create <path>… [--archive-format <fmt>]` — forwarded to the running instance when one is open.
+- **Limits to know about.** Password protection can be set when creating ZIP archives only (WinZip AES-256); encrypted 7z/RAR archives can be opened and extracted with a password, but creating encrypted 7z is not offered. RAR and the other read-only formats cannot be updated in place, and multi-volume RAR sets are read as a set. The Explorer verbs are static registry verbs, so the very first item of a multi-selection may briefly start the app if it is not already running.
+
 ### File browser: sync, verification, remote editor and search
 
 Folder sync is available from anywhere: the **Folder sync / mirror** card on the Start page (Tools & workspace), the toolbar button next to Ping monitor, the **New** menu, the command palette (`files.sync`), or the remote pane of a file browser session. Open a session as a file browser (double-click an SFTP/SSH session configured for files, or *Open file browser*) to get the remote pane toolbar buttons for **recursive search**, **folder sync / mirror** and new folder; right-click a remote file for **Edit text file…**, **Open with default app**, **Search remote files…** and **Folder sync / mirror…**.
@@ -873,10 +916,13 @@ Open with the bookmark icon in the title bar, *New › Links and Shortcuts*, the
 - **Drag other things:** drop files or folders from Explorer to create file/folder cards, or use *New shortcut* to create a link, file, folder or PowerShell command manually. *Paste link* reads a URL from the clipboard.
 - **Visual cards:** each card shows a 640x360 screenshot when available, otherwise a styled initial with the kind icon; a favicon, title, host/path and pin, edit, refresh and delete actions are overlaid on the card. Search and filter pills (All, Links, Files, Folders, Commands) plus the category picker narrow the deck.
 - **Opening:** a URL opens in the default browser, a file/folder in its associated app or Explorer, and a command opens a new PowerShell session in the PowerShell section and runs it. Open counts and the last-opened time are tracked in the local database.
+- **Export all / Import… (portable deck):** **Export all** in the header saves every card — link, file, folder or PowerShell command — with its name, target, kind, category, favorite flag, description and card images (favicon and screenshot, base64 PNG) into one UTF-8 JSON file (`"format": "sessionctrl-shortcuts"`, `"version": 1`). The file is human-readable and contains no secrets. On another PC, **Import…** in Links and Shortcuts (or the regular *Import sessions…* dialog, which recognises the format) merges it into the deck: new cards get fresh ids and are appended after the existing ones in the same order, cards whose kind and target already exist (matching ignores URL host casing/trailing slash, path casing and repeated entries inside the file) are skipped, and entries with invalid targets, unknown kinds or empty fields are listed in a warnings dialog. Imported text is normalised (bare hosts become `https://` URLs; names, categories and descriptions are trimmed to the app's limits), card images must be PNG data under 2 MB each, and a file is capped at 25 MB / 5,000 shortcuts.
 
 ---
 
 ## 7. Known limitations and fallbacks
+
+- **Archive manager:** password protection (WinZip AES-256) is available when creating ZIP archives only; encrypted 7z/RAR archives can be opened and extracted with a password, and creating encrypted 7z is not supported. In encrypted ZIPs the file names stay visible in the listing while file data and checksums are encrypted; folder entries are not encrypted. RAR/RAR5, TAR.XZ, TAR.ZST, BZ2, XZ, ZST and LZ archives are read-only; 7z, ZIP, TAR, TAR.GZ, TAR.BZ2 and GZ can be created and updated. Split volumes are plain `.001`, `.002` byte splits of the finished archive (7-Zip's split-file convention), not PKZIP `.z01` spanned sets; recombine them by concatenating the parts in order. The File Explorer integration is per-user static registry verbs: Explorer launches one process per selected item and SessionCTRL merges *Add to archive* requests while an instance is running, so selecting many archives with *Extract here* opens them one after another. Previewing a file from an archive writes a temporary copy under the data folder.
 
 - **SSH agent forwarding is not available.** SSH.NET has no agent-forwarding support. SessionCTRL can
   *use* keys held by the Windows OpenSSH agent (`openssh-ssh-agent` pipe) for authentication, but it
@@ -1164,6 +1210,69 @@ policies, cancellation, credentials hand-off) and live SSH/SFTP against a local 
 - [ ] Quick connect suggestions: focus Quick connect (Ctrl+L): the dropdown lists saved sessions and
       recent hosts; typing filters them, Up/Down highlights, Tab completes, Enter/click connects. After a
       quick connect with a typed host, the entry appears under Recent hosts next time.
+- [ ] Archive manager — create ZIP, 7z, TAR, TAR.GZ and TAR.BZ2 archives from a folder with mixed files,
+      empty sub-folders and nested paths. Open each archive: the details strip shows the format, counts,
+      sizes, ratio and *Single file*; the list shows folders first with sizes, ratios, dates and kinds;
+      double-click folders to navigate, use the breadcrumbs and *Up*, type in *Filter entries* to list
+      matching paths anywhere in the archive.
+- [ ] Archive manager — extraction: click *Extract all*, pick a destination and confirm; files match the
+      originals byte for byte, empty folders and timestamps are preserved, and no `.sessionctrl-part` file is
+      left behind. Extract again with *Skip files that already exist* (originals untouched), *Keep both*
+      (`name (2).ext` created) and *Replace existing files*; extract a single selection with *Extract
+      selected*; turn off *Keep folder structure* to flatten files into the destination; press *Cancel* during
+      a large extraction and confirm the operation stops cleanly.
+- [ ] Archive manager — update and test: with an archive open click *Add files*, add another file and press
+      *Add to archive* (default *Add or replace files*) — the new file appears and existing entries stay;
+      change a file and use *Update existing files only* — only existing names are replaced, new names are
+      ignored; use *Synchronize (mirror)* — entries not in the selection disappear. Rename a file (F2) and a
+      folder, delete a file (Del); each asks or reports through notifications. *Test archive* reports
+      *No errors found*; corrupt a copy of a zip and confirm *Test archive* reports the damaged entry.
+- [ ] Archive manager — split volumes: create an archive with *Split into volumes* checked (for example
+      `100k` and a large incompressible file). Multiple `name.001`, `name.002`, … files appear, the single
+      archive is gone, every part except the last is exactly the volume size. Open `name.001` or the base
+      name: listing and extraction reproduce the data; *Test archive* passes. Add another file with the same
+      volume size: stale parts beyond the new count disappear. Save again with splitting off: one archive
+      file and no `.0xx` files remain.
+- [ ] Archive manager — foreign formats: open `tar.xz`, `tar.zst`, `tar.bz2`, `gz`, `xz`, `bz2` and a
+      multi-volume `.7z.001` set; list, extract and test them. Open a RAR archive: it lists and extracts,
+      and *Add files* / *Rename* / *Delete* explain that RAR is read-only.
+- [ ] Archive manager — safety: extract a zip whose entries contain `../evil.txt` and `a/../../evil2.txt`
+      (e.g. built with `ZipFile.CreateEntry`): only safe entries are extracted, warnings mention skipped
+      entries, and nothing appears outside the destination folder. Encrypted archives ask for a password;
+      a wrong password reports a clear error and allows retrying.
+- [ ] Archive manager — encrypted ZIP: click *New archive*, choose ZIP, tick *Encrypt with password (AES-256)*, enter
+      the same password twice and create the archive. The archive opens right away with an `encrypted` badge on the
+      files; close it and reopen with *Open archive*: a *Password required* prompt appears — a wrong password is
+      rejected and retrying with the right one opens the archive. *Extract all* asks for the password (or reuses the
+      one entered), reproduces the files exactly, and no plaintext of the files appears when the `.zip` is inspected
+      with a text/hex viewer. *Test archive* passes; without the password or with a wrong one it reports a password
+      error. *Add files* to the encrypted ZIP: added files are encrypted with the same password and still extract
+      with it. Tick *Split into volumes* while encrypting: the `.001`, `.002`, … parts still open with the password.
+      Choose 7z/TAR/GZ: the *Encrypt with password* checkbox is disabled with a note that it applies to ZIP only;
+      for an existing archive the dialog explains whether entries added to it will be encrypted.
+- [ ] Links and Shortcuts export/import: open Links and Shortcuts, click *Export all* and save the JSON file. Open it:
+      it starts with `"format": "sessionctrl-shortcuts"`, and cards carry `name`, `target`, `kind`, `category`,
+      `isFavorite`, `description` and `iconPngBase64` / `thumbnailPngBase64` (no ids, no secrets). Delete a card or
+      open a second PC / a fresh data folder, open Links and Shortcuts and click *Import…*, choose the file: the cards
+      reappear in the same order with their categories, favorites, descriptions, favicons and screenshots. Import
+      the same file again: a notification reports that every card already existed and nothing is duplicated. Also
+      try *Import sessions…* with the same file (it is recognised) and with a full SessionCTRL export (a clear error
+      explains that Links and Shortcuts are exported from the Links and Shortcuts page).
+- [ ] File Explorer integration: click *Add to Explorer menu* in the Archive manager header (or enable
+      *Settings › Archives › File Explorer right-click menu*). Right-click a file and a folder:
+      **Add to archive with SessionCTRL…** appears; right-click the desktop/inside a folder:
+      **Add folder to archive with SessionCTRL…**; right-click a `.zip`/`.7z`/`.rar`/`.tar.gz`: **Open in
+      SessionCTRL Archive Manager**, **Extract here with SessionCTRL**, **Extract to folder with SessionCTRL**
+      and **Extract with SessionCTRL…** appear. *Add to archive* opens the Create dialog prefilled (select
+      several files: one dialog with all of them when SessionCTRL is already running); *Open* loads the
+      archive in the Archive manager; *Extract here* extracts next to the archive; *Extract to folder*
+      extracts into a new sub-folder named after the archive; when files already exist the Extract dialog
+      opens with *Keep both (rename new files)* preselected. Turn the toggle off: every SessionCTRL verb
+      disappears from the menu and the registry keys are removed; restarting SessionCTRL with the toggle on
+      after moving the executable repairs the command lines.
+- [ ] Archive manager settings: *Settings › Archives* shows default format, compression level, default
+      split volume size (MB) and the Explorer right-click menu toggle; a new archive dialog starts with those
+      defaults.
 - [ ] Full screen on a second display from the bar or tab menu works, and the bar can move the session
       to another display.
 - [ ] Redirection (clipboard, audio, microphone, drives, printers, smart cards) is off by default,

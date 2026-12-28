@@ -156,6 +156,7 @@ public sealed partial class WelcomeViewModel : TabViewModel
     [RelayCommand] private void OpenPing() => _main.OpenPing();
     [RelayCommand] private void OpenNetworkTools() => _main.OpenNetworkTools();
     [RelayCommand] private void OpenLogs() => _main.OpenLogs();
+    [RelayCommand] private void OpenArchiveManager() => _main.OpenArchiveManager();
     [RelayCommand] private void OpenVault() => _main.OpenVault("credentials", null);
     [RelayCommand] private void OpenFolderSync() => _main.OpenFolderSync();
     [RelayCommand] private void NewRdp() => _main.NewSession(ConnectionProtocol.Rdp);

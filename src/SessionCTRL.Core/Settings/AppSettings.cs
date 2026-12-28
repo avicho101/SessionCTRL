@@ -226,6 +226,19 @@ public sealed class AppSettings
     [AppSetting("TFTP server", "Start with SessionCTRL", "Start the TFTP server automatically when SessionCTRL starts.")]
     public bool TftpAutoStart { get; set; }
 
+    // Archive manager
+    [AppSetting("Archives", "Default archive format", "Format preselected when creating a new archive: 7z, zip, tar, tar.gz, tar.bz2 or gz.")]
+    public string ArchiveDefaultFormat { get; set; } = "zip";
+
+    [AppSetting("Archives", "Default compression level", "0 stores files without compression; 9 is the maximum compression. Used for 7z, ZIP, TAR.GZ and GZ archives.", Min = 0, Max = 9)]
+    public int ArchiveCompressionLevel { get; set; } = 5;
+
+    [AppSetting("Archives", "Default split volume size (MB)", "Pre-fills the Create archive dialog to split new archives into volumes of this size (0 keeps a single file). Each archive can still be changed individually.", Min = 0, Max = 1000000)]
+    public int ArchiveVolumeSizeMb { get; set; }
+
+    [AppSetting("Archives", "File Explorer right-click menu", "Show “Add to archive with SessionCTRL…” for files and folders and Open / Extract verbs for archives in the File Explorer right-click menu (for this Windows user, no administrator rights).")]
+    public bool ArchiveExplorerIntegration { get; set; }
+
     // Advanced
     [AppSetting("Advanced", "Log level", "Detail written to the application log.")]
     public LogLevelSetting LogLevel { get; set; } = LogLevelSetting.Information;

@@ -560,6 +560,7 @@ public partial class MainWindow : Window
     private void OnOpenTftp(object sender, RoutedEventArgs e) => RunCommand("open.tftp");
     private void OnOpenSmbCopy(object sender, RoutedEventArgs e) => RunCommand("open.smbcopy");
     private void OnOpenLogs(object sender, RoutedEventArgs e) => RunCommand("open.logs");
+    private void OnOpenArchiveManager(object sender, RoutedEventArgs e) => RunCommand("open.archive");
     private void OnOpenVault(object sender, RoutedEventArgs e) => _vm.OpenVaultTabCommand.Execute(null);
 
     private void RunCommand(string id)

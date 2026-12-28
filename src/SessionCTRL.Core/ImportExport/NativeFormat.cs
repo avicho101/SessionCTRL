@@ -93,6 +93,20 @@ public static class NativeFormat
         catch (JsonException) { return false; }
     }
 
+    /// <summary>True when the text is a plain (unencrypted) SessionCTRL export document (by its <c>format</c> marker). Never throws.</summary>
+    public static bool LooksLikeNativeExport(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        try
+        {
+            using var d = JsonDocument.Parse(text, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            return d.RootElement.ValueKind == JsonValueKind.Object
+                && d.RootElement.TryGetProperty("format", out var f) && f.ValueKind == JsonValueKind.String
+                && f.GetString() == ExportDocument.FormatName;
+        }
+        catch (Exception) { return false; }
+    }
+
     public static ExportDocument Deserialize(string text, string? passphrase)
     {
         if (text.Length > MaxImportBytes) throw new ExportFormatException("The file is too large to import.");

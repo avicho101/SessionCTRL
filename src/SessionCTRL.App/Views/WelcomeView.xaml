@@ -212,6 +212,13 @@
                         <TextBlock Text="View app logs, warnings and errors live; filter, copy or save (redacted)" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Button>
+                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenArchiveManagerCommand}" AutomationProperties.Name="Archive manager">
+                    <StackPanel>
+                        <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Archive}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
+                        <TextBlock Text="Archive manager" Style="{StaticResource ActionTitle}"/>
+                        <TextBlock Text="7-Zip-style ZIP, 7z, RAR, TAR and GZ manager: extract, create, split volumes, Explorer menu" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Button>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding ImportCommand}" AutomationProperties.Name="Import sessions">
                     <StackPanel>
                         <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Import}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>

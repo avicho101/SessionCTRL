@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SessionCTRL.App.Services;
 using SessionCTRL.App.Views;
+using SessionCTRL.Core.Archives;
 using SessionCTRL.Core.Connections;
 using SessionCTRL.Core.ImportExport;
 using SessionCTRL.Core.Models;
@@ -341,6 +342,10 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("open.nettools", "Network tools: ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN", "Open", null, () => OpenNetworkTools());
         c.Add("open.shortcuts", "Links and Shortcuts", "Open", null, () => OpenShortcuts());
         c.Add("open.logs", "Application logs (errors, warnings, remote Windows transports)", "Open", null, () => OpenLogs());
+        c.Add("open.archive", "Archive manager: create, open, extract, split and test archives (ZIP, 7z, RAR, TAR, GZ)", "Open", null, () => OpenArchiveManager());
+        c.Add("archive.open", "Archive manager: open an archive…", "Archives", null, () => Hub.Fire(OpenArchiveFromDialogAsync));
+        c.Add("archive.new", "Archive manager: new archive…", "Archives", null, () => { var tab = OpenArchiveManager(); tab.NewArchiveCommand.Execute(null); });
+        c.Add("archive.test", "Archive manager: test the open archive", "Archives", null, () => OpenArchiveManager().TestArchiveCommand.Execute(null), () => SelectedTab is ArchiveManagerViewModel { HasArchive: true });
         c.Add("files.sync", "Folder sync / mirror jobs…", "Files", null, () => OpenFolderSync(SelectedTab?.Session, SelectedTab is FilesTabViewModel f ? f.LocalPath : null, SelectedTab is FilesTabViewModel fb ? fb.RemotePath : null));
         c.Add("shortcuts.new", "New link or shortcut", "Links and Shortcuts", null, () => OpenShortcuts().NewCommand.Execute(null));
         c.Add("app.lock", "Lock SessionCTRL", "General", "Ctrl+Shift+L", Lock);
@@ -366,6 +371,67 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand] public void OpenSmbCopy() => OpenSingleton(() => new SmbCopyViewModel(Hub));
     /// <summary>Opens (or focuses) the application log viewer tab.</summary>
     public LogsViewModel OpenLogs() => OpenSingleton(() => new LogsViewModel(Hub));
+
+    /// <summary>Opens (or focuses) the Archive Manager tab (ZIP, 7z, RAR, TAR, GZ, split volumes, File Explorer integration).</summary>
+    public ArchiveManagerViewModel OpenArchiveManager() => OpenSingleton(() => new ArchiveManagerViewModel(this, Hub));
+
+    [RelayCommand] private void OpenArchiveManagerTab() => OpenArchiveManager();
+
+    private async Task OpenArchiveFromDialogAsync()
+    {
+        var files = FilePicker.Open("Open archive", ArchiveFormats.OpenFilter, multi: false);
+        if (files.Length == 0) return;
+        await OpenArchiveManager().LoadArchiveAsync(files[0]);
+    }
+
+    private readonly List<string> _pendingArchiveCreateSources = new();
+    private System.Windows.Threading.DispatcherTimer? _archiveCreateTimer;
+
+    /// <summary>
+    /// Runs an archive action requested from the command line or the File Explorer context menu. Create requests
+    /// arriving in quick succession (Explorer starts one process per selected item) are merged into one Create dialog.
+    /// </summary>
+    public void HandleArchiveCommand(ArchiveCommandRequest request)
+    {
+        Hub.OnUi(() => Hub.Fire(async () =>
+        {
+            var tab = OpenArchiveManager();
+            switch (request.Kind)
+            {
+                case ArchiveCommandKind.Create:
+                    foreach (var s in request.SourcePaths)
+                        if (!_pendingArchiveCreateSources.Contains(s, StringComparer.OrdinalIgnoreCase))
+                            _pendingArchiveCreateSources.Add(s);
+                    if (_archiveCreateTimer == null)
+                    {
+                        _archiveCreateTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(650) };
+                        _archiveCreateTimer.Tick += (_, _) =>
+                        {
+                            _archiveCreateTimer!.Stop();
+                            var sources = _pendingArchiveCreateSources.ToList();
+                            _pendingArchiveCreateSources.Clear();
+                            if (sources.Count > 0) OpenArchiveManager().OpenCreateDialog(sources);
+                        };
+                    }
+                    _archiveCreateTimer.Stop();
+                    _archiveCreateTimer.Start();
+                    break;
+                case ArchiveCommandKind.Open:
+                    await tab.LoadArchiveAsync(request.ArchivePath);
+                    break;
+                case ArchiveCommandKind.ExtractPrompt:
+                    await tab.LoadArchiveAsync(request.ArchivePath);
+                    if (tab.HasArchive) tab.ExtractAllCommand.Execute(null);
+                    break;
+                case ArchiveCommandKind.ExtractHere:
+                    await tab.QuickExtractFromPathAsync(request.ArchivePath, intoFolder: false);
+                    break;
+                case ArchiveCommandKind.ExtractToFolder:
+                    await tab.QuickExtractFromPathAsync(request.ArchivePath, intoFolder: true);
+                    break;
+            }
+        }, "Archive command failed"));
+    }
 
     private async Task ToggleTftpAsync()
     {
@@ -1010,6 +1076,12 @@ public sealed partial class MainViewModel : ObservableObject
                 }
                 else if (trimmed.StartsWith('{'))
                 {
+                    // Links and Shortcuts exports (sessionctrl-shortcuts) are recognised here too, so "Import sessions…" accepts them.
+                    if (ShortcutExportFormat.LooksLikeShortcutsExport(text))
+                    {
+                        Add(Hub.ImportExport.ImportShortcuts(ShortcutExportFormat.Deserialize(text)));
+                        continue;
+                    }
                     string? pass = null;
                     if (NativeFormat.IsEncrypted(text))
                     {
@@ -1056,6 +1128,8 @@ public sealed partial class MainViewModel : ObservableObject
         into.Keys += part.Keys;
         into.Snippets += part.Snippets;
         into.KnownHosts += part.KnownHosts;
+        into.Shortcuts += part.Shortcuts;
+        into.ShortcutsSkipped += part.ShortcutsSkipped;
         into.Warnings.AddRange(part.Warnings);
     }
 

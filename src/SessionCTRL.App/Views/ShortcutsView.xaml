@@ -88,6 +88,18 @@
         <Border Background="{DynamicResource Brush.Chrome}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="26,20,26,16">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource Button.Ghost}" Command="{Binding ImportCommand}" ToolTip="Import links and shortcuts from a file exported by SessionCTRL on this or another PC (duplicates are skipped)" AutomationProperties.Name="Import links and shortcuts" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <c:IconView Data="{StaticResource Icon.Import}" Width="13" Height="13" Margin="0,0,6,0"/>
+                            <TextBlock Text="Import…"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource Button.Ghost}" Command="{Binding ExportAllCommand}" ToolTip="Export all links and shortcuts to a file you can import on another PC" AutomationProperties.Name="Export all links and shortcuts" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <c:IconView Data="{StaticResource Icon.Export}" Width="13" Height="13" Margin="0,0,6,0"/>
+                            <TextBlock Text="Export all"/>
+                        </StackPanel>
+                    </Button>
                     <Button Style="{StaticResource Button.Ghost}" Command="{Binding PasteLinkCommand}" ToolTip="Add the link currently on the clipboard" AutomationProperties.Name="Paste link" Margin="0,0,8,0">
                         <StackPanel Orientation="Horizontal">
                             <c:IconView Data="{StaticResource Icon.Link}" Width="13" Height="13" Margin="0,0,6,0"/>

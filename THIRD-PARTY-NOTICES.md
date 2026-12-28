@@ -21,6 +21,8 @@ SessionCTRL ships the components below. Each remains under its own license. Test
 | DgNet.Keepass | 0.2.0 | MIT | Reading and updating KeePass (.kdbx) databases for the Vault import and sync |
 | Microsoft.Web.WebView2 SDK | 1.0.4402.50 | BSD-3-Clause style (below) | Hosting the terminal page |
 | xterm.js, @xterm/addon-fit, addon-search, addon-unicode11, addon-web-links | 6.0.0 / 0.x | MIT | Terminal emulator |
+| SharpZipLib (ICSharpCode.SharpZipLib) | 1.4.2 | MIT | Archive Manager: creating WinZip AES-256 encrypted ZIP archives and reading encrypted ZIPs |
+| SharpCompress | 0.50.12 | MIT | Archive Manager: reading and writing ZIP, 7z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, GZ, BZ2, XZ, ZST and LZIP archives |
 
 Components that SessionCTRL uses but does **not** redistribute: the Microsoft Remote Desktop ActiveX
 control (`mstscax.dll`, part of Windows), the Microsoft Edge WebView2 Runtime (installed with Windows
@@ -32,7 +34,9 @@ Copyright (c) .NET Foundation and Contributors (.NET runtime, Microsoft.Extensio
 Copyright (c) .NET Foundation and Contributors (CommunityToolkit.Mvvm)  
 Copyright (c) Renci, Oleg Kapeljushnik, Gert Driesen and contributors (SSH.NET)  
 Copyright (c) 2000-2024 The Legion of the Bouncy Castle Inc. (BouncyCastle.Cryptography)  
-Copyright (c) 2026 pidamg (DgNet.Keepass)
+Copyright (c) 2026 pidamg (DgNet.Keepass)  
+Copyright (c) Adam Hathcock and SharpCompress contributors (SharpCompress)  
+Copyright (c) 2000-2026 SharpZipLib contributors (SharpZipLib)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
 associated documentation files (the "Software"), to deal in the Software without restriction,

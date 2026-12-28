@@ -5,7 +5,9 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.Text;
 using SessionCTRL.App.Services;
+using SessionCTRL.Core.ImportExport;
 using SessionCTRL.Core.Models;
 using SessionCTRL.Core.Shortcuts;
 using SessionCTRL.Infrastructure.Storage;
@@ -322,6 +324,86 @@ public sealed partial class ShortcutsViewModel : TabViewModel
         try { _hub.Store.SaveShortcut(s); }
         finally { _suppressReload = false; }
         Reload();
+    }
+
+    // ------------------------------------------------------------- export / import (portable to another PC)
+
+    /// <summary>Exports every link and shortcut (with categories, favorites, descriptions and card images) to a JSON file.</summary>
+    [RelayCommand]
+    private async Task ExportAllAsync()
+    {
+        var count = _hub.Store.Shortcuts.Count;
+        if (count == 0)
+        {
+            _hub.Notify.Info("Nothing to export", "Add links or shortcuts first, then export them for another PC.");
+            return;
+        }
+        var suggested = $"SessionCTRL-links-and-shortcuts-{DateTime.Now:yyyyMMdd}.json";
+        var path = FilePicker.Save("Export links and shortcuts", "SessionCTRL Links and Shortcuts (*.json)|*.json|All files (*.*)|*.*", suggested);
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try
+        {
+            var text = _hub.ImportExport.ExportShortcuts();
+            await File.WriteAllTextAsync(path, text, new UTF8Encoding(false));
+            _hub.Log.Info("shortcuts", $"Exported {count} links and shortcuts to {path}");
+            _hub.Notify.Success("Links and shortcuts exported",
+                $"{CountLabel} saved to {Path.GetFileName(path)}. Copy the file to another PC and use Import… in Links and Shortcuts there.",
+                "Open folder", () => OpenInExplorer(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or NotSupportedException)
+        {
+            _hub.Notify.Error("Export failed", ex.Message);
+        }
+    }
+
+    /// <summary>Imports links and shortcuts from an export file (or a SessionCTRL JSON export that contains them).</summary>
+    [RelayCommand]
+    private async Task ImportAsync()
+    {
+        var files = FilePicker.Open("Import links and shortcuts", "SessionCTRL Links and Shortcuts (*.json)|*.json|All files (*.*)|*.*", multi: false);
+        if (files.Length == 0) return;
+        try
+        {
+            var info = new FileInfo(files[0]);
+            if (!info.Exists) return;
+            if (info.Length > ShortcutExportFormat.MaxImportBytes)
+            {
+                _hub.Notify.Error("File too large", $"{info.Name} is larger than {ShortcutExportFormat.MaxImportBytes / 1024 / 1024} MB.");
+                return;
+            }
+            var text = await File.ReadAllTextAsync(files[0]);
+            var doc = ShortcutExportFormat.Deserialize(text);
+            var report = _hub.ImportExport.ImportShortcuts(doc);
+            _hub.Log.Info("shortcuts", $"Imported links and shortcuts from {files[0]}: {report.ShortcutSummary}");
+            if (report.Warnings.Count > 0)
+            {
+                await _hub.Dialogs.ShowAsync(new ConfirmDialog
+                {
+                    Title = report.Shortcuts > 0 ? "Links and shortcuts imported with warnings" : "Nothing was imported",
+                    Message = report.ShortcutSummary,
+                    Items = report.Warnings.Take(30).ToList(),
+                    PrimaryText = "OK",
+                    CancelText = "Close",
+                });
+            }
+            else if (report.Shortcuts > 0) _hub.Notify.Success("Links and shortcuts imported", report.ShortcutSummary);
+            else _hub.Notify.Info("Nothing new to import", report.ShortcutSummary);
+            // Show the whole deck so the imported cards are visible.
+            SelectedFilter = Filters[0];
+            SelectedCategoryFilter = CategoryFilters.FirstOrDefault() ?? SelectedCategoryFilter;
+            Search = "";
+        }
+        catch (ExportFormatException ex) { _hub.Notify.Error("Import failed", ex.Message); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or NotSupportedException)
+        {
+            _hub.Notify.Error("Import failed", ex.Message);
+        }
+    }
+
+    private static void OpenInExplorer(string filePath)
+    {
+        try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{filePath}\"") { UseShellExecute = true }); }
+        catch (Exception) { }
     }
 
     // ------------------------------------------------------------- commands

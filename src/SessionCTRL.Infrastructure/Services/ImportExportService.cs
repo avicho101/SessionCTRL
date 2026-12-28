@@ -16,6 +16,10 @@ public sealed class ImportReport
     public int Keys { get; set; }
     public int Snippets { get; set; }
     public int KnownHosts { get; set; }
+    /// <summary>Links and shortcuts added from a Links and Shortcuts export.</summary>
+    public int Shortcuts { get; set; }
+    /// <summary>Links and shortcuts in the file that already existed on this PC (same kind and target).</summary>
+    public int ShortcutsSkipped { get; set; }
     public List<string> Warnings { get; } = new();
 
     public string Summary
@@ -29,7 +33,21 @@ public sealed class ImportReport
             if (Keys > 0) parts.Add($"{Keys} key{(Keys == 1 ? "" : "s")}");
             if (Snippets > 0) parts.Add($"{Snippets} snippet{(Snippets == 1 ? "" : "s")}");
             if (KnownHosts > 0) parts.Add($"{KnownHosts} known host{(KnownHosts == 1 ? "" : "s")}");
+            if (Shortcuts > 0) parts.Add($"{Shortcuts} link{(Shortcuts == 1 ? "" : "s")} / shortcut{(Shortcuts == 1 ? "" : "s")}");
             return parts.Count == 0 ? "Nothing was imported." : "Imported " + string.Join(", ", parts) + ".";
+        }
+    }
+
+    /// <summary>Human summary for a Links and Shortcuts import, including skipped duplicates and invalid entries.</summary>
+    public string ShortcutSummary
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (Shortcuts > 0) parts.Add($"{Shortcuts} link{(Shortcuts == 1 ? "" : "s")} and shortcut{(Shortcuts == 1 ? "" : "s")} imported");
+            if (ShortcutsSkipped > 0) parts.Add($"{ShortcutsSkipped} already existed");
+            if (Warnings.Count > 0) parts.Add($"{Warnings.Count} skipped as invalid");
+            return parts.Count == 0 ? "Nothing was imported — the file contains no links or shortcuts." : string.Join(", ", parts) + ".";
         }
     }
 }
@@ -130,6 +148,54 @@ public sealed class ImportExportService
         var text = NativeFormat.Serialize(doc, options.Passphrase);
         _audit.Record(AuditKind.Export, $"Exported {sessions.Count} sessions, {folders.Count} folders{(options.IncludeSecrets ? " including encrypted secrets" : " without secrets")}{(string.IsNullOrEmpty(options.Passphrase) ? "" : " (encrypted)")}");
         return text;
+    }
+
+    // ================================================================= links and shortcuts export / import
+
+    /// <summary>
+    /// Serializes the whole Links and Shortcuts deck (links, files, folders, commands - with categories, favorites,
+    /// descriptions and card images) into the portable <c>sessionctrl-shortcuts</c> JSON format. No secrets are involved.
+    /// </summary>
+    public string ExportShortcuts()
+    {
+        var shortcuts = _store.Shortcuts;
+        var doc = ShortcutExportFormat.FromShortcuts(shortcuts, "SessionCTRL " + typeof(ImportExportService).Assembly.GetName().Version);
+        _audit.Record(AuditKind.Export, $"Exported {shortcuts.Count} links and shortcuts");
+        return ShortcutExportFormat.Serialize(doc);
+    }
+
+    /// <summary>
+    /// Merges a Links and Shortcuts export into this installation: every valid card is added with a new id, cards whose
+    /// kind and target already exist (or repeat inside the file) are skipped, and invalid entries are reported as warnings.
+    /// </summary>
+    public ImportReport ImportShortcuts(ShortcutExportDocument doc)
+    {
+        var report = new ImportReport();
+        var target = doc ?? throw new ArgumentNullException(nameof(doc));
+        var existingKeys = new HashSet<string>(_store.Shortcuts.Select(s => ShortcutExportFormat.DuplicateKey(s.Kind, s.Target)), StringComparer.Ordinal);
+        var nextOrder = _store.Shortcuts.Count == 0 ? 0 : _store.Shortcuts.Max(s => s.SortOrder) + 1;
+        var added = new List<Shortcut>();
+        foreach (var item in target.Shortcuts ?? new List<ShortcutExportItem>())
+        {
+            var shortcut = ShortcutExportFormat.ToShortcut(item, out var error);
+            if (shortcut == null)
+            {
+                if (!string.IsNullOrEmpty(error)) report.Warnings.Add(error);
+                continue;
+            }
+            if (!existingKeys.Add(ShortcutExportFormat.DuplicateKey(shortcut.Kind, shortcut.Target)))
+            {
+                report.ShortcutsSkipped++;
+                continue;
+            }
+            shortcut.SortOrder = nextOrder++;
+            added.Add(shortcut);
+        }
+        foreach (var s in added) _store.SaveShortcut(s);
+        report.Shortcuts = added.Count;
+        if (added.Count > 0 || report.Warnings.Count > 0)
+            _audit.Record(AuditKind.Import, $"Imported {added.Count} links and shortcuts ({report.ShortcutsSkipped} already existed, {report.Warnings.Count} skipped)");
+        return report;
     }
 
     // ================================================================= native import

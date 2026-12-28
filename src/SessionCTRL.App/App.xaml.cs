@@ -41,8 +41,15 @@ public partial class App : Application
         _dataDirArg = ParseDataDir(e.Args);
         var instanceKey = _dataDirArg == null ? "" : "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(_dataDirArg.ToUpperInvariant())))[..16];
         _instanceMutex = new Mutex(true, @"Local\SessionCTRL.SingleInstance." + Environment.UserName + instanceKey, out var first);
+        var archiveArgs = SessionCTRL.Core.Archives.ArchiveCommandLine.HasArchiveCommand(e.Args) ? e.Args : null;
         if (!first)
         {
+            // File Explorer verbs (Add to archive… / Extract…) hand their command line to the running instance.
+            if (archiveArgs != null && SingleInstanceChannel.TrySend(instanceKey, archiveArgs))
+            {
+                Shutdown(0);
+                return;
+            }
             NativeMethods.ActivateExistingInstance();
             Shutdown(0);
             return;
@@ -157,6 +164,7 @@ public partial class App : Application
         {
             hub.Log.Level = hub.Settings.Current.LogLevel;
             hub.Theme.Apply(hub.Settings.Current);
+            SyncArchiveExplorerIntegration(hub.Settings.Current.ArchiveExplorerIntegration, hub.Log);
         });
         hub.Theme.Initialize();
         hub.Theme.Apply(hub.Settings.Current);
@@ -181,6 +189,18 @@ public partial class App : Application
         main.RestoreWorkspace();
         window.ApplySavedBounds();
         window.Show();
+
+        // File Explorer integration: keep the right-click menu in sync with the saved setting (and repair it if the app moved).
+        SyncArchiveExplorerIntegration(hub.Settings.Current.ArchiveExplorerIntegration, hub.Log);
+
+        // Archive commands: from this launch's command line, and forwarded later from Explorer via the named pipe.
+        SingleInstanceChannel.StartServer(instanceKey, args => Dispatcher.BeginInvoke(() =>
+        {
+            if (SessionCTRL.Core.Archives.ArchiveCommandLine.TryParse(args) is { } forwarded)
+                _services?.GetService<MainViewModel>()?.HandleArchiveCommand(forwarded);
+        }));
+        if (archiveArgs != null && SessionCTRL.Core.Archives.ArchiveCommandLine.TryParse(archiveArgs) is { } initial)
+            main.HandleArchiveCommand(initial);
 
         // Keep the loading animation visible for about one full GIF loop (the GIF is 30 frames x 100 ms), then fade
         // it into the main window so the branded loading screen is clearly seen on every launch.
@@ -209,6 +229,35 @@ public partial class App : Application
             hub.Notify.Warning("Saved secrets are unavailable", "The vault key for this Windows account is missing. Open Settings › Advanced to reset the vault.", "Open settings", () => main.OpenSettings("Advanced"));
         if (TerminalEnvironment.RuntimeVersion == null)
             hub.Notify.Warning("WebView2 Runtime is missing", "SSH terminals need the Microsoft Edge WebView2 Runtime. Install it from Microsoft, then restart SessionCTRL.");
+    }
+
+    /// <summary>
+    /// Keeps the per-user File Explorer verbs in step with the "File Explorer right-click menu" setting: installs or repairs
+    /// them when the setting is on (even if the executable moved) and removes them when it is off.
+    /// </summary>
+    private static void SyncArchiveExplorerIntegration(bool wanted, Infrastructure.Services.AppLog? log = null)
+    {
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (exe == null || !File.Exists(exe)) return;
+            // While the app runs as a dotnet host (dotnet SessionCTRL.dll) the registry verbs must still point at the real .exe.
+            if (Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+            {
+                var candidate = typeof(App).Assembly.Location;
+                if (candidate.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) exe = candidate[..^4] + ".exe";
+                if (!File.Exists(exe)) return;
+            }
+            if (wanted)
+            {
+                if (!Infrastructure.Archives.ArchiveShellIntegration.IsInstalled(exe)) Infrastructure.Archives.ArchiveShellIntegration.Install(exe);
+            }
+            else if (Infrastructure.Archives.ArchiveShellIntegration.IsAnyInstalled())
+            {
+                Infrastructure.Archives.ArchiveShellIntegration.Uninstall();
+            }
+        }
+        catch (Exception ex) { log?.Warn("archives", "Could not sync File Explorer integration: " + ex.Message); }
     }
 
     private static bool TryRunElevatedPtyHost(string[] args, out int exitCode)
