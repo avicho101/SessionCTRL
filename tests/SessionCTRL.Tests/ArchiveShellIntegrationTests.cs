@@ -33,6 +33,12 @@ public sealed class ArchiveShellIntegrationTests
         var bgVerb = $@"Directory\Background\shell\{ArchiveShellIntegration.AddVerb}";
         Assert.Equal(ArchiveShellIntegration.MenuAddFolder, byKey[bgVerb].Single(v => v.ValueName == "").Data);
         Assert.Equal($"\"{Exe}\" --archive-create \"%V\"", byKey[bgVerb + @"\command"].Single(v => v.ValueName == "").Data);
+
+        // Archive files get "Add to another archive with SessionCTRL…" (multi-select: one launch per selected archive, merged by the app).
+        var zipAddTo = $@"SystemFileAssociations\.zip\shell\{ArchiveShellIntegration.AddToArchiveVerb}";
+        Assert.Equal(ArchiveShellIntegration.MenuAddToArchive, byKey[zipAddTo].Single(v => v.ValueName == "").Data);
+        Assert.Equal("Player", byKey[zipAddTo].Single(v => v.ValueName == "MultiSelectModel").Data);
+        Assert.Equal($"\"{Exe}\" --archive-add-to \"%1\"", byKey[zipAddTo + @"\command"].Single(v => v.ValueName == "").Data);
     }
 
     [Fact]
@@ -44,6 +50,7 @@ public sealed class ArchiveShellIntegrationTests
         {
             Assert.Contains(ext, ArchiveShellIntegration.ArchiveExtensions);
             var root = $@"SystemFileAssociations\{ext}\shell";
+            Assert.Equal($"\"{Exe}\" --archive-add-to \"%1\"", commands[$@"{root}\{ArchiveShellIntegration.AddToArchiveVerb}\command"]);
             Assert.Equal($"\"{Exe}\" --archive-open \"%1\"", commands[$@"{root}\{ArchiveShellIntegration.OpenVerb}\command"]);
             Assert.Equal($"\"{Exe}\" --archive-extract-here \"%1\"", commands[$@"{root}\{ArchiveShellIntegration.ExtractHereVerb}\command"]);
             Assert.Equal($"\"{Exe}\" --archive-extract-to \"%1\"", commands[$@"{root}\{ArchiveShellIntegration.ExtractToVerb}\command"]);
@@ -53,6 +60,9 @@ public sealed class ArchiveShellIntegrationTests
         var create = ArchiveCommandLine.TryParse(new[] { "--archive-create", @"C:\docs\file with spaces.txt", @"C:\docs\More Files" });
         Assert.Equal(ArchiveCommandKind.Create, create!.Kind);
         Assert.Equal(2, create.SourcePaths.Count);
+        var addTo = ArchiveCommandLine.TryParse(new[] { "--archive-add-to", @"C:\docs\photos.zip" });
+        Assert.Equal(ArchiveCommandKind.AddToArchive, addTo!.Kind);
+        Assert.Equal(@"C:\docs\photos.zip", Assert.Single(addTo.SourcePaths));
         Assert.Equal(ArchiveCommandKind.ExtractHere, ArchiveCommandLine.TryParse(new[] { "--archive-extract-here", @"C:\docs\a b.zip" })!.Kind);
         Assert.Equal(ArchiveCommandKind.ExtractToFolder, ArchiveCommandLine.TryParse(new[] { "--archive-extract-to", @"C:\docs\a b.7z" })!.Kind);
         Assert.Equal(ArchiveCommandKind.ExtractPrompt, ArchiveCommandLine.TryParse(new[] { "--archive-extract", @"C:\docs\a.rar" })!.Kind);
@@ -66,6 +76,8 @@ public sealed class ArchiveShellIntegrationTests
         Assert.All(plan.Where(v => v.ValueName == "Icon"), v => Assert.Equal($"\"{Exe}\",0", v.Data));
         var labels = plan.Where(v => v.ValueName == "").Select(v => v.Data).ToList();
         Assert.Contains(ArchiveShellIntegration.MenuAdd, labels);
+        Assert.Contains(ArchiveShellIntegration.MenuAddToArchive, labels);
+        Assert.Equal("Add to another archive with SessionCTRL…", ArchiveShellIntegration.MenuAddToArchive);
         Assert.Contains(ArchiveShellIntegration.MenuOpen, labels);
         Assert.Contains(ArchiveShellIntegration.MenuExtractHere, labels);
         Assert.Contains(ArchiveShellIntegration.MenuExtractTo, labels);
@@ -91,6 +103,7 @@ public sealed class ArchiveShellIntegrationTests
             Assert.True(ArchiveShellIntegration.IsAnyInstalled(baseKey));
             Assert.Equal($"\"{Exe}\" --archive-open \"%1\"", ArchiveShellIntegration.GetRegisteredCommand($@"SystemFileAssociations\.zip\shell\{ArchiveShellIntegration.OpenVerb}", baseKey));
             Assert.Equal($"\"{Exe}\" --archive-create \"%1\"", ArchiveShellIntegration.GetRegisteredCommand($@"*\shell\{ArchiveShellIntegration.AddVerb}", baseKey));
+            Assert.Equal($"\"{Exe}\" --archive-add-to \"%1\"", ArchiveShellIntegration.GetRegisteredCommand($@"SystemFileAssociations\.zip\shell\{ArchiveShellIntegration.AddToArchiveVerb}", baseKey));
 
             // Re-installing for a different exe path repairs the commands.
             const string otherExe = @"D:\Tools\SessionCTRL\SessionCTRL.exe";

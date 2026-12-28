@@ -9,18 +9,21 @@ public sealed record ShellRegistryValue(string RelativeKey, string ValueName, st
 /// <summary>
 /// Registers SessionCTRL's Archive Manager in the Windows File Explorer right-click menu for the current user
 /// (HKCU\Software\Classes, no administrator rights needed): "Add to archive with SessionCTRL…" for files and folders,
-/// and Open / Extract here / Extract to folder / Extract… for every supported archive type.
+/// "Add to another archive with SessionCTRL…" plus Open / Extract here / Extract to folder / Extract… for every
+/// supported archive type.
 /// </summary>
 public static class ArchiveShellIntegration
 {
     public const string DefaultBaseKey = @"Software\Classes";
     public const string AddVerb = "SessionCTRL.AddToArchive";
+    public const string AddToArchiveVerb = "SessionCTRL.AddToAnotherArchive";
     public const string OpenVerb = "SessionCTRL.OpenArchive";
     public const string ExtractVerb = "SessionCTRL.Extract";
     public const string ExtractHereVerb = "SessionCTRL.ExtractHere";
     public const string ExtractToVerb = "SessionCTRL.ExtractTo";
 
     public const string MenuAdd = "Add to archive with SessionCTRL…";
+    public const string MenuAddToArchive = "Add to another archive with SessionCTRL…";
     public const string MenuAddFolder = "Add folder to archive with SessionCTRL…";
     public const string MenuOpen = "Open in SessionCTRL Archive Manager";
     public const string MenuExtractHere = "Extract here with SessionCTRL";
@@ -45,6 +48,7 @@ public static class ArchiveShellIntegration
         };
         foreach (var ext in ArchiveExtensions)
         {
+            keys.Add($@"SystemFileAssociations\{ext}\shell\{AddToArchiveVerb}");
             keys.Add($@"SystemFileAssociations\{ext}\shell\{OpenVerb}");
             keys.Add($@"SystemFileAssociations\{ext}\shell\{ExtractHereVerb}");
             keys.Add($@"SystemFileAssociations\{ext}\shell\{ExtractToVerb}");
@@ -78,6 +82,8 @@ public static class ArchiveShellIntegration
         foreach (var ext in ArchiveExtensions)
         {
             var root = $@"SystemFileAssociations\{ext}\shell";
+            // Archive files: add the selected archive itself into another archive (existing or new target chosen in the app).
+            Verb($@"{root}\{AddToArchiveVerb}", MenuAddToArchive, CommandLine(exePath, ArchiveCommandLine.AddToSwitch, "%1"), "Player");
             Verb($@"{root}\{OpenVerb}", MenuOpen, CommandLine(exePath, ArchiveCommandLine.OpenSwitch, "%1"));
             Verb($"{root}\\{ExtractHereVerb}", MenuExtractHere, CommandLine(exePath, ArchiveCommandLine.ExtractHereSwitch, "%1"));
             Verb($@"{root}\{ExtractToVerb}", MenuExtractTo, CommandLine(exePath, ArchiveCommandLine.ExtractToSwitch, "%1"));

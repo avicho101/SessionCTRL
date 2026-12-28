@@ -114,6 +114,8 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
     private string? _pendingArchivePath;
     private Func<Task>? _pendingPasswordAction;
     private string? _createExistingArchive;
+    private string? _createExistingPassword;
+    private bool _createExistingEncrypted;
 
     public ArchiveManagerViewModel(MainViewModel main, Hub hub)
     {
@@ -743,7 +745,7 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
         {
             CreateCanEncrypt = false;
             CreateEncrypt = false;
-            CreateEncryptHint = IsEncrypted
+            CreateEncryptHint = _createExistingEncrypted
                 ? "This archive is encrypted. Files you add are encrypted with the same password (WinZip AES-256)."
                 : "This archive is not encrypted. Create a new ZIP archive to protect it with a password.";
         }
@@ -791,9 +793,13 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
     partial void OnCreateSplitVolumesChanged(bool value) => OnPropertyChanged(nameof(CreateNote));
 
     /// <summary>Opens the Create dialog for new sources, or the Add dialog when <paramref name="existingArchive"/> is set.</summary>
-    public void OpenCreateDialog(IEnumerable<string> sources, string? existingArchive = null)
+    public void OpenCreateDialog(IEnumerable<string> sources, string? existingArchive = null, string? existingPassword = null)
     {
         _createExistingArchive = existingArchive;
+        // Updating an existing archive needs its password: the caller supplies it when adding to another archive,
+        // otherwise the open archive's own password is reused (the classic "Add files" flow).
+        _createExistingPassword = existingArchive == null ? null : existingPassword ?? (IsCurrentArchivePath(existingArchive) && IsEncrypted ? _archivePassword : null);
+        _createExistingEncrypted = existingArchive != null && IsCurrentArchivePath(existingArchive) && IsEncrypted;
         IsUpdatingExisting = existingArchive != null;
         CreateTitle = IsUpdatingExisting ? "Add to archive" : "Create archive";
         CreatePrimaryText = IsUpdatingExisting ? "Add to archive" : "Create archive";
@@ -837,6 +843,104 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
         CreatePasswordConfirm = "";
         UpdateCreateEncryptState();
         IsCreateOpen = true;
+    }
+
+    /// <summary>
+    /// File Explorer "Add to another archive with SessionCTRL…": asks which archive the selected archive file(s) should be
+    /// added to (an existing archive, or a new name typed in the dialog), then opens the Add dialog for that target.
+    /// </summary>
+    public async Task OpenAddToAnotherArchiveDialogAsync(IReadOnlyList<string> sources)
+    {
+        var files = sources.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (files.Count == 0) return;
+        var firstDir = System.IO.Path.GetDirectoryName(files[0]) ?? "";
+        var what = files.Count == 1 ? $"“{System.IO.Path.GetFileName(files[0])}”" : $"{files.Count} selected archives";
+        var picked = FilePicker.OpenOrNew($"Add {what} to another archive — choose an existing archive or type a new archive name", ArchiveFormats.OpenFilter, firstDir);
+        if (string.IsNullOrWhiteSpace(picked)) return;
+        string target;
+        try { target = System.IO.Path.GetFullPath(picked.Trim().Trim('"')); }
+        catch (Exception ex) { _hub.Notify.Error("Could not add to another archive", "The archive path is not valid: " + ex.Message); return; }
+        if (files.Any(f => string.Equals(System.IO.Path.GetFullPath(f), target, StringComparison.OrdinalIgnoreCase)))
+        {
+            _hub.Notify.Warning("Choose another archive", $"“{System.IO.Path.GetFileName(target)}” is one of the selected archives. An archive cannot be added to itself.");
+            return;
+        }
+        if (File.Exists(target) || ArchiveEngine.ExistingArchiveParts(target).Count > 0)
+        {
+            await OpenAddToExistingArchiveAsync(files, target);
+            return;
+        }
+        // New target: create an archive that holds the selected archive file(s).
+        OpenCreateDialog(files);
+        CreateTitle = "Add to another archive";
+        CreatePrimaryText = "Add to archive";
+        var fmt = ArchiveFormats.DetectFromPath(target);
+        if (fmt == ArchiveFormat.Auto)
+        {
+            var chosen = SelectedCreateFormat?.Format ?? ArchiveFormat.Zip;
+            target += ArchiveFormats.Info(chosen).SaveExtension;
+        }
+        else if (!ArchiveFormats.Info(fmt).CanCreate)
+        {
+            CreateError = $"{ArchiveFormats.Info(fmt).Name} archives cannot be created in SessionCTRL. Type a .zip, .7z, .tar, .tar.gz, .tar.bz2 or .gz name.";
+            return;
+        }
+        else
+        {
+            SelectedCreateFormat = CreateFormats.FirstOrDefault(f => f.Format == fmt) ?? SelectedCreateFormat;
+        }
+        CreateArchivePath = target;
+        UpdateCreateEncryptState();
+        CreateNote = $"“{System.IO.Path.GetFileName(files[0])}” will be added inside the new archive.";
+    }
+
+    /// <summary>Opens the Add dialog for an existing target archive, asking for its password first when it is encrypted.</summary>
+    private async Task OpenAddToExistingArchiveAsync(IReadOnlyList<string> files, string target)
+    {
+        if (IsCurrentArchivePath(target))
+        {
+            OpenAddDialogForExisting(files, target, password: null, encrypted: IsEncrypted);
+            return;
+        }
+        var encrypted = false;
+        try
+        {
+            await _engine.ListAsync(target, null, CancellationToken.None);
+        }
+        catch (ArchivePasswordException)
+        {
+            encrypted = true;
+            var openPassword = _archivePassword; // SubmitPasswordAsync temporarily stores the entered password in _archivePassword
+            ShowPasswordPrompt($"“{System.IO.Path.GetFileName(target)}” is password protected. Enter its password to add files to it.", () =>
+            {
+                var entered = _archivePassword;
+                _archivePassword = openPassword;
+                OpenAddDialogForExisting(files, target, entered, encrypted: true);
+                return Task.CompletedTask;
+            });
+            return;
+        }
+        catch (Exception)
+        {
+            // Unreadable target: let the Add dialog report the problem when confirming.
+        }
+        OpenAddDialogForExisting(files, target, password: null, encrypted);
+    }
+
+    private void OpenAddDialogForExisting(IReadOnlyList<string> files, string target, string? password, bool encrypted)
+    {
+        OpenCreateDialog(files, target, password);
+        CreateTitle = "Add to another archive";
+        CreatePrimaryText = "Add to archive";
+        _createExistingEncrypted = encrypted;
+        UpdateCreateEncryptState();
+    }
+
+    private bool IsCurrentArchivePath(string path)
+    {
+        if (string.IsNullOrEmpty(ArchivePath) || string.IsNullOrWhiteSpace(path)) return false;
+        try { return string.Equals(System.IO.Path.GetFullPath(path), System.IO.Path.GetFullPath(ArchivePath), StringComparison.OrdinalIgnoreCase); }
+        catch (Exception) { return false; }
     }
 
     [RelayCommand]
@@ -927,7 +1031,8 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
         string? password = null;
         if (IsUpdatingExisting)
         {
-            if (IsEncrypted && ArchiveFormats.Info(format).CanCreate) password = _archivePassword;
+            if (ArchiveFormats.Info(format).CanCreate)
+                password = _createExistingPassword ?? (IsCurrentArchivePath(rawPath) && IsEncrypted ? _archivePassword : null);
         }
         else if (CreateEncrypt && CreateCanEncrypt)
         {
@@ -960,8 +1065,9 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
             var produced = result.ArchivePaths.Count > 0 ? result.ArchivePaths[0] : rawPath;
             var folder = System.IO.Path.GetDirectoryName(rawPath) ?? "";
             _hub.Notify.Success(isUpdate ? "Archive updated" : "Archive created", $"{result.Message} · {System.IO.Path.GetFileName(produced)}" + (volumeSize > 0 ? $" ({result.ArchivePaths.Count} volumes)" : ""), "Open folder", () => OpenInExplorer(folder));
-            if (isUpdate && string.Equals(ArchivePath, rawPath, StringComparison.OrdinalIgnoreCase)) await LoadArchiveAsync(rawPath, password);
-            else if (!isUpdate) await LoadArchiveAsync(produced, password);
+            // Updates reload the updated archive (the open one or the target chosen in "Add to another archive"); a new archive is opened too.
+            if (isUpdate) await LoadArchiveAsync(rawPath, password);
+            else await LoadArchiveAsync(produced, password);
         }
         catch (ArchivePasswordException ex)
         {

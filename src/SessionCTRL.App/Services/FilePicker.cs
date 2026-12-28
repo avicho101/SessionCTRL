@@ -17,6 +17,17 @@ public static class FilePicker
         return d.ShowDialog(Owner) == true ? d.FileNames : Array.Empty<string>();
     }
 
+    /// <summary>
+    /// Open dialog that also accepts a file name that does not exist yet (CheckFileExists = false): used to pick an
+    /// existing target archive or type a new archive name in one step.
+    /// </summary>
+    public static string? OpenOrNew(string title, string filter, string? initialDir = null)
+    {
+        var d = new OpenFileDialog { Title = title, Filter = filter, Multiselect = false, CheckFileExists = false, CheckPathExists = true, ValidateNames = true, AddExtension = true, DefaultExt = ".zip" };
+        if (initialDir != null && System.IO.Directory.Exists(initialDir)) d.InitialDirectory = initialDir;
+        return d.ShowDialog(Owner) == true ? d.FileName : null;
+    }
+
     public static string? Save(string title, string filter, string fileName)
     {
         var d = new SaveFileDialog { Title = title, Filter = filter, FileName = fileName, OverwritePrompt = true, AddExtension = true };

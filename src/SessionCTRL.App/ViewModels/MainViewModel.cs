@@ -394,6 +394,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     private readonly List<string> _pendingArchiveCreateSources = new();
     private System.Windows.Threading.DispatcherTimer? _archiveCreateTimer;
+    private readonly List<string> _pendingArchiveAddToSources = new();
+    private System.Windows.Threading.DispatcherTimer? _archiveAddToTimer;
 
     /// <summary>
     /// Runs an archive action requested from the command line or the File Explorer context menu. Create requests
@@ -423,6 +425,26 @@ public sealed partial class MainViewModel : ObservableObject
                     }
                     _archiveCreateTimer.Stop();
                     _archiveCreateTimer.Start();
+                    break;
+                case ArchiveCommandKind.AddToArchive:
+                    // Same coalescing as Create: selecting several archives fires one launch each; after the short
+                    // quiet window the selected archive files open one "Add to another archive" dialog together.
+                    foreach (var s in request.SourcePaths)
+                        if (!_pendingArchiveAddToSources.Contains(s, StringComparer.OrdinalIgnoreCase))
+                            _pendingArchiveAddToSources.Add(s);
+                    if (_archiveAddToTimer == null)
+                    {
+                        _archiveAddToTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(650) };
+                        _archiveAddToTimer.Tick += (_, _) =>
+                        {
+                            _archiveAddToTimer!.Stop();
+                            var sources = _pendingArchiveAddToSources.ToList();
+                            _pendingArchiveAddToSources.Clear();
+                            if (sources.Count > 0) _ = OpenArchiveManager().OpenAddToAnotherArchiveDialogAsync(sources);
+                        };
+                    }
+                    _archiveAddToTimer.Stop();
+                    _archiveAddToTimer.Start();
                     break;
                 case ArchiveCommandKind.Open:
                     await tab.LoadArchiveAsync(request.ArchivePath);

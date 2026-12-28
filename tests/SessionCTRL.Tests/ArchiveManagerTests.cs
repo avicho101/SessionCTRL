@@ -234,6 +234,15 @@ public sealed class ArchiveManagerTests
         Assert.Equal(2, create.SourcePaths.Count);
         Assert.Equal(ArchiveFormat.SevenZip, create.Format);
 
+        var addTo = ArchiveCommandLine.TryParse(new[] { "--archive-add-to", @"C:\data\photos.zip", @"C:\data\docs.7z", "--archive-format", "zip" });
+        Assert.Equal(ArchiveCommandKind.AddToArchive, addTo!.Kind);
+        Assert.Equal(2, addTo.SourcePaths.Count);
+        Assert.Equal(@"C:\data\photos.zip", addTo.SourcePaths[0]);
+        Assert.Equal(@"C:\data\docs.7z", addTo.SourcePaths[1]);
+        Assert.Equal(ArchiveFormat.Zip, addTo.Format);
+        Assert.Null(ArchiveCommandLine.TryParse(new[] { "--archive-add-to" }));
+        Assert.True(ArchiveCommandLine.HasArchiveCommand(new[] { "--archive-add-to", "x.zip" }));
+
         var bare = ArchiveCommandLine.TryParse(new[] { @"C:\data\a.zip" }); // a bare archive path opens the archive
         Assert.Equal(ArchiveCommandKind.Open, bare!.Kind);
         Assert.Null(ArchiveCommandLine.TryParse(new[] { "--archive-create" }));
@@ -527,6 +536,44 @@ public sealed class ArchiveManagerTests
         await _engine.CreateOrUpdateAsync(archive, new[] { d }, new ArchiveCreateOptions { Format = ArchiveFormat.SevenZip, CompressionLevel = 1, UpdateMode = ArchiveUpdateMode.Synchronize }, null, Ct);
         var listing = await _engine.ListAsync(archive, null, Ct);
         Assert.Equal(new[] { "d.txt" }, listing.Entries.Where(e => !e.IsDirectory).Select(e => e.Path).ToArray());
+    }
+
+    [Fact]
+    public async Task Adding_an_archive_into_another_archive_stores_it_as_an_entry_and_keeps_both_intact()
+    {
+        using var dir = new TempDir("scaddto");
+        // Inner archive (photos.zip) with one file inside.
+        var innerSrc = dir.Combine("inner-src");
+        WriteText(Path.Combine(innerSrc, "holiday.txt"), "beach");
+        var inner = dir.Combine("photos.zip");
+        await _engine.CreateOrUpdateAsync(inner, new[] { innerSrc }, new ArchiveCreateOptions { Format = ArchiveFormat.Zip, CompressionLevel = 5 }, null, Ct);
+        var innerBytes = File.ReadAllBytes(inner);
+
+        // Existing target archive with its own entry.
+        var keep = dir.Combine("keep.txt");
+        WriteText(keep, "keep me");
+        var target = dir.Combine("backup.zip");
+        await _engine.CreateOrUpdateAsync(target, new[] { keep }, new ArchiveCreateOptions { Format = ArchiveFormat.Zip, CompressionLevel = 5 }, null, Ct);
+
+        // "Add to another archive": photos.zip itself becomes an entry inside backup.zip; keep.txt stays.
+        var progress = new List<ArchiveProgress>();
+        var result = await _engine.CreateOrUpdateAsync(target, new[] { inner }, new ArchiveCreateOptions { Format = ArchiveFormat.Zip, CompressionLevel = 5, UpdateMode = ArchiveUpdateMode.AddAndReplace }, new SyncProgress<ArchiveProgress>(progress.Add), Ct);
+        Assert.Contains(progress, p => p.Phase == ArchivePhase.Compressing && p.FilesTotal == 2 && p.FilesDone == 2);
+
+        var listing = await _engine.ListAsync(target, null, Ct);
+        Assert.Contains(listing.Entries, e => e.Path == "keep.txt" && !e.IsDirectory);
+        var entry = Assert.Single(listing.Entries, e => e.Path == "photos.zip");
+        Assert.False(entry.IsDirectory);
+        Assert.Equal(innerBytes.Length, entry.Size);
+
+        // Extracting yields the original archive byte for byte, and that nested zip is still a valid archive.
+        var dest = dir.Combine("out");
+        await _engine.ExtractAsync(target, new ArchiveExtractOptions { DestinationFolder = dest, Overwrite = ArchiveOverwritePolicy.Overwrite }, null, Ct);
+        Assert.Equal("keep me", File.ReadAllText(Path.Combine(dest, "keep.txt")));
+        var extractedInner = Path.Combine(dest, "photos.zip");
+        Assert.Equal(innerBytes, File.ReadAllBytes(extractedInner));
+        var nested = await _engine.ListAsync(extractedInner, null, Ct);
+        Assert.Contains(nested.Entries, e => e.Path == "inner-src/holiday.txt");
     }
 
     [Fact]
