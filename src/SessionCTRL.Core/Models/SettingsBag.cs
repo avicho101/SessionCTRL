@@ -116,6 +116,9 @@ public sealed class SettingsBag
     public Osc52Policy? Osc52Clipboard { get; set; }
 
     // ---- RDP ----
+    [Setting("RDP", "RDP credential profile", "Credential profile used for Remote Desktop (RDP) sign-in only. When set it replaces the general Credential profile for RDP sessions; leave it as None to use the general credential profile. SSH and SFTP sessions are not affected.", Protocols = new[] { ConnectionProtocol.Rdp })]
+    public Guid? RdpCredentialId { get; set; }
+
     [Setting("RDP", "Domain", "Windows domain for the user account.", Protocols = new[] { ConnectionProtocol.Rdp })]
     public string? Domain { get; set; }
 
@@ -178,6 +181,14 @@ public sealed class SettingsBag
 
     public SettingsBag Clone() => (SettingsBag)MemberwiseClone();
 
+    /// <summary>
+    /// Effective credential profile for a connection of the given protocol, after inheritance has been resolved:
+    /// RDP sessions prefer <see cref="RdpCredentialId"/> when a profile is selected there, and otherwise (and for
+    /// every other protocol) use the general <see cref="CredentialId"/>.
+    /// </summary>
+    public Guid? EffectiveCredentialId(ConnectionProtocol protocol)
+        => protocol == ConnectionProtocol.Rdp && RdpCredentialId is { } rdp && rdp != Guid.Empty ? rdp : CredentialId;
+
     public static IReadOnlyList<PropertyInfo> Properties { get; } = typeof(SettingsBag)
         .GetProperties(BindingFlags.Public | BindingFlags.Instance)
         .Where(p => p.CanRead && p.CanWrite && p.GetCustomAttribute<SettingAttribute>() != null)
@@ -212,6 +223,7 @@ public sealed class SettingsBag
         CursorStyle = TerminalCursorStyle.Block,
         CopyOnSelect = false,
         Osc52Clipboard = Osc52Policy.Ask,
+        RdpCredentialId = null,
         Domain = "",
         RdpDisplay = RdpDisplayMode.FitToTab,
         RdpWidth = 1920,

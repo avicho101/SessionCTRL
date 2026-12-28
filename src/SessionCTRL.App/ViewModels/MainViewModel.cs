@@ -166,6 +166,13 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Rebuilds the quick-connect dropdown: matching saved sessions and recently used host entries.</summary>
+    /// <summary>
+    /// Credential profile a session signs in with: RDP sessions prefer the RDP credential profile when one is selected
+    /// (falling back to the general credential profile if that profile was deleted); every other protocol uses the general one.
+    /// </summary>
+    private CredentialProfile? EffectiveCredentialFor(Session session, Core.Models.SettingsBag resolved)
+        => Hub.Store.GetCredential(resolved.EffectiveCredentialId(session.Protocol)) ?? Hub.Store.GetCredential(resolved.CredentialId);
+
     public void RefreshQuickSuggestions()
     {
         QuickSuggestions.Clear();
@@ -180,7 +187,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             sessionNames.Add(s.Name);
             var resolved = Hub.Settings.Resolve(s);
-            var user = !string.IsNullOrWhiteSpace(resolved.Username) ? resolved.Username : Hub.Store.GetCredential(resolved.CredentialId)?.Username;
+            var user = !string.IsNullOrWhiteSpace(resolved.Username) ? resolved.Username : EffectiveCredentialFor(s, resolved)?.Username;
             double score;
             if (query.Length == 0) score = 1000;
             else
@@ -1595,7 +1602,7 @@ public sealed partial class MainViewModel : ObservableObject
         DetailsSubtitle = ProtocolName(session.Protocol);
         DetailsIcon = session.Protocol switch { ConnectionProtocol.Rdp => "Icon.Desktop", ConnectionProtocol.Sftp => "Icon.Files", _ => "Icon.Terminal" };
         Details.Add(new("Address", session.Port is { } p ? $"{session.Host}:{p}" : session.Host));
-        var cred = Hub.Store.GetCredential(resolved.CredentialId);
+        var cred = EffectiveCredentialFor(session, resolved);
         var user = resolved.Username ?? cred?.Username;
         if (user != null) Details.Add(new("User", resolved.Domain is { Length: > 0 } d ? $"{d}\\{user}" : user));
         if (cred != null) Details.Add(new("Credential", $"{cred.Name} ({CredentialDialog.KindLabel(cred.Kind)})"));

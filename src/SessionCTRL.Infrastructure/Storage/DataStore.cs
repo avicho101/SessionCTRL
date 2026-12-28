@@ -141,8 +141,8 @@ public sealed class DataStore
     public int CountCredentialUsage(Guid credentialId)
     {
         lock (_gate)
-            return _sessions.Values.Count(s => s.Settings.CredentialId == credentialId || s.Settings.GatewayCredentialId == credentialId || s.Settings.ProxyCredentialId == credentialId)
-                 + _folders.Values.Count(f => f.Defaults.CredentialId == credentialId);
+            return _sessions.Values.Count(s => s.Settings.CredentialId == credentialId || s.Settings.RdpCredentialId == credentialId || s.Settings.GatewayCredentialId == credentialId || s.Settings.ProxyCredentialId == credentialId)
+                 + _folders.Values.Count(f => f.Defaults.CredentialId == credentialId || f.Defaults.RdpCredentialId == credentialId);
     }
 
     public IReadOnlyList<Guid> GetDescendantFolderIds(Guid folderId)

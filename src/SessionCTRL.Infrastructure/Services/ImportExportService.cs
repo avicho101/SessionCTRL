@@ -107,8 +107,8 @@ public sealed class ImportExportService
 
         var credIds = new HashSet<Guid>();
         void AddCred(Guid? id) { if (id is { } g && g != Guid.Empty) credIds.Add(g); }
-        foreach (var s in sessions) { AddCred(s.Settings.CredentialId); AddCred(s.Settings.GatewayCredentialId); AddCred(s.Settings.ProxyCredentialId); }
-        foreach (var f in folders) { AddCred(f.Defaults.CredentialId); AddCred(f.Defaults.GatewayCredentialId); AddCred(f.Defaults.ProxyCredentialId); }
+        foreach (var s in sessions) { AddCred(s.Settings.CredentialId); AddCred(s.Settings.RdpCredentialId); AddCred(s.Settings.GatewayCredentialId); AddCred(s.Settings.ProxyCredentialId); }
+        foreach (var f in folders) { AddCred(f.Defaults.CredentialId); AddCred(f.Defaults.RdpCredentialId); AddCred(f.Defaults.GatewayCredentialId); AddCred(f.Defaults.ProxyCredentialId); }
         var credentials = (everything ? _store.Credentials : _store.Credentials.Where(c => credIds.Contains(c.Id))).Select(c => c.Clone()).ToList();
         var keyIds = credentials.Select(c => c.KeyId).Where(k => k != null).Select(k => k!.Value).ToHashSet();
         var keys = (everything ? _store.Keys : _store.Keys.Where(k => keyIds.Contains(k.Id))).Select(k => k.Clone()).ToList();
@@ -262,6 +262,7 @@ public sealed class ImportExportService
         {
             var b = (bag ?? new SettingsBag()).Clone();
             b.CredentialId = MapCred(b.CredentialId);
+            b.RdpCredentialId = MapCred(b.RdpCredentialId);
             b.GatewayCredentialId = MapCred(b.GatewayCredentialId);
             b.ProxyCredentialId = MapCred(b.ProxyCredentialId);
             b.JumpHostSessionId = b.JumpHostSessionId is { } j && sessionMap.TryGetValue(j, out var nj) ? nj : null;
@@ -367,7 +368,8 @@ public sealed class ImportExportService
     public string ExportRdp(Session session)
     {
         var resolved = _settings.Resolve(session);
-        var cred = _store.GetCredential(resolved.CredentialId);
+        // .rdp files describe Remote Desktop sign-in, so the RDP credential profile (when selected) takes precedence.
+        var cred = _store.GetCredential(resolved.EffectiveCredentialId(ConnectionProtocol.Rdp)) ?? _store.GetCredential(resolved.CredentialId);
         var user = string.IsNullOrEmpty(resolved.Username) ? cred?.Username : resolved.Username;
         if (string.IsNullOrEmpty(resolved.Domain) && cred?.Domain is { Length: > 0 } d) resolved.Domain = d;
         _audit.Record(AuditKind.Export, "Exported .rdp file (no password)", session);

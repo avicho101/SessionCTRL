@@ -110,6 +110,14 @@ public static class Wait
     }
 }
 
+/// <summary>Synchronous <see cref="IProgress{T}"/> for tests: Report runs immediately on the caller's thread (unlike <see cref="Progress{T}"/>, which posts asynchronously).</summary>
+public sealed class SyncProgress<T> : IProgress<T>
+{
+    private readonly Action<T> _onReport;
+    public SyncProgress(Action<T> onReport) => _onReport = onReport;
+    public void Report(T value) => _onReport(value);
+}
+
 /// <summary>Scriptable <see cref="IUserPrompts"/> that records every call.</summary>
 public sealed class FakePrompts : IUserPrompts
 {

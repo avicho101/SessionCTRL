@@ -220,8 +220,9 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
             if (probe != null) { SetStatus(probe); return; }
         }
 
-        // Credentials: session user name overrides the profile's.
-        var cred = _hub.Store.GetCredential(_resolved.CredentialId);
+        // Credentials: the RDP-specific credential profile (when set) replaces the general profile for RDP sessions only.
+        // If that profile no longer exists, fall back to the general credential profile. The session user name overrides the profile's.
+        var cred = _hub.Store.GetCredential(_resolved.EffectiveCredentialId(ConnectionProtocol.Rdp)) ?? _hub.Store.GetCredential(_resolved.CredentialId);
         var user = !string.IsNullOrWhiteSpace(_resolved.Username) ? _resolved.Username : cred?.Username;
         var domain = !string.IsNullOrWhiteSpace(_resolved.Domain) ? _resolved.Domain : cred?.Domain;
         if (user != null && user.Contains('\\') && string.IsNullOrEmpty(domain))

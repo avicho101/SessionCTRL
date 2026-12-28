@@ -740,7 +740,7 @@ public sealed class ArchiveManagerTests
         var archive = dir.Combine("one.tar.gz");
         await _engine.CreateOrUpdateAsync(archive, new[] { src }, new ArchiveCreateOptions { Format = ArchiveFormat.TarGz }, null, Ct);
         var seen = new List<ArchiveProgress>();
-        await _engine.ExtractAsync(archive, new ArchiveExtractOptions { DestinationFolder = dir.Combine("out"), Overwrite = ArchiveOverwritePolicy.Overwrite }, new Progress<ArchiveProgress>(seen.Add), Ct);
+        await _engine.ExtractAsync(archive, new ArchiveExtractOptions { DestinationFolder = dir.Combine("out"), Overwrite = ArchiveOverwritePolicy.Overwrite }, new SyncProgress<ArchiveProgress>(seen.Add), Ct);
         Assert.Contains(seen, p => p.Phase == ArchivePhase.Extracting);
         Assert.Contains(seen, p => p.Phase == ArchivePhase.Done && p.Percent >= 99.9 && p.FilesDone == 1);
         Assert.All(seen.Where(p => p.Phase == ArchivePhase.Extracting), p => Assert.True(p.TotalBytes >= 100_000, "total should be known for tar archives"));

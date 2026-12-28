@@ -87,6 +87,7 @@ public sealed class SettingsService
         if (s == null) throw new InvalidDataException("The file is empty.");
         // Credential references are machine-specific; drop them if they do not exist here.
         if (s.ConnectionDefaults.CredentialId is { } c && _store.GetCredential(c) == null) s.ConnectionDefaults.CredentialId = null;
+        if (s.ConnectionDefaults.RdpCredentialId is { } rdp && _store.GetCredential(rdp) == null) s.ConnectionDefaults.RdpCredentialId = null;
         Save(s);
     }
 }
