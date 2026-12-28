@@ -820,7 +820,17 @@ public sealed class ArchiveManagerTests
         Assert.Equal("zip", s.ArchiveDefaultFormat);
         Assert.Equal(5, s.ArchiveCompressionLevel);
         Assert.Equal(0, s.ArchiveVolumeSizeMb);
-        Assert.False(s.ArchiveExplorerIntegration);
+        Assert.True(s.ArchiveExplorerIntegration); // File Explorer right-click menu is on by default
+        // Older settings files (written before the Explorer menu existed) pick up the default-on menu instead of an opt-out.
+        var legacy = System.Text.Json.JsonSerializer.Deserialize<AppSettings>("{\"version\":1,\"archiveDefaultFormat\":\"7z\"}", SessionCTRL.Core.ImportExport.Json.Options)!.Normalize();
+        Assert.Equal("7z", legacy.ArchiveDefaultFormat);
+        Assert.True(legacy.ArchiveExplorerIntegration);
+        // An explicit opt-out is preserved through Save/Normalize.
+        var optedOut = new AppSettings { ArchiveExplorerIntegration = false };
+        optedOut.Normalize();
+        Assert.False(optedOut.ArchiveExplorerIntegration);
+        var roundTrip = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(System.Text.Json.JsonSerializer.Serialize(optedOut, SessionCTRL.Core.ImportExport.Json.Options), SessionCTRL.Core.ImportExport.Json.Options)!;
+        Assert.False(roundTrip.ArchiveExplorerIntegration);
         var archiveProps = AppSettings.Properties.Where(p => p.GetCustomAttribute<AppSettingAttribute>()!.Category == "Archives").Select(p => p.Name).ToList();
         Assert.Contains(nameof(AppSettings.ArchiveDefaultFormat), archiveProps);
         Assert.Contains(nameof(AppSettings.ArchiveCompressionLevel), archiveProps);

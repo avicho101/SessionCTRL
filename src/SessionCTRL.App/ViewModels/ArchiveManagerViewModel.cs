@@ -144,6 +144,13 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
         _selectedExtractOverwrite = OverwriteChoices[0];
         ApplySettingsDefaults();
         ExplorerIntegrationInstalled = ArchiveShellIntegration.IsInstalled(ExecutablePath());
+        NotifyIntegrationLabels();
+        // Keep the Explorer button label in sync when the setting is toggled elsewhere (Settings > Archives).
+        hub.Settings.Changed += (_, _) => Hub.OnUi(() =>
+        {
+            ExplorerIntegrationInstalled = ArchiveShellIntegration.IsInstalled(ExecutablePath());
+            NotifyIntegrationLabels();
+        });
     }
 
     public override string IconKey => "Icon.Archive";

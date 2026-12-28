@@ -236,8 +236,8 @@ public sealed class AppSettings
     [AppSetting("Archives", "Default split volume size (MB)", "Pre-fills the Create archive dialog to split new archives into volumes of this size (0 keeps a single file). Each archive can still be changed individually.", Min = 0, Max = 1000000)]
     public int ArchiveVolumeSizeMb { get; set; }
 
-    [AppSetting("Archives", "File Explorer right-click menu", "Show “Add to archive with SessionCTRL…” for files and folders and Open / Extract verbs for archives in the File Explorer right-click menu (for this Windows user, no administrator rights).")]
-    public bool ArchiveExplorerIntegration { get; set; }
+    [AppSetting("Archives", "File Explorer right-click menu", "On by default. Adds “Add to archive with SessionCTRL…” for files and folders and Open / Extract verbs for archives to the File Explorer right-click menu (for this Windows user, no administrator rights). Turn it off to remove them again.")]
+    public bool ArchiveExplorerIntegration { get; set; } = true;
 
     // Advanced
     [AppSetting("Advanced", "Log level", "Detail written to the application log.")]
