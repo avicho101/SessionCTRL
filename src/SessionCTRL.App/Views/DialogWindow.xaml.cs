@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using SessionCTRL.App.Services;
 using SessionCTRL.App.ViewModels;
 
@@ -20,7 +21,80 @@ public partial class DialogWindow : Window
         PreviewKeyDown += OnPreviewKeyDown;
         TitleBar.MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
         Closed += (_, _) => { foreach (var b in Find<PasswordBox>(this)) b.Clear(); };
-        Loaded += (_, _) => { HookCredentialPasswordFields(); MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); };
+        Loaded += (_, _) =>
+        {
+            if (DataContext is SecretDialog sd) { HookSecretDialog(sd); return; }
+            HookCredentialPasswordFields();
+            MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        };
+    }
+
+    private bool _settingSecretFromCredential;
+
+    /// <summary>Wires the sign-in prompt's credential picker: saved password goes into the PasswordBox on selection.</summary>
+    private void HookSecretDialog(SecretDialog dialog)
+    {
+        dialog.PrepareForShow();
+        var secret = Find<PasswordBox>(this).FirstOrDefault(b => b.Name == "Secret");
+        if (secret != null)
+            secret.PasswordChanged += (_, _) => { if (!_settingSecretFromCredential) dialog.NotifySecretEdited(secret.Password); };
+        dialog.CredentialApplied += (_, password) =>
+        {
+            if (secret == null) return;
+            _settingSecretFromCredential = true;
+            try { secret.Password = password; }
+            finally { _settingSecretFromCredential = false; }
+            dialog.NotifySecretEdited(password);
+        };
+        var search = Find<TextBox>(this).FirstOrDefault(t => t.Name == "CredentialSearchBox");
+        var list = Find<ListBox>(this).FirstOrDefault(l => l.Name == "CredentialList");
+        if (search != null)
+        {
+            // Type-ahead stays in the search box: Up/Down move through matches, Enter applies the
+            // highlighted (or top) match and signs in in one step.
+            search.PreviewKeyDown += (_, e) =>
+            {
+                if (list == null || !list.IsVisible || dialog.CredentialChoices.Count == 0) return;
+                if (e.Key is Key.Down or Key.Up)
+                {
+                    var count = dialog.CredentialChoices.Count;
+                    var index = dialog.SelectedCredential == null ? -1 : dialog.CredentialChoices.IndexOf(dialog.SelectedCredential);
+                    var next = e.Key == Key.Down ? Math.Min(count - 1, index + 1) : Math.Max(0, index - 1);
+                    if (index < 0) next = 0;
+                    var choice = dialog.CredentialChoices[next];
+                    dialog.SelectedCredential = choice;
+                    list.ScrollIntoView(choice);
+                    e.Handled = true;
+                }
+                else if (e.Key == Key.Enter)
+                {
+                    var choice = dialog.SelectedCredential;
+                    if (choice == null && !string.IsNullOrWhiteSpace(search.Text)) choice = dialog.CredentialChoices[0];
+                    if (choice == null) return;
+                    if (!ReferenceEquals(dialog.SelectedCredential, choice))
+                    {
+                        dialog.SelectedCredential = choice;
+                        list.ScrollIntoView(choice);
+                    }
+                    if (!dialog.HasAppliedCredential) return;
+                    dialog.Accept(secret?.Password ?? "", "");
+                    e.Handled = true;
+                }
+            };
+        }
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (search != null && dialog.FocusCredentialSearchOnLoad)
+            {
+                search.Focus();
+                Keyboard.Focus(search);
+            }
+            else if (secret != null)
+            {
+                secret.Focus();
+                Keyboard.Focus(secret);
+            }
+        }, DispatcherPriority.Input);
     }
 
     private void HookCredentialPasswordFields()

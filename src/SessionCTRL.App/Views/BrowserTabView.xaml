@@ -60,6 +60,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
@@ -148,8 +149,26 @@
             </DockPanel>
         </Border>
 
+        <!-- Offer to fill a saved login when a sign-in form appears; never fills without a click. -->
+        <Border Grid.Row="2" Background="{DynamicResource Brush.AccentSoft}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="12,6,8,6"
+                Visibility="{Binding LoginOfferVisible, Converter={StaticResource BoolToVis}}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Not now" Command="{Binding DismissLoginOfferCommand}" MinHeight="26" Padding="9,2" Margin="0,0,6,0"
+                            AutomationProperties.Name="Dismiss saved login offer"/>
+                    <Button Content="Fill login" Command="{Binding FillOfferedLoginCommand}" Style="{StaticResource Button.Primary}" MinHeight="26" Padding="11,2"
+                            ToolTip="Fill the saved user name and password into this page; nothing is submitted automatically"
+                            AutomationProperties.Name="Fill saved login"/>
+                </StackPanel>
+                <c:IconView DockPanel.Dock="Left" Data="{StaticResource Icon.Key}" Width="13" Height="13" Foreground="{DynamicResource Brush.Accent}"
+                            VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBlock Text="{Binding LoginOfferMessage}" TextWrapping="Wrap" FontSize="{DynamicResource Fs.11_5}" Foreground="{DynamicResource Brush.Text}"
+                           VerticalAlignment="Center" Margin="0,0,10,0"/>
+            </DockPanel>
+        </Border>
+
         <!-- Web content or the WPF placeholder (new tab / runtime unavailable) -->
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="3">
             <wv2:WebView2 x:Name="Web" Visibility="Collapsed" AllowExternalDrop="False"/>
 
             <Border Background="{DynamicResource Brush.Window}" Visibility="{Binding ShowPlaceholder, Converter={StaticResource BoolToVis}}">

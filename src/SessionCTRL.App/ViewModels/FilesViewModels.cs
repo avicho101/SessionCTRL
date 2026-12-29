@@ -120,6 +120,7 @@ public sealed partial class FilesTabViewModel : TabViewModel
     public override string IconKey => "Icon.Files";
     public override string? WorkspaceKind => "files";
     public override bool IsConnectionTab => true;
+    public override TabCategory Category => TabCategory.SshScp;
 
     public ObservableCollection<LocalEntry> LocalEntries { get; } = new();
     public ObservableCollection<RemoteRow> RemoteEntries { get; } = new();

@@ -27,12 +27,18 @@ public sealed class UserPrompts : IUserPrompts
 
     public async Task<SecretPromptResult?> PromptSecretAsync(SecretPromptRequest request, CancellationToken ct)
     {
+        Hub? hub = null;
+        if (request.OfferCredentials) hub = App.Services.GetService(typeof(Hub)) as Hub;
         var dlg = new SecretDialog
         {
             Title = request.Title,
+            Width = request.OfferCredentials && hub != null ? 560 : 460,
+            Hub = hub,
+            OfferCredentialProfiles = request.OfferCredentials && hub != null,
+            Host = request.Host,
             Message = request.Message,
             AskUsername = request.Username != null,
-            Username = request.Username ?? "",
+            Username = request.Username ?? request.CurrentUsername ?? "",
             OfferSave = request.OfferSave,
             SecretLabel = request.Title.StartsWith("Passphrase", StringComparison.OrdinalIgnoreCase) ? "Passphrase" : "Password",
         };

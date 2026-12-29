@@ -31,6 +31,10 @@ public sealed class SshTerminalSession : ConnectionHandle, IAsyncDisposable
     private bool _disposed;
     private uint _cols = 120, _rows = 32;
     private int _connectGeneration;
+    private System.Threading.Timer? _ciscoKeepAlive;
+    private readonly object _keepAliveGate = new();
+    private volatile bool _ciscoKeepAliveEligible;
+    private static readonly TimeSpan CiscoKeepAliveInterval = TimeSpan.FromSeconds(30);
 
     public SshTerminalSession(Session session, SshConnector connector, SettingsService settings, AuditService audit, AppLog log, string logFolder)
         : base(session, ConnectionKind.Terminal)
@@ -41,6 +45,15 @@ public sealed class SshTerminalSession : ConnectionHandle, IAsyncDisposable
         _log = log;
         _logFolder = logFolder;
         Tunnels.Initialize(session.PortForwards, session.Name);
+        // Applies the on/off toggle to sessions that are already connected as well as new ones.
+        _settings.Changed += OnSettingsChanged;
+    }
+
+    private void OnSettingsChanged(object? sender, EventArgs e)
+    {
+        if (_disposed || !_ciscoKeepAliveEligible || Status.State != ConnectionState.Connected) return;
+        if (_settings.Current.KeepCiscoSessionsAlive) EnsureCiscoKeepAliveTimer();
+        else StopCiscoKeepAlive();
     }
 
     public TunnelManager Tunnels { get; } = new();
@@ -132,6 +145,7 @@ public sealed class SshTerminalSession : ConnectionHandle, IAsyncDisposable
         Tunnels.Attach(link.Client, startAuto: true);
         SetStatus(new ConnectionStatus(ConnectionState.Connected, $"Connected via {link.Route}"));
         _audit.Record(AuditKind.Connect, isReconnect ? "SSH reconnected" : $"SSH connected via {link.Route}", Session);
+        StartCiscoKeepAliveIfNeeded(link.ServerVersion);
 
         if (!isReconnect)
         {
@@ -145,6 +159,44 @@ public sealed class SshTerminalSession : ConnectionHandle, IAsyncDisposable
             }
             if (startup.Length > 0) Send(startup.ToString());
         }
+    }
+
+    private void StartCiscoKeepAliveIfNeeded(string? serverVersion)
+    {
+        StopCiscoKeepAlive();
+        var detected = DeviceIdentification.FromSshBanner(serverVersion ?? "");
+        _ciscoKeepAliveEligible = DeviceIdentification.IsCisco(Session.DeviceKind, Session.DetectedDevice)
+            || detected == DetectedDeviceKind.Cisco;
+        if (_ciscoKeepAliveEligible && _settings.Current.KeepCiscoSessionsAlive) EnsureCiscoKeepAliveTimer();
+    }
+
+    private void EnsureCiscoKeepAliveTimer()
+    {
+        lock (_keepAliveGate)
+        {
+            if (_ciscoKeepAlive != null || _disposed) return;
+            // Cisco IOS exec-timeout counts user input, not SSH transport keepalives. A space followed by a
+            // backspace is harmless line-editor input that resets the idle timer without running a command.
+            _ciscoKeepAlive = new System.Threading.Timer(_ => SendCiscoKeepAlive(), null, CiscoKeepAliveInterval, CiscoKeepAliveInterval);
+        }
+    }
+
+    private void SendCiscoKeepAlive()
+    {
+        if (_disposed || _userDisconnect) return;
+        if (!_settings.Current.KeepCiscoSessionsAlive || Status.State != ConnectionState.Connected) return;
+        Send(Encoding.ASCII.GetBytes(" \x7f"));
+    }
+
+    private void StopCiscoKeepAlive()
+    {
+        System.Threading.Timer? timer;
+        lock (_keepAliveGate)
+        {
+            timer = _ciscoKeepAlive;
+            _ciscoKeepAlive = null;
+        }
+        try { timer?.Dispose(); } catch (Exception) { }
     }
 
     private void OnRemoteClosed(int generation, string reason)
@@ -249,6 +301,7 @@ public sealed class SshTerminalSession : ConnectionHandle, IAsyncDisposable
 
     private void CloseLink()
     {
+        StopCiscoKeepAlive();
         SshLink<SshClient>? link;
         ShellStream? shell;
         lock (_gate)
@@ -266,8 +319,10 @@ public sealed class SshTerminalSession : ConnectionHandle, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;
-        await DisconnectAsync().ConfigureAwait(false);
         _disposed = true;
+        _settings.Changed -= OnSettingsChanged;
+        StopCiscoKeepAlive();
+        await DisconnectAsync().ConfigureAwait(false);
         _lifetime?.Dispose();
     }
 }

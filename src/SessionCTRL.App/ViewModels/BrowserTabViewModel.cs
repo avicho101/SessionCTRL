@@ -41,12 +41,14 @@ public interface IBrowserSurface : IDisposable
 public sealed partial class BrowserTabViewModel : TabViewModel
 {
     private const string DefaultPlaceholderMessage =
-        "Type a web address or search above and press Enter. Use the key button on the toolbar to fill a saved SessionCTRL login when the site matches your vault.";
+        "Type a web address or search above and press Enter. Saved logins can fill matching sign-in pages from the key button, and after you sign in SessionCTRL can offer to save the login in the Vault.";
 
     private readonly MainViewModel _main;
     private readonly Hub _hub;
     private readonly string? _initialUrl;
     private bool _disposed;
+    private Guid? _loginOfferCredentialId;
+    private string? _loginOfferOrigin;
 
     public BrowserTabViewModel(MainViewModel main, Hub hub, string? initialUrl = null)
     {
@@ -69,6 +71,9 @@ public sealed partial class BrowserTabViewModel : TabViewModel
 
     public override string IconKey => "Icon.Globe";
     public override string? WorkspaceKind => "browser";
+    public override bool CanDetach => true;
+    public override bool CanSessionFullScreen => true;
+    public override TabCategory Category => TabCategory.Web;
 
     /// <summary>First page to load (from a shortcut, a new-window request or restored workspace); null for a blank new tab.</summary>
     public string? InitialUrl => _initialUrl;
@@ -97,6 +102,8 @@ public sealed partial class BrowserTabViewModel : TabViewModel
     [ObservableProperty] private bool _hasMatchingCredentials;
     [ObservableProperty] private string _credentialButtonText = "Saved logins";
     [ObservableProperty] private string _credentialToolTip = "No saved SessionCTRL login matches this site's exact address (scheme, host and port).";
+    [ObservableProperty] private bool _loginOfferVisible;
+    [ObservableProperty] private string _loginOfferMessage = "";
 
     public bool CanFillCredentials => HasMatchingCredentials && !IsNewTab && IsWebAvailable && !IsLoading;
     public bool CanOpenExternal => !IsNewTab && BrowserRules.TryGetHttpUri(CurrentUrl, out _);
@@ -148,6 +155,7 @@ public sealed partial class BrowserTabViewModel : TabViewModel
     public void OnNavigationStarting(string? url)
     {
         if (_disposed) return;
+        DismissLoginOffer();
         StatusMessage = null;
         if (BrowserRules.IsBlankUrl(url)) return;
         if (!BrowserRules.IsHttps(url) && !BrowserRules.TryGetHttpUri(url, out _)) return;
@@ -164,6 +172,8 @@ public sealed partial class BrowserTabViewModel : TabViewModel
     {
         if (_disposed) return;
         var blank = BrowserRules.IsBlankUrl(url);
+        if (LoginOfferVisible && (blank || !string.Equals(_loginOfferOrigin, BrowserRules.OriginOf(url), StringComparison.Ordinal)))
+            DismissLoginOffer();
         if (blank)
         {
             CurrentUrl = "";
@@ -266,6 +276,8 @@ public sealed partial class BrowserTabViewModel : TabViewModel
         foreach (var m in matches)
             MatchingCredentials.Add(new BrowserCredentialOption(m.Id, m.Name, m.Username ?? "", origin ?? "", m.IsFavorite, m.LastUsedUtc));
         HasMatchingCredentials = MatchingCredentials.Count > 0;
+        if (LoginOfferVisible && (_loginOfferCredentialId == null || MatchingCredentials.All(m => m.Id != _loginOfferCredentialId)))
+            DismissLoginOffer();
         CredentialButtonText = MatchingCredentials.Count switch
         {
             0 => "Saved logins",
@@ -334,10 +346,131 @@ public sealed partial class BrowserTabViewModel : TabViewModel
             _hub.Audit.Record(AuditKind.Security, $"Filled saved login “{profile.Name}” on {host} (not submitted)");
             _hub.Log.Info("browser", $"Filled saved credential {profile.Name} on {BrowserRules.OriginOf(surface.CurrentUrl)} (not submitted)");
             StatusMessage = result.Message;
+            DismissLoginOffer();
         }
         finally
         {
             password = null;
+        }
+    }
+
+    /// <summary>Called when the page observer sees a sign-in form. Asks (once per page) whether to fill a matching saved login.</summary>
+    public void OnLoginFormDetected(string? pageUrl)
+    {
+        if (_disposed || IsNewTab || !IsWebAvailable) return;
+        RefreshMatchingCredentials(pageUrl);
+        if (MatchingCredentials.Count == 0)
+        {
+            DismissLoginOffer();
+            return;
+        }
+        var origin = BrowserRules.OriginOf(pageUrl);
+        if (string.IsNullOrWhiteSpace(origin)) return;
+        if (LoginOfferVisible && _loginOfferOrigin == origin && _loginOfferCredentialId == MatchingCredentials[0].Id) return;
+        var first = MatchingCredentials[0];
+        _loginOfferCredentialId = first.Id;
+        _loginOfferOrigin = origin;
+        LoginOfferMessage = $"Saved login “{first.Name}” is available for {BrowserRules.DisplayHost(pageUrl)}. Fill it into this sign-in page?";
+        LoginOfferVisible = true;
+    }
+
+    [RelayCommand]
+    private void DismissLoginOffer()
+    {
+        LoginOfferVisible = false;
+        LoginOfferMessage = "";
+        _loginOfferCredentialId = null;
+        _loginOfferOrigin = null;
+    }
+
+    [RelayCommand]
+    private async Task FillOfferedLoginAsync()
+    {
+        var id = _loginOfferCredentialId;
+        var option = id is { } value ? MatchingCredentials.FirstOrDefault(m => m.Id == value) : null;
+        if (option == null) { DismissLoginOffer(); return; }
+        await FillCredentialAsync(option);
+    }
+
+    /// <summary>
+    /// Saves or updates the credentials the user just submitted on the current top-level sign-in page, only after
+    /// explicit confirmation. The password is never logged, shown in status text or stored anywhere but the Vault.
+    /// </summary>
+    public async Task HandleSubmittedLoginAsync(string pageUrl, string? username, string password)
+    {
+        if (_disposed || string.IsNullOrEmpty(password)) return;
+        if (!BrowserRules.TryGetOrigin(pageUrl, out var origin)) return;
+        DismissLoginOffer();
+        var user = (username ?? "").Trim();
+        if (user.Length > BrowserLoginCapture.MaxUsernameLength) return;
+        if (password.Length > BrowserLoginCapture.MaxPasswordLength) return;
+        var host = BrowserRules.DisplayHost(pageUrl);
+        var existing = _hub.Store.Credentials.FirstOrDefault(c =>
+            c.Kind == CredentialKind.Password && BrowserRules.MatchesCredential(c, pageUrl)
+            && string.Equals((c.Username ?? "").Trim(), user, StringComparison.OrdinalIgnoreCase));
+        if (existing != null)
+        {
+            try
+            {
+                var saved = _hub.Credentials.GetPassword(existing);
+                if (string.Equals(saved, password, StringComparison.Ordinal))
+                {
+                    RefreshMatchingCredentials(CurrentUrl);
+                    return;
+                }
+            }
+            catch (VaultUnavailableException) { /* Ask about updating below; saving will report a clear error if still locked. */ }
+        }
+        var who = string.IsNullOrEmpty(user) ? host : $"{user} on {host}";
+        var update = existing != null;
+        var confirm = await _hub.Dialogs.ShowAsync(new ConfirmDialog
+        {
+            Title = update ? "Update saved login in Vault?" : "Save login to Vault?",
+            Message = update
+                ? $"Update the password saved for “{existing!.Name}” ({who})?"
+                : $"Save the login for {who} in the Vault?",
+            Detail = $"Site: {origin}\nUser: {(string.IsNullOrEmpty(user) ? "(none)" : user)}\n\nThe password is encrypted and stored in the Vault. On future visits to this site SessionCTRL will offer to fill the saved login; it never signs in automatically.",
+            PrimaryText = update ? "Update password" : "Save to Vault",
+            CancelText = "Not now",
+        });
+        if (confirm?.Confirmed != true || _disposed) return;
+        try
+        {
+            if (existing != null)
+            {
+                var updated = existing.Clone();
+                if (string.IsNullOrWhiteSpace(updated.Url)) updated.Url = origin;
+                if (!string.IsNullOrWhiteSpace(user)) updated.Username = user;
+                _hub.Credentials.Save(updated, password);
+                _hub.Credentials.MarkUsed(updated.Id);
+                _hub.Audit.Record(AuditKind.Security, $"Updated saved browser login for {host}");
+                _hub.Log.Info("browser", $"Updated saved login for {origin} (user {(string.IsNullOrEmpty(user) ? "(none)" : user)})");
+                _hub.Notify.Success("Login updated in Vault", $"The saved password for {host} was updated.");
+            }
+            else
+            {
+                var profile = new CredentialProfile
+                {
+                    Name = BrowserLoginCapture.SuggestName(user, pageUrl, _hub.Store.Credentials.Select(c => c.Name)),
+                    Kind = CredentialKind.Password,
+                    Username = string.IsNullOrEmpty(user) ? null : user,
+                    Url = origin,
+                };
+                var saved = _hub.Credentials.Save(profile, password);
+                _hub.Credentials.MarkUsed(saved.Id);
+                _hub.Audit.Record(AuditKind.Security, $"Saved browser login in Vault for {host}");
+                _hub.Log.Info("browser", $"Saved login for {origin} (user {(string.IsNullOrEmpty(user) ? "(none)" : user)})");
+                _hub.Notify.Success("Login saved to Vault", $"SessionCTRL will offer to fill it on future visits to {host}.");
+            }
+            RefreshMatchingCredentials(CurrentUrl);
+        }
+        catch (VaultUnavailableException ex)
+        {
+            _hub.Notify.Warning("Login not saved", ex.Message);
+        }
+        catch (Exception ex)
+        {
+            _hub.Notify.Error("Login not saved", "The login could not be saved to the Vault: " + ex.Message);
         }
     }
 
@@ -451,6 +584,7 @@ public sealed partial class BrowserTabViewModel : TabViewModel
     {
         if (_disposed) return;
         _disposed = true;
+        DismissLoginOffer();
         _hub.Store.Changed -= OnStoreChanged;
         var surface = Surface;
         Surface = null;

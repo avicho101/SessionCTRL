@@ -40,6 +40,7 @@ public sealed partial class RdpTabViewModel : TabViewModel
     public override string IconKey => "Icon.Desktop";
     public override string? WorkspaceKind => "rdp";
     public override bool IsConnectionTab => true;
+    public override TabCategory Category => TabCategory.Rdp;
 
     public bool EmbeddingAvailable { get; }
     [ObservableProperty] private bool _usesExternalClient;

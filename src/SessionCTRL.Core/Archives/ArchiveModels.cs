@@ -85,6 +85,8 @@ public sealed class ArchiveExtractOptions
     public IReadOnlySet<string>? SelectedPaths { get; set; }
     /// <summary>When true, folder entries are created even when empty.</summary>
     public bool CreateEmptyFolders { get; set; } = true;
+    /// <summary>When true and the archive is a split volume set, delete every volume part after a successful extraction.</summary>
+    public bool DeleteVolumesAfterExtract { get; set; }
 }
 
 /// <summary>Options for creating an archive or adding files to an existing one.</summary>
@@ -157,6 +159,8 @@ public sealed class ArchiveResult
     public long BytesProcessed { get; set; }
     public int Failures { get; set; }
     public List<string> Warnings { get; set; } = new();
+    /// <summary>Split archive volume files deleted after extraction (only when DeleteVolumesAfterExtract was requested).</summary>
+    public List<string> DeletedVolumes { get; set; } = new();
     public TimeSpan Elapsed { get; set; }
 }
 

@@ -281,17 +281,44 @@
     <DataTemplate DataType="{x:Type svc:SecretDialog}">
         <StackPanel>
             <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,0,0,12"/>
-            <StackPanel Visibility="{Binding AskUsername, Converter={StaticResource BoolToVis}}" Margin="0,0,0,10">
+            <StackPanel Visibility="{Binding OfferCredentialProfiles, Converter={StaticResource BoolToVis}}" Margin="0,0,0,14">
+                <TextBlock Text="Use a saved credential profile" Style="{StaticResource Text.Label}"/>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="New credential…" Command="{Binding NewCredentialCommand}" Margin="8,0,0,0" MinHeight="30"
+                            ToolTip="Create a new credential profile with a saved password now and use it for this sign-in" AutomationProperties.Name="New credential"/>
+                    <TextBox x:Name="CredentialSearchBox" Text="{Binding CredentialSearch, UpdateSourceTrigger=PropertyChanged}"
+                             c:Ui.Placeholder="Type letters to search name, user, site, folder or tag" AutomationProperties.Name="Search saved credentials"/>
+                </DockPanel>
+                <ListBox x:Name="CredentialList" ItemsSource="{Binding CredentialChoices}" SelectedItem="{Binding SelectedCredential}" SelectionMode="Single"
+                         MaxHeight="150" Margin="0,6,0,0" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Background="{DynamicResource Brush.Input}"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Saved credential profiles"
+                         Visibility="{Binding HasCredentialMatches, Converter={StaticResource BoolToVis}}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="3,3">
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Text="No saved password credential matches. Type the password below or use New credential… to add one." Style="{StaticResource Text.Small}"
+                           Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,6,0,0"
+                           Visibility="{Binding NoCredentialMatches, Converter={StaticResource BoolToVis}}"/>
+                <TextBlock Text="{Binding CredentialNotice}" Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.Accent}" TextWrapping="Wrap" Margin="0,6,0,0"
+                           Visibility="{Binding CredentialNotice, Converter={StaticResource NullToVis}}"/>
+            </StackPanel>
+            <StackPanel Visibility="{Binding ShowUsername, Converter={StaticResource BoolToVis}}" Margin="0,0,0,10">
                 <TextBlock Text="User name" Style="{StaticResource Text.Label}"/>
                 <TextBox Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="User name"/>
             </StackPanel>
             <TextBlock Text="{Binding SecretLabel}" Style="{StaticResource Text.Label}"/>
-            <PasswordBox x:Name="Secret" c:Ui.FocusOnLoad="True" c:Ui.TrackPassword="True" AutomationProperties.Name="{Binding SecretLabel}"/>
+            <PasswordBox x:Name="Secret" c:Ui.TrackPassword="True" AutomationProperties.Name="{Binding SecretLabel}"/>
             <StackPanel Visibility="{Binding RequireConfirmation, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
                 <TextBlock Text="Confirm" Style="{StaticResource Text.Label}"/>
                 <PasswordBox x:Name="Confirm" c:Ui.TrackPassword="True" AutomationProperties.Name="Confirm"/>
             </StackPanel>
-            <CheckBox Content="Save in the vault (encrypted)" IsChecked="{Binding Save}" Margin="0,12,0,0" Visibility="{Binding OfferSave, Converter={StaticResource BoolToVis}}"/>
+            <CheckBox Content="Save in the vault (encrypted)" IsChecked="{Binding Save}" Margin="0,12,0,0" Visibility="{Binding ShowSaveOption, Converter={StaticResource BoolToVis}}"/>
             <TextBlock Style="{StaticResource Text.Error}" Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToVis}}" Margin="0,8,0,0"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
                 <Button Content="Cancel" Command="{Binding DismissCommand}" IsCancel="True" MinWidth="88"/>

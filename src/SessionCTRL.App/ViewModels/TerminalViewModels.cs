@@ -320,6 +320,7 @@ public sealed partial class TerminalTabViewModel : TabViewModel
     public override string IconKey => "Icon.Terminal";
     public override string? WorkspaceKind => "ssh";
     public override bool IsConnectionTab => true;
+    public override TabCategory Category => TabCategory.SshScp;
 
     [ObservableProperty] private PaneNode _root;
     [ObservableProperty] private TerminalPaneViewModel _activePane;
@@ -631,13 +632,19 @@ public sealed partial class TerminalTabViewModel : TabViewModel
         catch (OperationCanceledException) { }
     }
 
-    [RelayCommand(CanExecute = nameof(CanReconnect))]
-    private void Reconnect()
+    [RelayCommand]
+    private async Task ReconnectAsync()
     {
         var latest = Hub.Store.GetSession(SessionModel.Id);
         if (latest != null) { SessionModel = latest; Connection.UpdateSession(latest); Title = latest.Name; }
+        _connectCts?.Cancel();
+        if (Connection.Status.IsActive)
+        {
+            Primary.EmitNotice("[SessionCTRL] Reconnecting…");
+            await Connection.DisconnectAsync().ConfigureAwait(true);
+        }
         Primary.EmitNotice("[SessionCTRL] Reconnecting…");
-        Hub.Fire(ConnectAsync, "Reconnect failed");
+        await ConnectAsync().ConfigureAwait(true);
     }
 
     [RelayCommand]

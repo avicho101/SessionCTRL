@@ -188,6 +188,9 @@ public sealed class AppSettings
     [AppSetting("Terminal", "Max log size (MB)", "Maximum total size of session logs. Oldest are deleted first.", Min = 1, Max = 10_000)]
     public int SessionLogMaxMb { get; set; } = 200;
 
+    [AppSetting("Terminal", "Keep Cisco sessions alive (prevent idle timeout)", "While connected to a Cisco IOS / IOS-XE device (detected from the SSH banner or set as Cisco router/switch), send a harmless space + backspace every 30 seconds so the device's exec-timeout does not sign the session out. Turn off to let the device idle timer disconnect as configured.")]
+    public bool KeepCiscoSessionsAlive { get; set; } = true;
+
     // Security
     [AppSetting("Security & Privacy", "Host key policy", "Ask to trust unknown SSH hosts, or only allow hosts already in Known hosts. Changed keys are always blocked.")]
     public HostKeyPolicy HostKeyPolicy { get; set; } = HostKeyPolicy.AskOnFirstConnect;

@@ -3,9 +3,10 @@ using SessionCTRL.Core.Transfers;
 
 namespace SessionCTRL.Core.Abstractions;
 
-public sealed record SecretPromptRequest(string Title, string Message, string? Username = null, bool OfferSave = false);
+public sealed record SecretPromptRequest(string Title, string Message, string? Username = null, bool OfferSave = false,
+    bool OfferCredentials = false, string? CurrentUsername = null, string? Host = null);
 
-public sealed record SecretPromptResult(string Secret, bool Save, string? Username = null);
+public sealed record SecretPromptResult(string Secret, bool Save, string? Username = null, Guid? CredentialId = null);
 
 public sealed record TransferConflictRequest(string FileName, string TargetPath, FileFacts Source, FileFacts Existing, bool CanResume);
 

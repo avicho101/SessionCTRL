@@ -484,6 +484,38 @@ public sealed class ArchiveManagerTests
     }
 
     [Fact]
+    public async Task Extracting_a_split_archive_can_delete_its_volume_parts_after_success()
+    {
+        using var dir = new TempDir("scvoldel");
+        var big = dir.Combine("src", "random.bin");
+        Directory.CreateDirectory(Path.GetDirectoryName(big)!);
+        var rnd = new Random(4321);
+        var data = new byte[400_000];
+        rnd.NextBytes(data);
+        File.WriteAllBytes(big, data);
+        var archive = dir.Combine("pack.zip");
+        var create = await _engine.CreateOrUpdateAsync(archive, new[] { dir.Combine("src") }, new ArchiveCreateOptions { Format = ArchiveFormat.Zip, CompressionLevel = 0, VolumeSizeBytes = 100_000 }, null, Ct);
+        Assert.True(create.ArchivePaths.Count >= 3);
+
+        // First extract without the option: the split parts must stay.
+        var destKeep = dir.Combine("keep");
+        var keep = await _engine.ExtractAsync(create.ArchivePaths[0], new ArchiveExtractOptions { DestinationFolder = destKeep, Overwrite = ArchiveOverwritePolicy.Overwrite }, null, Ct);
+        Assert.Empty(keep.DeletedVolumes);
+        Assert.All(create.ArchivePaths, p => Assert.True(File.Exists(p)));
+
+        var dest = dir.Combine("out");
+        var extract = await _engine.ExtractAsync(create.ArchivePaths[0], new ArchiveExtractOptions
+        {
+            DestinationFolder = dest, Overwrite = ArchiveOverwritePolicy.Overwrite, DeleteVolumesAfterExtract = true,
+        }, null, Ct);
+        Assert.Equal(1, extract.EntriesExtracted);
+        Assert.Equal(create.ArchivePaths.OrderBy(p => p), extract.DeletedVolumes.OrderBy(p => p));
+        Assert.Contains("Deleted", extract.Message);
+        Assert.All(create.ArchivePaths, p => Assert.False(File.Exists(p)));
+        Assert.Equal(data, File.ReadAllBytes(Path.Combine(dest, "src", "random.bin")));
+    }
+
+    [Fact]
     public void Split_into_volumes_handles_exact_multiples_and_empty_inputs()
     {
         using var dir = new TempDir("scsplit");

@@ -109,6 +109,7 @@
                     </c:IconButton>
                     <c:IconButton Icon="{StaticResource Icon.Notes}" ToolTip="Show session log file" Command="{Binding OpenLogCommand}" AutomationProperties.Name="Show session log"
                                   Visibility="{Binding LogFile, Converter={StaticResource NullToVis}}"/>
+                    <c:IconButton Icon="{StaticResource Icon.Refresh}" ToolTip="Reconnect this SSH session (Ctrl+Shift+R)" Command="{Binding ReconnectCommand}" AutomationProperties.Name="Reconnect"/>
                     <c:IconButton Icon="{StaticResource Icon.Unplug}" ToolTip="Disconnect" Command="{Binding DisconnectCommand}" AutomationProperties.Name="Disconnect"
                                   Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}}"/>
                 </StackPanel>

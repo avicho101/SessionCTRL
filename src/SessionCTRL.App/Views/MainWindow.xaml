@@ -473,8 +473,8 @@
                         <TextBox x:Name="QuickConnectBox" Style="{StaticResource TextBox.Search}" Height="36" Padding="32,5,62,5" Background="{DynamicResource Brush.Surface}"
                                  c:Ui.Icon="{StaticResource Icon.Plug}"
                                  Text="{Binding QuickConnectText, UpdateSourceTrigger=PropertyChanged}" PreviewKeyDown="OnQuickConnectKey"
-                                 c:Ui.Placeholder="Quick connect: user@host:port or rdp://host"
-                                 AutomationProperties.Name="Quick connect" AutomationProperties.HelpText="Type a host and press Enter to connect, or Shift+Enter to connect and save"
+                                 c:Ui.Placeholder="Search sessions, shortcuts or connect: user@host"
+                                 AutomationProperties.Name="Search sessions, shortcuts or quick connect" AutomationProperties.HelpText="Type to search saved sessions and links/shortcuts, or type a host to connect. Enter opens the highlighted suggestion, Shift+Enter connects and saves the session"
                                  LostKeyboardFocus="OnQuickConnectLostFocus" GotKeyboardFocus="OnQuickConnectGotFocus"/>
                         <Border HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,9,0" Background="{DynamicResource Brush.SurfaceAlt}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="6" Padding="6,1" IsHitTestVisible="False">
                             <TextBlock Text="Ctrl+L" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.10_5}" Foreground="{DynamicResource Brush.TextFaint}"/>
@@ -805,7 +805,13 @@
                     <Border x:Name="TabStrip" Background="{DynamicResource Brush.Window}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1"
                             Visibility="{Binding HasTabs, Converter={StaticResource BoolToVis}}">
                         <DockPanel>
+                            <c:IconButton DockPanel.Dock="Right" Icon="{StaticResource Icon.Refresh}" IconSize="13" Click="OnTabReopenClosed" ToolTip="Reopen closed tab (Ctrl+Shift+T)" AutomationProperties.Name="Reopen closed tab"
+                                          IsEnabled="{Binding CanReopenClosedTab}" Margin="2,0,0,0" Width="24" Height="24" MinHeight="24" Padding="0" VerticalAlignment="Center"/>
                             <c:IconButton DockPanel.Dock="Right" Icon="{StaticResource Icon.More}" IconSize="14" Click="OnTabListMenu" ToolTip="All open tabs" AutomationProperties.Name="All open tabs" Margin="2,0,8,0" Width="24" Height="24" MinHeight="24" Padding="0" VerticalAlignment="Center"/>
+                            <ComboBox DockPanel.Dock="Left" Width="184" Height="28" MinHeight="28" Margin="8,0,4,0" VerticalAlignment="Center" Padding="9,0,6,0"
+                                      ItemsSource="{Binding TabCategoryFilters}" SelectedItem="{Binding SelectedTabCategoryFilter}" DisplayMemberPath="Label"
+                                      AutomationProperties.Name="Tab category filter"
+                                      ToolTip="Filter the tab strip by category: RDP sessions, SSH / SCP sessions, web pages or tools"/>
                             <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" x:Name="TabScroller" PreviewMouseWheel="OnTabStripWheel" Focusable="False">
                                 <ListBox x:Name="TabList" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" BorderThickness="0" Background="Transparent" Padding="6,6,6,0"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Open tabs" AllowDrop="True"
@@ -814,6 +820,7 @@
                                     <ListBox.ItemContainerStyle>
                                         <Style TargetType="ListBoxItem">
                                             <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>
+                                            <Setter Property="Visibility" Value="{Binding IsVisibleInTabStrip, Converter={StaticResource BoolToVis}}"/>
                                             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                                             <Setter Property="Template">
                                                 <Setter.Value>
@@ -846,6 +853,7 @@
                                                     <ContextMenu Opened="OnTabMenuOpened">
                                                         <MenuItem Header="Close" Click="OnTabMenuClose" InputGestureText="Ctrl+W" c:Ui.Icon="{StaticResource Icon.Close}"/>
                                                         <MenuItem Header="Close other tabs" Click="OnTabMenuCloseOthers" c:Ui.Icon="{StaticResource Icon.Close}"/>
+                                                        <MenuItem Header="Reopen closed tab" Tag="reopen" Click="OnTabMenuReopenClosed" InputGestureText="Ctrl+Shift+T" c:Ui.Icon="{StaticResource Icon.Refresh}"/>
                                                         <Separator/>
                                                         <MenuItem Header="Duplicate" Click="OnTabMenuDuplicate" InputGestureText="Ctrl+Shift+D" c:Ui.Icon="{StaticResource Icon.Copy}"/>
                                                         <MenuItem Header="Detach tab" Tag="detach" Click="OnTabMenuDetach" c:Ui.Icon="{StaticResource Icon.Window}" ToolTip="Move this session into its own window; the connection stays open"/>

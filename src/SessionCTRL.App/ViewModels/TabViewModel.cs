@@ -4,6 +4,15 @@ using SessionCTRL.Core.Models;
 
 namespace SessionCTRL.App.ViewModels;
 
+/// <summary>Coarse category used to group and filter workspace tabs.</summary>
+public enum TabCategory
+{
+    Rdp,
+    SshScp,
+    Web,
+    Tools,
+}
+
 /// <summary>Base for every document tab in the workspace.</summary>
 public abstract partial class TabViewModel : ObservableObject
 {
@@ -14,6 +23,8 @@ public abstract partial class TabViewModel : ObservableObject
     [ObservableProperty] private bool _isSelected;
     [ObservableProperty] private ConnectionStatus? _status;
     [ObservableProperty] private bool _hasActivity;
+    /// <summary>True when this tab matches the active tab-strip category filter (the tab strip hides the others).</summary>
+    [ObservableProperty] private bool _isVisibleInTabStrip = true;
     /// <summary>True while the tab is shown in SessionCTRL's full screen window (on any monitor).</summary>
     [ObservableProperty] private bool _isSessionFullScreen;
     /// <summary>True while the tab lives in its own window instead of the main tab strip.</summary>
@@ -45,6 +56,23 @@ public abstract partial class TabViewModel : ObservableObject
     public virtual Session? Session => null;
 
     public virtual bool IsConnectionTab => false;
+
+    /// <summary>True when the tab can be moved into its own window. Browser tabs qualify as well as session tabs.</summary>
+    public virtual bool CanDetach => IsConnectionTab;
+
+    /// <summary>True when the tab can be shown alone in the borderless full screen window.</summary>
+    public virtual bool CanSessionFullScreen => IsConnectionTab;
+
+    /// <summary>Category of the tab for the tab-strip category filter and the open-tabs menu.</summary>
+    public virtual TabCategory Category => TabCategory.Tools;
+
+    public string CategoryLabel => Category switch
+    {
+        TabCategory.Rdp => "RDP sessions",
+        TabCategory.SshScp => "SSH / SCP sessions",
+        TabCategory.Web => "Web pages",
+        _ => "Tools",
+    };
 
     public bool IsActive => Status?.IsActive == true;
 

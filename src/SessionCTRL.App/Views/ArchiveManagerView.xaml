@@ -442,6 +442,9 @@
                     <TextBlock Text="If a file already exists" Style="{StaticResource Text.Label}" Margin="0,12,0,5"/>
                     <ComboBox ItemsSource="{Binding OverwriteChoices}" SelectedItem="{Binding SelectedExtractOverwrite}" DisplayMemberPath="Label"/>
                     <CheckBox Content="Keep folder structure from the archive" IsChecked="{Binding ExtractKeepPaths}" Margin="0,12,0,0" ToolTip="When off, every extracted file is placed directly in the destination folder"/>
+                    <CheckBox Content="Delete the split archive files after extraction" IsChecked="{Binding ExtractDeleteVolumes}" Margin="0,12,0,0"
+                              Visibility="{Binding CanDeleteSplitVolumes, Converter={StaticResource BoolToVis}}"
+                              ToolTip="Permanently delete every volume part (.001, .002, ...) after all files have been extracted successfully" AutomationProperties.Name="Delete the split archive files after extraction"/>
                     <StackPanel Margin="0,12,0,0" Visibility="{Binding ExtractNeedsPassword, Converter={StaticResource BoolToVis}}">
                         <TextBlock Text="Archive password" Style="{StaticResource Text.Label}" Margin="0,0,0,5"/>
                         <PasswordBox x:Name="ExtractPasswordBox" PasswordChanged="OnExtractPasswordChanged" AutomationProperties.Name="Archive password"/>

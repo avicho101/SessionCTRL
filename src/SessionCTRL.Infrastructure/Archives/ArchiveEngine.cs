@@ -263,6 +263,31 @@ public sealed class ArchiveEngine
         result.Message = result.EntriesExtracted == 0 && result.FoldersExtracted == 0
             ? (result.Skipped > 0 ? "Nothing was extracted (existing files were skipped)." : "The archive contains no files to extract.")
             : $"Extracted {result.EntriesExtracted} file{(result.EntriesExtracted == 1 ? "" : "s")}" + (result.Skipped > 0 ? $", skipped {result.Skipped}" : "") + $" ({ArchiveVolumeSize.Format(result.BytesProcessed)}).";
+        if (options.DeleteVolumesAfterExtract && volumes.Count > 1 && (result.EntriesExtracted > 0 || result.FoldersExtracted > 0))
+        {
+            // Release the archive readers before deleting the volume files they were opened from.
+            metaSource.Dispose();
+            var failed = new List<string>();
+            foreach (var v in volumes)
+            {
+                try
+                {
+                    if (File.Exists(v)) { File.Delete(v); result.DeletedVolumes.Add(v); }
+                }
+                catch (Exception ex)
+                {
+                    failed.Add($"{Path.GetFileName(v)}: {ex.Message}");
+                }
+            }
+            if (result.DeletedVolumes.Count > 0)
+                result.Message += $" Deleted {result.DeletedVolumes.Count} split archive volume{(result.DeletedVolumes.Count == 1 ? "" : "s")}.";
+            if (failed.Count > 0)
+            {
+                var warning = "Could not delete split archive parts: " + string.Join("; ", failed) + ".";
+                result.Warnings.Add(warning);
+                result.Message += " " + warning;
+            }
+        }
         return result;
     }
 

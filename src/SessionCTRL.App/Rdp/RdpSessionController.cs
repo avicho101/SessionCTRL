@@ -237,7 +237,11 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
             var r = await _hub.Dialogs.ShowAsync(new SecretDialog
             {
                 Title = $"Sign in to {session.Name}",
-                Message = $"Enter the password for {(string.IsNullOrEmpty(user) ? "your account" : (string.IsNullOrEmpty(domain) ? user : $"{domain}\\{user}"))} on {session.Host}.",
+                Width = 560,
+                Hub = _hub,
+                OfferCredentialProfiles = true,
+                Host = session.Host,
+                Message = $"Enter the password for {(string.IsNullOrEmpty(user) ? "your account" : (string.IsNullOrEmpty(domain) ? user : $"{domain}\\{user}"))} on {session.Host}. You can pick a saved credential profile, create a new one, or type the password.",
                 AskUsername = string.IsNullOrEmpty(user),
                 Username = user ?? "",
                 OfferSave = cred?.Kind != CredentialKind.PromptOnConnect && _hub.Settings.Current.OfferSavePromptedPasswords,
@@ -254,7 +258,18 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
                 user = r.Username;
                 if (user.Contains('\\')) { var parts = user.Split('\\', 2); domain = parts[0]; user = parts[1]; }
             }
-            if (r.Save) SavePassword(session, cred, user, domain, password);
+            if (r.CredentialId is { } savedId && _hub.Store.GetCredential(savedId) is { Kind: CredentialKind.Password } chosen)
+            {
+                cred = chosen;
+                if (string.IsNullOrWhiteSpace(user) && !string.IsNullOrWhiteSpace(chosen.Username))
+                {
+                    user = chosen.Username;
+                    if (user.Contains('\\')) { var parts = user.Split('\\', 2); domain ??= parts[0]; user = parts[1]; }
+                }
+                if (string.IsNullOrWhiteSpace(domain) && !string.IsNullOrWhiteSpace(chosen.Domain)) domain = chosen.Domain;
+                LinkSavedCredential(session, chosen.Id);
+            }
+            else if (r.Save) SavePassword(session, cred, user, domain, password);
         }
 
         try
@@ -281,6 +296,25 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
         }
     }
 
+    private void LinkSavedCredential(Session session, Guid credentialId)
+    {
+        try
+        {
+            if (_hub.Store.GetSession(session.Id) is not { } stored) return;
+            // RDP sessions resolve the RDP-specific profile first (an inherited folder/default RDP
+            // profile would otherwise hide a change to the general credential), so link it there.
+            if (stored.Protocol == ConnectionProtocol.Rdp) stored.Settings.RdpCredentialId = credentialId;
+            else stored.Settings.CredentialId = credentialId;
+            _hub.Store.SaveSession(stored);
+            var name = _hub.Store.GetCredential(credentialId)?.Name ?? "saved credential";
+            _hub.Audit.Record(AuditKind.Security, $"Linked credential {name} to session", session);
+        }
+        catch (Exception ex)
+        {
+            _hub.Log.Warn("rdp", "Could not link saved credential to session: " + ex.Message);
+        }
+    }
+
     private void SavePassword(Session session, CredentialProfile? cred, string? user, string? domain, string password)
     {
         try
@@ -290,7 +324,8 @@ public sealed class RdpSessionController : ConnectionHandle, IDisposable
             var saved = _hub.Credentials.Save(profile, password);
             if (cred == null && _hub.Store.GetSession(session.Id) is { } stored)
             {
-                stored.Settings.CredentialId = saved.Id;
+                if (stored.Protocol == ConnectionProtocol.Rdp) stored.Settings.RdpCredentialId = saved.Id;
+                else stored.Settings.CredentialId = saved.Id;
                 _hub.Store.SaveSession(stored);
             }
             _hub.Audit.Record(AuditKind.Security, $"Saved password for {saved.Name}", session);

@@ -21,8 +21,17 @@ namespace SessionCTRL.App.ViewModels;
 
 public sealed record DetailItem(string Label, string Value);
 
-/// <summary>One row in the quick-connect dropdown: a saved session name or a recently used host entry.</summary>
-public sealed record QuickConnectSuggestion(string Text, string Title, string Subtitle, string IconKey, Session? Session);
+/// <summary>One row in the top-bar smart search: a saved session, a saved link/shortcut or a recently used host.</summary>
+public sealed record QuickConnectSuggestion(string Text, string Title, string Subtitle, string IconKey, Session? Session, Shortcut? Shortcut = null);
+
+/// <summary>What is needed to reopen a tab closed by the user (in-memory only, never persisted).</summary>
+public sealed record ClosedTabSnapshot(string Kind, Guid SessionId, Session? SessionSnapshot, string? Url, string? ToolKey, IReadOnlyList<string>? Files, string? Title, int Index);
+
+/// <summary>Choice in the tab-strip category picker. Category null shows every tab.</summary>
+public sealed record TabCategoryFilterOption(TabCategory? Category, string Label)
+{
+    public override string ToString() => Label;
+}
 
 /// <summary>The main window: explorer, tabbed workspace, panels, quick connect and all global commands.</summary>
 public sealed partial class MainViewModel : ObservableObject
@@ -47,11 +56,12 @@ public sealed partial class MainViewModel : ObservableObject
         hub.Registry.Removed += (_, _) => Hub.OnUi(() => OnPropertyChanged(nameof(ActiveConnections)));
         hub.Transfers.JobFinished += (_, job) => Hub.OnUi(() => OnLongTransferFinished(job));
         hub.Lock.LockChanged += (_, locked) => Hub.OnUi(() => IsLocked = locked);
-        Tabs.CollectionChanged += (_, _) => { OnPropertyChanged(nameof(HasTabs)); Tunnels.Refresh(); };
+        Tabs.CollectionChanged += (_, _) => { OnPropertyChanged(nameof(HasTabs)); Tunnels.Refresh(); RefreshTabCategoryFilters(); };
         RegisterCommands();
         hub.Commands.ApplyOverrides(hub.Settings.Current.Shortcuts);
         RefreshTemplates();
         RefreshSnippets();
+        RefreshTabCategoryFilters();
         hub.Tray.MenuProvider = BuildTrayMenu;
     }
 
@@ -65,11 +75,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     public ObservableCollection<TabViewModel> Tabs { get; } = new();
     public ObservableCollection<TabViewModel> DetachedTabs { get; } = new();
+    public ObservableCollection<TabCategoryFilterOption> TabCategoryFilters { get; } = new();
     public ObservableCollection<Session> Templates { get; } = new();
     public ObservableCollection<Snippet> Snippets { get; } = new();
     public ObservableCollection<DetailItem> Details { get; } = new();
 
     [ObservableProperty] private TabViewModel? _selectedTab;
+    [ObservableProperty] private TabCategoryFilterOption? _selectedTabCategoryFilter;
     [ObservableProperty] private bool _explorerVisible = true;
     [ObservableProperty] private double _explorerWidth = 290;
     [ObservableProperty] private bool _bottomPanelOpen;
@@ -114,6 +126,72 @@ public sealed partial class MainViewModel : ObservableObject
     public void RequestExit() => ExitRequested?.Invoke(this, EventArgs.Empty);
 
     private TerminalTabViewModel? _lastTerminal;
+    private bool _updatingTabCategory;
+    private readonly List<ClosedTabSnapshot> _closedTabs = new();
+    private const int MaxClosedTabHistory = 20;
+    public bool CanReopenClosedTab => _closedTabs.Count > 0;
+    public string? LastClosedTabTitle => _closedTabs.Count > 0 ? _closedTabs[^1].Title : null;
+
+    private static readonly TabCategory[] TabCategoryOrder = { TabCategory.Rdp, TabCategory.SshScp, TabCategory.Web, TabCategory.Tools };
+
+    partial void OnSelectedTabCategoryFilterChanged(TabCategoryFilterOption? value)
+    {
+        if (_updatingTabCategory || value == null) return;
+        ApplyTabCategoryFilter();
+    }
+
+    /// <summary>Rebuilds the tab-strip category picker (All + non-empty categories with live counts).</summary>
+    private void RefreshTabCategoryFilters()
+    {
+        var active = SelectedTabCategoryFilter?.Category;
+        if (active is { } a && !Tabs.Any(t => t.Category == a)) active = null;
+        var options = new List<TabCategoryFilterOption> { new(null, $"All tabs ({Tabs.Count})") };
+        foreach (var c in TabCategoryOrder)
+        {
+            var count = Tabs.Count(t => t.Category == c);
+            if (count > 0) options.Add(new(c, $"{ShortCategoryLabel(c)} ({count})"));
+        }
+        _updatingTabCategory = true;
+        try
+        {
+            TabCategoryFilters.Clear();
+            foreach (var o in options) TabCategoryFilters.Add(o);
+            SelectedTabCategoryFilter = options.FirstOrDefault(o => o.Category == active) ?? options[0];
+        }
+        finally { _updatingTabCategory = false; }
+        ApplyTabCategoryFilter();
+    }
+
+    private static string ShortCategoryLabel(TabCategory category) => category switch
+    {
+        TabCategory.Rdp => "RDP sessions",
+        TabCategory.SshScp => "SSH / SCP sessions",
+        TabCategory.Web => "Web pages",
+        _ => "Tools",
+    };
+
+    /// <summary>Shows only the tabs of the selected category (or every tab for "All tabs").</summary>
+    private void ApplyTabCategoryFilter()
+    {
+        var category = SelectedTabCategoryFilter?.Category;
+        foreach (var tab in Tabs)
+            tab.IsVisibleInTabStrip = category == null || tab.Category == category;
+        if (category is { } active && SelectedTab is { } selected && selected.Category != active)
+        {
+            var first = Tabs.FirstOrDefault(t => t.Category == active);
+            if (first != null) SelectedTab = first;
+        }
+    }
+
+    private void SelectTabCategory(TabCategory? category)
+    {
+        var option = TabCategoryFilters.FirstOrDefault(o => o.Category == category) ?? TabCategoryFilters.FirstOrDefault();
+        if (option == null || ReferenceEquals(option, SelectedTabCategoryFilter)) return;
+        _updatingTabCategory = true;
+        try { SelectedTabCategoryFilter = option; }
+        finally { _updatingTabCategory = false; }
+        ApplyTabCategoryFilter();
+    }
 
     partial void OnSelectedTabChanged(TabViewModel? oldValue, TabViewModel? newValue)
     {
@@ -124,6 +202,8 @@ public sealed partial class MainViewModel : ObservableObject
             if (newValue is TerminalTabViewModel t) _lastTerminal = t;
             if (newValue.Session is { } s) Explorer.Reselect(s.Id);
         }
+        if (!_updatingTabCategory && newValue != null && SelectedTabCategoryFilter?.Category is { } active && newValue.Category != active)
+            SelectTabCategory(null);
         UpdateDetails();
     }
 
@@ -131,6 +211,23 @@ public sealed partial class MainViewModel : ObservableObject
     {
         QuickConnectError = null;
         if (string.IsNullOrWhiteSpace(value)) { QuickConnectHint = null; QuickSuggestionsOpen = true; RefreshQuickSuggestions(); return; }
+        var trimmed = value.Trim();
+        var exactSession = Hub.Store.Sessions.FirstOrDefault(s => !s.IsTemplate && string.Equals(s.Name, trimmed, StringComparison.CurrentCultureIgnoreCase));
+        if (exactSession != null)
+        {
+            QuickConnectHint = $"{ProtocolName(exactSession.Protocol)} session - press Enter to connect.";
+            QuickSuggestionsOpen = true;
+            RefreshQuickSuggestions();
+            return;
+        }
+        var exactShortcut = Hub.Store.Shortcuts.FirstOrDefault(s => string.Equals(s.Name, trimmed, StringComparison.CurrentCultureIgnoreCase));
+        if (exactShortcut != null)
+        {
+            QuickConnectHint = $"Saved shortcut - press Enter to open ({Core.Search.TopSearchMatcher.ShortcutDetail(exactShortcut)}).";
+            QuickSuggestionsOpen = true;
+            RefreshQuickSuggestions();
+            return;
+        }
         var r = QuickConnectParser.Parse(value, Hub.Settings.Current.DefaultProtocol);
         QuickConnectHint = r.Target is { } t
             ? $"{ProtocolName(t.Protocol)} → {t.DisplayName}{(t.Port is null ? $" (port {t.EffectivePort})" : "")}. Enter to connect, Shift+Enter to connect and save."
@@ -179,6 +276,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (!string.IsNullOrEmpty(QuickConnectError)) return;
         var query = (QuickConnectText ?? "").Trim();
         var sessionItems = new List<(double Score, int Order, QuickConnectSuggestion Item)>();
+        var shortcutItems = new List<(double Score, int Order, QuickConnectSuggestion Item)>();
         var historyItems = new List<(double Score, int Order, QuickConnectSuggestion Item)>();
         var order = 0;
         var sessionNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -188,18 +286,22 @@ public sealed partial class MainViewModel : ObservableObject
             sessionNames.Add(s.Name);
             var resolved = Hub.Settings.Resolve(s);
             var user = !string.IsNullOrWhiteSpace(resolved.Username) ? resolved.Username : EffectiveCredentialFor(s, resolved)?.Username;
-            double score;
-            if (query.Length == 0) score = 1000;
-            else
-            {
-                score = Core.Search.FuzzyMatcher.BestScore(query, (s.Name, 4), (s.Host, 2), (user ?? "", 1));
-                if (score <= 0) continue;
-            }
+            var score = Core.Search.TopSearchMatcher.ScoreSession(query, s, user);
+            if (score <= 0) continue;
             var port = s.Port is { } p && p != Session.DefaultPort(s.Protocol) ? $":{p}" : "";
             var hostPart = (s.Host.Contains(':') ? $"[{s.Host}]" : s.Host) + port;
             var sub = $"{ProtocolName(s.Protocol)} · {(string.IsNullOrEmpty(user) ? "" : user + "@")}{hostPart}" + (s.IsFavorite ? " · Favorite" : "");
             var icon = s.Protocol switch { ConnectionProtocol.Rdp => "Icon.Desktop", ConnectionProtocol.Sftp => "Icon.Files", _ => "Icon.Terminal" };
             sessionItems.Add((score, order++, new QuickConnectSuggestion(s.Name, s.Name, sub, icon, s)));
+        }
+        foreach (var s in Hub.Store.Shortcuts
+                     .OrderByDescending(s => s.IsFavorite).ThenByDescending(s => s.LastOpenedUtc ?? DateTimeOffset.MinValue).ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            var score = Core.Search.TopSearchMatcher.ScoreShortcut(query, s);
+            if (score <= 0) continue;
+            var icon = s.Kind switch { ShortcutKind.Url => "Icon.Globe", ShortcutKind.File => "Icon.File", ShortcutKind.Folder => "Icon.Folder", _ => "Icon.PowerShell" };
+            var sub = Core.Search.TopSearchMatcher.ShortcutDetail(s) + (s.IsFavorite ? " - Favorite" : "");
+            shortcutItems.Add((score, order++, new QuickConnectSuggestion(s.Name, s.Name, sub, icon, null, s)));
         }
         foreach (var h in LoadQuickConnectHistory())
         {
@@ -215,12 +317,13 @@ public sealed partial class MainViewModel : ObservableObject
         }
         if (query.Length == 0)
         {
-            foreach (var x in sessionItems.Take(8)) QuickSuggestions.Add(x.Item);
-            foreach (var x in historyItems.Take(5)) QuickSuggestions.Add(x.Item);
+            foreach (var x in sessionItems.Take(6)) QuickSuggestions.Add(x.Item);
+            foreach (var x in shortcutItems.Take(4)) QuickSuggestions.Add(x.Item);
+            foreach (var x in historyItems.Take(3)) QuickSuggestions.Add(x.Item);
         }
         else
         {
-            foreach (var x in sessionItems.Concat(historyItems).OrderByDescending(x => x.Score).ThenBy(x => x.Order).Take(12)) QuickSuggestions.Add(x.Item);
+            foreach (var x in sessionItems.Concat(shortcutItems).Concat(historyItems).OrderByDescending(x => x.Score).ThenBy(x => x.Order).Take(12)) QuickSuggestions.Add(x.Item);
         }
     }
 
@@ -243,7 +346,14 @@ public sealed partial class MainViewModel : ObservableObject
     public void AcceptQuickSuggestion(QuickConnectSuggestion suggestion)
     {
         CloseQuickSuggestions();
-        if (suggestion.Session is { } saved)
+        if (suggestion.Shortcut is { } shortcut)
+        {
+            QuickConnectError = null;
+            QuickConnectText = "";
+            CloseQuickSuggestions();
+            OpenShortcut(shortcut);
+        }
+        else if (suggestion.Session is { } saved)
         {
             QuickConnectError = null;
             QuickConnectText = "";
@@ -255,6 +365,46 @@ public sealed partial class MainViewModel : ObservableObject
             QuickConnectText = suggestion.Text;
             QuickConnectError = null;
             QuickConnectCore(save: false);
+        }
+    }
+
+    /// <summary>
+    /// Opens a saved link/shortcut from the top-bar search (or the Links and Shortcuts deck). URL shortcuts open in
+    /// the built-in browser by default; files/folders open with their Windows shell handler and commands run in
+    /// the PowerShell workspace. The password-free "last opened" metadata is updated.
+    /// </summary>
+    public void OpenShortcut(Shortcut shortcut, bool inAppForUrl = true)
+    {
+        var s = Hub.Store.GetShortcut(shortcut.Id) ?? shortcut;
+        switch (s.Kind)
+        {
+            case ShortcutKind.Url:
+                if (!Core.Shortcuts.ShortcutRules.TryNormalizeUrl(s.Target, out var uri))
+                {
+                    Notify.Warning("This shortcut has no valid web address", s.Target);
+                    return;
+                }
+                if (inAppForUrl) OpenBrowserTab(uri.ToString());
+                else TryOpenShortcutTarget(uri.ToString(), s.Name);
+                break;
+            case ShortcutKind.File:
+            case ShortcutKind.Folder:
+                if (File.Exists(s.Target) || Directory.Exists(s.Target)) TryOpenShortcutTarget(s.Target, s.Name);
+                else { Notify.Warning("Shortcut target not found", s.Target); return; }
+                break;
+            case ShortcutKind.Command:
+                OpenPowerShell(s.Target);
+                break;
+        }
+        Hub.Store.MarkShortcutOpened(s.Id);
+    }
+
+    private void TryOpenShortcutTarget(string target, string name)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true }); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException)
+        {
+            Notify.Error($"Could not open “{name}”", ex.Message);
         }
     }
 
@@ -285,6 +435,7 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("session.export", "Export sessions…", "Sessions", null, () => Hub.Fire(ExportAsync));
         c.Add("session.exportall", "Export all sessions & folders for another PC (with or without credentials)…", "Sessions", null, () => Hub.Fire(ExportAllAsync));
         c.Add("tab.close", "Close tab", "Tabs", "Ctrl+W, Ctrl+F4", () => { if (SelectedTab != null) Hub.Fire(() => CloseTabAsync(SelectedTab)); }, () => SelectedTab != null);
+        c.Add("tab.reopen", "Reopen closed tab", "Tabs", "Ctrl+Shift+T", ReopenClosedTab, () => CanReopenClosedTab);
         c.Add("tab.next", "Next tab", "Tabs", "Ctrl+Tab, Ctrl+PageDown", () => CycleTab(1), () => Tabs.Count > 1);
         c.Add("tab.prev", "Previous tab", "Tabs", "Ctrl+Shift+Tab, Ctrl+PageUp", () => CycleTab(-1), () => Tabs.Count > 1);
         for (var i = 1; i <= 9; i++)
@@ -294,18 +445,18 @@ public sealed partial class MainViewModel : ObservableObject
         }
         c.Add("tab.duplicate", "Duplicate tab", "Tabs", "Ctrl+Shift+D", () => { if (SelectedTab != null) Duplicate(SelectedTab); }, () => SelectedTab?.Session != null && SelectedTab.IsConnectionTab);
         c.Add("tab.reconnect", "Reconnect", "Tabs", "Ctrl+Shift+R", ReconnectSelected, () => SelectedTab is TerminalTabViewModel or RdpTabViewModel or FilesTabViewModel);
-        c.Add("tab.detach", "Detach tab to its own window", "Tabs", null, () => { if (SelectedTab is { IsConnectionTab: true } t) MoveToNewWindow(t); }, () => SelectedTab?.IsConnectionTab == true);
-        c.Add("tab.fullscreen", "Full screen session (this monitor)", "Tabs", "Shift+F11", () => { if (SelectedTab is { IsConnectionTab: true } t) ShowSessionFullScreen(t, null); }, () => SelectedTab?.IsConnectionTab == true);
+        c.Add("tab.detach", "Detach tab to its own window", "Tabs", null, () => { if (SelectedTab is { CanDetach: true } t) MoveToNewWindow(t); }, () => SelectedTab?.CanDetach == true);
+        c.Add("tab.fullscreen", "Full screen session (this monitor)", "Tabs", "Shift+F11", () => { if (SelectedTab is { CanSessionFullScreen: true } t) ShowSessionFullScreen(t, null); }, () => SelectedTab?.CanSessionFullScreen == true);
         for (var i = 1; i <= 4; i++)
         {
             var n = i;
             c.Add($"tab.fullscreen.{n}", $"Full screen session on display {n}", "Tabs", null,
-                () => { if (SelectedTab is { IsConnectionTab: true } t && Monitors.All().FirstOrDefault(m => m.Number == n) is { } m) ShowSessionFullScreen(t, m); },
-                () => SelectedTab?.IsConnectionTab == true && Monitors.All().Any(m => m.Number == n) && Monitors.All().Count > 1);
+                () => { if (SelectedTab is { CanSessionFullScreen: true } t && Monitors.All().FirstOrDefault(m => m.Number == n) is { } m) ShowSessionFullScreen(t, m); },
+                () => SelectedTab?.CanSessionFullScreen == true && Monitors.All().Any(m => m.Number == n) && Monitors.All().Count > 1);
         }
         c.Add("tab.fullscreen.all", "Full screen across all displays (extended)", "Tabs", null,
-            () => { if (SelectedTab is { IsConnectionTab: true } t) ShowSessionFullScreenAllDisplays(t); },
-            () => SelectedTab?.IsConnectionTab == true && Monitors.All().Count > 1);
+            () => { if (SelectedTab is { CanSessionFullScreen: true } t) ShowSessionFullScreenAllDisplays(t); },
+            () => SelectedTab?.CanSessionFullScreen == true && Monitors.All().Count > 1);
         c.Add("tab.closeall", "Close all tabs", "Tabs", null, () => Hub.Fire(CloseAllAsync), () => Tabs.Count > 0);
         c.Add("terminal.splitright", "Split terminal right", "Terminal", "Alt+Shift+OemPlus", () => (SelectedTab as TerminalTabViewModel)?.Split(true), () => SelectedTab is TerminalTabViewModel);
         c.Add("terminal.splitdown", "Split terminal down", "Terminal", "Alt+Shift+OemMinus", () => (SelectedTab as TerminalTabViewModel)?.Split(false), () => SelectedTab is TerminalTabViewModel);
@@ -354,7 +505,7 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("editor.new", "Text editor: new file", "Text editor", "Ctrl+Alt+N", () => NewTextFile());
         c.Add("editor.open", "Text editor: open local file…", "Text editor", "Ctrl+O", () => Hub.Fire(OpenFileInEditorAsync));
         c.Add("editor.save", "Text editor: save the active file", "Text editor", null, () => { if (SelectedTab is TextEditorViewModel ed) Hub.Fire(ed.SaveActiveAsync); }, () => SelectedTab is TextEditorViewModel { HasSelection: true });
-        c.Add("browser.newtab", "New browser tab", "Browser", "Ctrl+Shift+T", () => OpenBrowserTab());
+        c.Add("browser.newtab", "New browser tab", "Browser", "Ctrl+Alt+T", () => OpenBrowserTab());
         c.Add("browser.filllogin", "Fill saved login on the current browser page", "Browser", null,
             () => { if (SelectedTab is BrowserTabViewModel { CanFillCredentials: true } b && b.MatchingCredentials.FirstOrDefault() is { } first) b.FillCredentialCommand.Execute(first); },
             () => SelectedTab is BrowserTabViewModel { CanFillCredentials: true }, "Fills the first matching saved login into the page's top-level form. Nothing is submitted automatically.");
@@ -601,7 +752,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Shows a session alone, borderless, covering one monitor (null: the monitor that shows it now).</summary>
     public void ShowSessionFullScreen(TabViewModel tab, MonitorInfo? monitor)
     {
-        if (!tab.IsConnectionTab) return;
+        if (!tab.CanSessionFullScreen) return;
         if (IsFullScreen) SetFullScreen(false);
         SessionFullScreenRequested?.Invoke(this, new SessionFullScreenRequest(tab, monitor ?? new MonitorInfo(0, "", default, false, 1), monitor == null));
     }
@@ -612,7 +763,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// </summary>
     public void ShowSessionFullScreenAllDisplays(TabViewModel tab)
     {
-        if (!tab.IsConnectionTab || FullScreenArea.AllDisplays() == null) return;
+        if (!tab.CanSessionFullScreen || FullScreenArea.AllDisplays() == null) return;
         if (IsFullScreen) SetFullScreen(false);
         SessionFullScreenRequested?.Invoke(this, new SessionFullScreenRequest(tab, null, false, AllDisplays: true));
     }
@@ -654,13 +805,21 @@ public sealed partial class MainViewModel : ObservableObject
         var text = QuickConnectText.Trim();
         if (text.Length == 0) { QuickConnectError = "Type a host, e.g. admin@server:2222 or rdp://desktop01."; return; }
 
-        // A saved session name wins over parsing.
+        // A saved session or link/shortcut name wins over parsing.
         var byName = Hub.Store.Sessions.FirstOrDefault(s => string.Equals(s.Name, text, StringComparison.CurrentCultureIgnoreCase));
         if (byName != null && !save)
         {
             QuickConnectText = "";
             CloseQuickSuggestions();
             Connect(byName);
+            return;
+        }
+        var byShortcut = Hub.Store.Shortcuts.FirstOrDefault(s => string.Equals(s.Name, text, StringComparison.CurrentCultureIgnoreCase));
+        if (byShortcut != null && !save)
+        {
+            QuickConnectText = "";
+            CloseQuickSuggestions();
+            OpenShortcut(byShortcut);
             return;
         }
 
@@ -1361,9 +1520,149 @@ public sealed partial class MainViewModel : ObservableObject
 
     public async Task<bool> CloseTabAsync(TabViewModel tab)
     {
+        var snapshot = CaptureClosedTab(tab, Math.Max(0, Tabs.IndexOf(tab)));
         if (!await tab.CloseAsync()) return false;
         RemoveTab(tab);
+        if (snapshot != null) RecordClosedTab(snapshot);
         return true;
+    }
+
+    private ClosedTabSnapshot? CaptureClosedTab(TabViewModel tab, int index)
+    {
+        if (tab is BrowserTabViewModel browser)
+            return new ClosedTabSnapshot("browser", Guid.Empty, null, browser.RestoreUrl ?? "", null, null, tab.Title, index);
+        if (tab is TextEditorViewModel editor)
+            return new ClosedTabSnapshot("editor", Guid.Empty, null, null, null, editor.RestorePaths.ToList(), tab.Title, index);
+        if (tab is TerminalTabViewModel { Session: { } ts })
+            return new ClosedTabSnapshot("ssh", ts.Id, ts.Clone(), null, null, null, tab.Title, index);
+        if (tab is RdpTabViewModel { Session: { } rs })
+            return new ClosedTabSnapshot("rdp", rs.Id, rs.Clone(), null, null, null, tab.Title, index);
+        if (tab is FilesTabViewModel { Session: { } fs })
+            return new ClosedTabSnapshot("files", fs.Id, fs.Clone(), null, null, null, tab.Title, index);
+        if (tab is SessionEditorViewModel se)
+            return new ClosedTabSnapshot(se.IsNew ? "session-editor-new" : "session-editor", se.SessionId, null, null, null, null, tab.Title, index);
+        if (tab is FolderEditorViewModel fe)
+            return fe.IsNew ? null : new ClosedTabSnapshot("folder-editor", fe.FolderId, null, null, null, null, tab.Title, index);
+        var tool = ToolKeyFor(tab);
+        return tool == null ? null : new ClosedTabSnapshot("tool", Guid.Empty, null, null, tool, null, tab.Title, index);
+    }
+
+    private static string? ToolKeyFor(TabViewModel tab) => tab switch
+    {
+        WelcomeViewModel => "start",
+        PowerShellViewModel => "powershell",
+        ServicesViewModel => "services",
+        AdUserStatusViewModel => "aduser",
+        PingViewModel => "ping",
+        NetworkToolsViewModel => "nettools",
+        ShortcutsViewModel => "shortcuts",
+        LogsViewModel => "logs",
+        ArchiveManagerViewModel => "archive",
+        TftpViewModel => "tftp",
+        SmbCopyViewModel => "smbcopy",
+        SnippetsViewModel => "snippets",
+        SettingsViewModel => "settings",
+        VaultViewModel => "vault",
+        _ => null,
+    };
+
+    private void RecordClosedTab(ClosedTabSnapshot snapshot)
+    {
+        _closedTabs.Add(snapshot);
+        if (_closedTabs.Count > MaxClosedTabHistory) _closedTabs.RemoveAt(0);
+        OnPropertyChanged(nameof(CanReopenClosedTab));
+        OnPropertyChanged(nameof(LastClosedTabTitle));
+    }
+
+    private void AddReopenedTab(TabViewModel tab, int index)
+    {
+        if (tab is BrowserTabViewModel browser) browser.PageChanged += OnBrowserPageChanged;
+        Tabs.Insert(Math.Clamp(index, 0, Tabs.Count), tab);
+        SelectedTab = tab;
+        SaveWorkspace();
+    }
+
+    /// <summary>Reopens the most recently closed tab (Ctrl+Shift+T, the tab menu and the all-tabs menu).</summary>
+    public void ReopenClosedTab()
+    {
+        if (_closedTabs.Count == 0) return;
+        var snapshot = _closedTabs[^1];
+        _closedTabs.RemoveAt(_closedTabs.Count - 1);
+        OnPropertyChanged(nameof(CanReopenClosedTab));
+        OnPropertyChanged(nameof(LastClosedTabTitle));
+        switch (snapshot.Kind)
+        {
+            case "browser":
+                AddReopenedTab(new BrowserTabViewModel(this, Hub, string.IsNullOrWhiteSpace(snapshot.Url) ? null : snapshot.Url), snapshot.Index);
+                return;
+            case "editor":
+            {
+                var editor = new TextEditorViewModel(this, Hub);
+                AddReopenedTab(editor, snapshot.Index);
+                if (snapshot.Files is { Count: > 0 }) editor.RestoreFiles(snapshot.Files);
+                else editor.NewDocument();
+                return;
+            }
+            case "ssh":
+            case "rdp":
+            case "files":
+            {
+                var session = Hub.Store.GetSession(snapshot.SessionId) ?? snapshot.SessionSnapshot;
+                if (session == null || session.IsTemplate)
+                {
+                    Notify.Warning("Tab could not be reopened", "The session for that tab no longer exists.");
+                    return;
+                }
+                TabViewModel tab = snapshot.Kind switch
+                {
+                    "rdp" when session.Protocol == ConnectionProtocol.Rdp => new RdpTabViewModel(this, Hub, session),
+                    "files" when session.Protocol != ConnectionProtocol.Rdp => new FilesTabViewModel(this, Hub, session),
+                    "ssh" when session.Protocol != ConnectionProtocol.Rdp => new TerminalTabViewModel(this, Hub, session),
+                    _ => session.Protocol == ConnectionProtocol.Rdp
+                        ? new RdpTabViewModel(this, Hub, session)
+                        : new TerminalTabViewModel(this, Hub, session),
+                };
+                AddReopenedTab(tab, snapshot.Index);
+                StartTab(tab);
+                return;
+            }
+            case "session-editor":
+                if (Hub.Store.GetSession(snapshot.SessionId) != null) EditSession(snapshot.SessionId);
+                else Notify.Warning("Tab could not be reopened", "The session edited in that tab no longer exists.");
+                return;
+            case "session-editor-new":
+                NewSession(null);
+                return;
+            case "folder-editor":
+                if (Hub.Store.GetFolder(snapshot.SessionId) != null) EditFolder(snapshot.SessionId);
+                else Notify.Warning("Tab could not be reopened", "The folder edited in that tab no longer exists.");
+                return;
+            case "tool":
+                OpenToolTab(snapshot.ToolKey);
+                return;
+        }
+    }
+
+    private void OpenToolTab(string? toolKey)
+    {
+        switch (toolKey)
+        {
+            case "start": OpenSingleton(() => new WelcomeViewModel(this, Hub)); break;
+            case "powershell": OpenPowerShell(); break;
+            case "services": OpenServices(); break;
+            case "aduser": OpenAdUserStatus(); break;
+            case "ping": OpenPing(); break;
+            case "nettools": OpenNetworkTools(); break;
+            case "shortcuts": OpenShortcuts(); break;
+            case "logs": OpenLogs(); break;
+            case "archive": OpenArchiveManager(); break;
+            case "tftp": OpenTftp(); break;
+            case "smbcopy": OpenSmbCopy(); break;
+            case "snippets": OpenSingleton(() => new SnippetsViewModel(this, Hub)); break;
+            case "settings": OpenSettings(null); break;
+            case "vault": OpenVault("credentials", null); break;
+            default: Notify.Info("This tab cannot be reopened"); break;
+        }
     }
 
     /// <summary>Removes a tab that has already cleaned up (e.g. an editor after saving).</summary>
@@ -1472,8 +1771,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         switch (tab)
         {
-            case TerminalTabViewModel t when t.CanReconnect: t.ReconnectCommand.Execute(null); break;
-            case TerminalTabViewModel t: Hub.Fire(async () => { await t.Connection.DisconnectAsync(); t.ReconnectCommand.Execute(null); }); break;
+            case TerminalTabViewModel t: t.ReconnectCommand.Execute(null); break;
             case RdpTabViewModel r when r.CanReconnect: r.ReconnectCommand.Execute(null); break;
             case FilesTabViewModel f when f.CanReconnect: f.ReconnectCommand.Execute(null); break;
         }
@@ -1482,7 +1780,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Detaches a session tab into its own window (the session keeps running).</summary>
     public void MoveToNewWindow(TabViewModel tab, bool returnOnFullScreenExit = false, DetachedWindowState? placement = null)
     {
-        if (!Tabs.Contains(tab) || !tab.IsConnectionTab) return;
+        if (!Tabs.Contains(tab) || !tab.CanDetach) return;
         var i = Tabs.IndexOf(tab);
         Tabs.RemoveAt(i);
         tab.IsDetached = true;
@@ -1506,10 +1804,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     public async Task<bool> CloseDetachedAsync(TabViewModel tab)
     {
+        var snapshot = CaptureClosedTab(tab, Tabs.Count);
         if (!await tab.CloseAsync()) return false;
+        if (tab is BrowserTabViewModel browser) browser.PageChanged -= OnBrowserPageChanged;
         DetachedTabs.Remove(tab);
         _tabStates.Remove(tab);
         if (tab is TerminalTabViewModel) Broadcast.OnTabClosed();
+        if (snapshot != null) RecordClosedTab(snapshot);
         Tunnels.Refresh();
         SaveWorkspace();
         return true;
@@ -1826,12 +2127,19 @@ public sealed partial class MainViewModel : ObservableObject
         Workspace.Tabs = main.Select(x => x.Saved).ToList();
         Workspace.SelectedIndex = SelectedTab is { } sel && main.Any(x => ReferenceEquals(x.Tab, sel)) ? main.FindIndex(x => ReferenceEquals(x.Tab, sel)) : 0;
         var detached = new List<DetachedWindowState>();
-        foreach (var t in DetachedTabs.Where(t => t.WorkspaceKind != null && t.Session != null))
+        foreach (var t in DetachedTabs)
         {
+            WorkspaceTab? saved = t switch
+            {
+                BrowserTabViewModel browser => new WorkspaceTab { Kind = browser.WorkspaceKind!, Url = browser.RestoreUrl },
+                _ when t.WorkspaceKind != null && t.Session != null => new WorkspaceTab { SessionId = t.Session!.Id, Kind = t.WorkspaceKind! },
+                _ => null,
+            };
+            if (saved == null) continue;
             var live = CaptureDetachedWindow?.Invoke(t);
             detached.Add(new DetachedWindowState
             {
-                Tabs = new List<WorkspaceTab> { new() { SessionId = t.Session!.Id, Kind = t.WorkspaceKind! } },
+                Tabs = new List<WorkspaceTab> { saved },
                 Left = live?.Left ?? double.NaN, Top = live?.Top ?? double.NaN,
                 Width = live?.Width ?? 1000, Height = live?.Height ?? 660,
                 Maximized = live?.Maximized ?? false,

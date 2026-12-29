@@ -775,7 +775,8 @@ public sealed partial class CredentialDialog : DialogBase<CredentialProfile>
     private readonly Hub _hub;
     private readonly CredentialProfile _profile;
 
-    public CredentialDialog(Hub hub, CredentialProfile? existing, CredentialKind? suggested, string? initialPassword = null)
+    public CredentialDialog(Hub hub, CredentialProfile? existing, CredentialKind? suggested, string? initialPassword = null,
+        string? initialName = null, string? initialUsername = null)
     {
         _hub = hub;
         _profile = existing?.Clone() ?? new CredentialProfile { Kind = suggested ?? CredentialKind.Password };
@@ -783,8 +784,8 @@ public sealed partial class CredentialDialog : DialogBase<CredentialProfile>
         IsNew = existing == null;
         Title = IsNew ? "New credential" : $"Edit credential - {existing!.Name}";
         Width = 580;
-        _name = _profile.Name;
-        _username = _profile.Username ?? "";
+        _name = IsNew && !string.IsNullOrWhiteSpace(initialName) ? initialName.Trim() : _profile.Name;
+        _username = IsNew && !string.IsNullOrWhiteSpace(initialUsername) ? initialUsername.Trim() : _profile.Username ?? "";
         _domain = _profile.Domain ?? "";
         _notes = _profile.Notes ?? "";
         _folder = _profile.Folder ?? "";
@@ -799,8 +800,9 @@ public sealed partial class CredentialDialog : DialogBase<CredentialProfile>
         AgentAvailable = hub.Connector.Agent.IsAvailable;
     }
 
-    public static Task<CredentialProfile?> CreateAsync(Hub hub, CredentialProfile? existing, CredentialKind? suggested, string? initialPassword = null)
-        => hub.Dialogs.ShowAsync(new CredentialDialog(hub, existing, suggested, initialPassword));
+    public static Task<CredentialProfile?> CreateAsync(Hub hub, CredentialProfile? existing, CredentialKind? suggested, string? initialPassword = null,
+        string? initialName = null, string? initialUsername = null)
+        => hub.Dialogs.ShowAsync(new CredentialDialog(hub, existing, suggested, initialPassword, initialName, initialUsername));
 
     internal string? InitialPassword { get; }
     public bool IsNew { get; }

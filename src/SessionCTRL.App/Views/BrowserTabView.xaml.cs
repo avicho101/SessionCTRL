@@ -17,9 +17,11 @@ namespace SessionCTRL.App.Views;
 
 /// <summary>
 /// Hosts the built-in browser surface in WebView2. The toolbar and placeholder are WPF; only the page itself is
-/// Chromium. No host objects, web messages or virtual-host mappings are added, so web content cannot reach app
-/// privileges or stored credentials. Saved credentials are typed in only on explicit request through
-/// <see cref="BrowserCredentialFiller"/> after a strict origin check.
+/// Chromium. No host objects or virtual-host mappings are added, and no app command can be invoked from page
+/// content. The single page-to-host channel is a narrow, token-checked, same-origin login observer: it can only
+/// ask whether to fill a saved login or offer to save the credentials the user just typed (always after a user
+/// confirmation). Saved credentials are typed in only on explicit request through <see cref="BrowserCredentialFiller"/>
+/// after a strict origin check.
 /// </summary>
 public partial class BrowserTabView : UserControl, IBrowserSurface
 {
@@ -29,6 +31,7 @@ public partial class BrowserTabView : UserControl, IBrowserSurface
     private bool _disposed;
     private string? _pendingUrl;
     private int _restarts;
+    private readonly string _captureToken = Guid.NewGuid().ToString("N");
 
     public BrowserTabView()
     {
@@ -67,7 +70,9 @@ public partial class BrowserTabView : UserControl, IBrowserSurface
         if (vm == null) return;
         vm.Surface = this;
         vm.PropertyChanged += OnViewModelPropertyChanged;
-        _pendingUrl ??= vm.InitialUrl;
+        // Re-attaching after detach or full screen creates a fresh WebView2 view for the same tab: load the page
+        // the tab is on now (not the URL it was originally opened with).
+        _pendingUrl ??= vm.IsNewTab ? vm.InitialUrl : (!string.IsNullOrEmpty(vm.CurrentUrl) ? vm.CurrentUrl : vm.InitialUrl);
         UpdateSecurityIcon();
         SyncWebVisibility();
         if (IsLoaded && !_initStarted) _ = InitAsync();
@@ -148,6 +153,9 @@ public partial class BrowserTabView : UserControl, IBrowserSurface
             // never be able to close SessionCTRL tabs or windows, so window.close is made a harmless no-op on every
             // document before any page script runs. (No app bridge or data is exposed by this tiny guard.)
             await core.AddScriptToExecuteOnDocumentCreatedAsync(WindowCloseGuardScript);
+            // Constant, secret-free observer: reports sign-in forms and the credentials just submitted by the user.
+            // The host validates the session token and top-level origin before doing anything with the message.
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(BrowserLoginCapture.BuildScript(_captureToken));
         }
         catch (Exception ex) when (ex is COMException or InvalidOperationException) { }
         if (_disposed || _vm == null) return;
@@ -183,9 +191,10 @@ public partial class BrowserTabView : UserControl, IBrowserSurface
         // Never let Edge/Chromium's own password manager or autofill compete with SessionCTRL's explicit fill.
         s.IsPasswordAutosaveEnabled = false;
         s.IsGeneralAutofillEnabled = false;
-        // No bridge to the app: no host objects and no web messages.
+        // No privileged bridge to the app: no host objects. Page-to-host messages are accepted only by the
+        // narrow login observer below (token + live top-level origin checked; user confirmation required to save).
         s.AreHostObjectsAllowed = false;
-        s.IsWebMessageEnabled = false;
+        s.IsWebMessageEnabled = true;
         s.IsBuiltInErrorPageEnabled = true;
 
         core.NavigationStarting += OnNavigationStarting;
@@ -198,6 +207,43 @@ public partial class BrowserTabView : UserControl, IBrowserSurface
         core.PermissionRequested += OnPermissionRequested;
         core.WindowCloseRequested += OnWindowCloseRequested;
         core.ProcessFailed += OnProcessFailed;
+        core.WebMessageReceived += OnWebMessageReceived;
+    }
+
+    /// <summary>
+    /// Handles the only page-to-host messages the browser accepts. Untrusted page data is token-checked, accepted
+    /// only from a real http(s) document origin, and can only trigger a user-visible fill offer or save
+    /// confirmation for that sender origin. No message can navigate, execute an app action, read a stored
+    /// password or save anything by itself.
+    /// </summary>
+    private async void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        try
+        {
+            if (_disposed || _vm == null) return;
+            if (!BrowserLoginCapture.TryParseMessage(e.WebMessageAsJson, _captureToken, out var message) || message == null) return;
+            var senderUrl = e.Source;
+            if (!BrowserLoginCapture.IsHttpOrigin(senderUrl)) return;
+            if (message.Kind == BrowserLoginMessageKind.LoginForm)
+            {
+                _vm.OnLoginFormDetected(senderUrl);
+                return;
+            }
+            var password = message.Password;
+            try
+            {
+                await _vm.HandleSubmittedLoginAsync(senderUrl!, message.Username, password);
+            }
+            finally
+            {
+                password = "";
+                message = null;
+            }
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or ObjectDisposedException or JsonException)
+        {
+            // A page navigating or closing while its observer message is being handled is harmless.
+        }
     }
 
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)

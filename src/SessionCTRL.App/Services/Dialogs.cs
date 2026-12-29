@@ -2,9 +2,12 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using SessionCTRL.App.ViewModels;
 using SessionCTRL.App.Views;
 using SessionCTRL.Core.Abstractions;
 using SessionCTRL.Core.Connections;
+using SessionCTRL.Core.Models;
+using SessionCTRL.Core.Search;
 using SessionCTRL.Core.Transfers;
 using SessionCTRL.Infrastructure.Transfers;
 
@@ -113,15 +116,161 @@ public sealed partial class SecretDialog : DialogBase<SecretPromptResult>
     public bool OfferSave { get; init; }
     public string SecretLabel { get; init; } = "Password";
     public bool RequireConfirmation { get; init; }
+    /// <summary>Set for sign-in prompts so the user can pick a saved credential profile or create one now.</summary>
+    public Hub? Hub { get; init; }
+    public bool OfferCredentialProfiles { get; init; }
+    public string? Host { get; init; }
     [ObservableProperty] private string _username = "";
     [ObservableProperty] private bool _save;
     [ObservableProperty] private string? _error;
+    [ObservableProperty] private string _credentialSearch = "";
+    [ObservableProperty] private CredentialPickerItem? _selectedCredential;
+    [ObservableProperty] private string? _credentialNotice;
+
+    private readonly List<CredentialPickerItem> _allCredentials = new();
+    private bool _applyingCredential;
+    private bool _settingUsername;
+    private bool _prepared;
+    private Guid? _appliedCredentialId;
+    private string? _appliedSecret;
+
+    public ObservableCollection<CredentialPickerItem> CredentialChoices { get; } = new();
+    public bool HasCredentialMatches => CredentialChoices.Count > 0;
+    public bool NoCredentialMatches => OfferCredentialProfiles && _prepared && CredentialChoices.Count == 0;
+    public bool ShowUsername => AskUsername || OfferCredentialProfiles;
+    public bool ShowSaveOption => OfferSave && _appliedCredentialId == null;
+    internal bool HasAppliedCredential => _appliedCredentialId != null;
+    public bool FocusCredentialSearchOnLoad => OfferCredentialProfiles && _allCredentials.Count > 0;
+    /// <summary>Raised with the saved password when a credential profile is applied so the dialog's PasswordBox can show it masked.</summary>
+    public event EventHandler<string>? CredentialApplied;
+
+    /// <summary>Loads saved Password credentials with a stored secret; called once when the dialog opens.</summary>
+    public void PrepareForShow()
+    {
+        if (_prepared || !OfferCredentialProfiles || Hub == null) return;
+        _prepared = true;
+        _allCredentials.Clear();
+        foreach (var c in Hub.Store.Credentials)
+        {
+            if (c.Kind != CredentialKind.Password) continue;
+            bool has;
+            try { has = Hub.Credentials.HasPassword(c); } catch (Exception) { has = false; }
+            if (!has) continue;
+            _allCredentials.Add(CredentialPicker.Create(c.Id, c.Name, c.Username, c.Url, c.Folder, c.Notes, c.Tags,
+                c.IsFavorite, c.LastUsedUtc, Host, Username));
+        }
+        OnPropertyChanged(nameof(FocusCredentialSearchOnLoad));
+        ApplyCredentialFilter();
+    }
+
+    partial void OnCredentialSearchChanged(string value) => ApplyCredentialFilter();
+
+    partial void OnSelectedCredentialChanged(CredentialPickerItem? value)
+    {
+        if (_applyingCredential || value == null) return;
+        ApplyCredentialChoice(value);
+    }
+
+    partial void OnUsernameChanged(string value)
+    {
+        if (_settingUsername) return;
+        ClearAppliedCredential();
+    }
+
+    private void ClearAppliedCredential()
+    {
+        if (_appliedCredentialId == null && _appliedSecret == null) return;
+        _appliedCredentialId = null;
+        _appliedSecret = null;
+        CredentialNotice = null;
+        OnPropertyChanged(nameof(ShowSaveOption));
+    }
+
+    internal void NotifySecretEdited(string secret)
+    {
+        if (_appliedCredentialId != null && secret != _appliedSecret) ClearAppliedCredential();
+    }
+
+    private void ApplyCredentialFilter()
+    {
+        if (!OfferCredentialProfiles) return;
+        var ordered = CredentialPicker.FilterAndSort(_allCredentials, CredentialSearch);
+        _applyingCredential = true;
+        try
+        {
+            var selected = SelectedCredential;
+            CredentialChoices.Clear();
+            foreach (var c in ordered) CredentialChoices.Add(c);
+            SelectedCredential = selected != null && CredentialChoices.Contains(selected) ? selected : null;
+        }
+        finally { _applyingCredential = false; }
+        OnPropertyChanged(nameof(HasCredentialMatches));
+        OnPropertyChanged(nameof(NoCredentialMatches));
+    }
+
+    private void ApplyCredentialChoice(CredentialPickerItem choice)
+    {
+        if (Hub == null) return;
+        var profile = Hub.Store.GetCredential(choice.Id);
+        if (profile == null) { CredentialNotice = "That credential profile no longer exists."; return; }
+        string? password;
+        try { password = Hub.Credentials.GetPassword(profile); }
+        catch (Exception ex) { Error = "Could not read the saved password: " + ex.Message; return; }
+        if (string.IsNullOrEmpty(password)) { CredentialNotice = "That credential profile has no saved password."; return; }
+        _settingUsername = true;
+        try { if (!string.IsNullOrWhiteSpace(profile.Username)) Username = profile.Username!; }
+        finally { _settingUsername = false; }
+        _appliedCredentialId = profile.Id;
+        _appliedSecret = password;
+        Error = null;
+        Save = false;
+        OnPropertyChanged(nameof(ShowSaveOption));
+        CredentialNotice = $"Using saved credential \"{profile.Name}\"" + (string.IsNullOrWhiteSpace(profile.Username) ? "." : $" ({profile.Username}).");
+        if (!ReferenceEquals(SelectedCredential, choice))
+        {
+            _applyingCredential = true;
+            try { SelectedCredential = choice; }
+            finally { _applyingCredential = false; }
+        }
+        CredentialApplied?.Invoke(this, password);
+    }
+
+    [RelayCommand]
+    private async Task NewCredentialAsync()
+    {
+        if (Hub == null) return;
+        Error = null;
+        var host = Host?.Trim();
+        var user = Username.Trim();
+        var suggestedName = !string.IsNullOrWhiteSpace(user) && !string.IsNullOrWhiteSpace(host) ? $"{user}@{host}"
+            : !string.IsNullOrWhiteSpace(host) ? host : null;
+        var created = await CredentialDialog.CreateAsync(Hub, null, CredentialKind.Password,
+            initialName: suggestedName, initialUsername: string.IsNullOrWhiteSpace(user) ? null : user);
+        if (created == null) return;
+        _prepared = false;
+        PrepareForShow();
+        CredentialSearch = "";
+        ApplyCredentialFilter();
+        var choice = _allCredentials.FirstOrDefault(c => c.Id == created.Id);
+        if (choice != null)
+        {
+            _applyingCredential = true;
+            try { SelectedCredential = choice; }
+            finally { _applyingCredential = false; }
+            ApplyCredentialChoice(choice);
+        }
+    }
 
     internal void Accept(string secret, string? confirmation)
     {
+        if (_appliedCredentialId != null && string.IsNullOrEmpty(secret) && !string.IsNullOrEmpty(_appliedSecret))
+            secret = _appliedSecret!;
+        if (_appliedCredentialId != null && secret != _appliedSecret) ClearAppliedCredential();
         if (AskUsername && string.IsNullOrWhiteSpace(Username)) { Error = "Enter a user name."; return; }
         if (RequireConfirmation && secret != confirmation) { Error = "The two entries do not match."; return; }
-        Complete(new SecretPromptResult(secret, Save, AskUsername ? Username.Trim() : null));
+        var credentialId = _appliedCredentialId;
+        Complete(new SecretPromptResult(secret, credentialId == null && Save,
+            string.IsNullOrWhiteSpace(Username) ? null : Username.Trim(), credentialId));
     }
 }
 

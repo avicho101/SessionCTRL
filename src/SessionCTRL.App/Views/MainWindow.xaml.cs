@@ -1127,6 +1127,8 @@ public partial class MainWindow : Window
 
     private void OnTabMenuClose(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) _vm.CloseTabCommand.Execute(t); }
     private void OnTabMenuCloseOthers(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) _vm.CloseOtherTabsCommand.Execute(t); }
+    private void OnTabMenuReopenClosed(object sender, RoutedEventArgs e) => _vm.ReopenClosedTab();
+    private void OnTabReopenClosed(object sender, RoutedEventArgs e) => _vm.ReopenClosedTab();
     private void OnTabMenuDuplicate(object sender, RoutedEventArgs e)
     {
         if (TabOf(sender) is { Session: not null, IsConnectionTab: true } t) _vm.Duplicate(t);
@@ -1134,13 +1136,13 @@ public partial class MainWindow : Window
     }
     private void OnTabMenuDetach(object sender, RoutedEventArgs e)
     {
-        if (TabOf(sender) is { IsConnectionTab: true } t) _vm.MoveToNewWindow(t);
-        else _vm.Notify.Info("Only session tabs can be detached", "Settings, the vault and other tool tabs stay in the main window.");
+        if (TabOf(sender) is { CanDetach: true } t) _vm.MoveToNewWindow(t);
+        else _vm.Notify.Info("This tab can't be detached", "Session, browser and connection tabs can move into their own window; tool tabs stay in the main window.");
     }
 
     private void OnTabMenuFullScreen(object sender, RoutedEventArgs e)
     {
-        if (TabOf(sender) is { IsConnectionTab: true } t) _vm.ShowSessionFullScreen(t, null);
+        if (TabOf(sender) is { CanSessionFullScreen: true } t) _vm.ShowSessionFullScreen(t, null);
     }
 
     /// <summary>Fills the "Full screen on" submenu with the current displays when the tab menu opens.</summary>
@@ -1150,11 +1152,12 @@ public partial class MainWindow : Window
         foreach (var item in menu.Items.OfType<MenuItem>())
         {
             var tag = item.Tag as string;
-            if (tag is "detach" or "fullscreen") item.IsEnabled = tab.IsConnectionTab;
+            if (tag is "detach" or "fullscreen") item.IsEnabled = tag == "detach" ? tab.CanDetach : tab.CanSessionFullScreen;
+            if (tag == "reopen") item.IsEnabled = _vm.CanReopenClosedTab;
             if (tag != "displays") continue;
             item.Items.Clear();
             var monitors = Monitors.All();
-            item.Visibility = tab.IsConnectionTab && monitors.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            item.Visibility = tab.CanSessionFullScreen && monitors.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
             foreach (var m in monitors)
             {
                 var monitor = m;
@@ -1180,14 +1183,38 @@ public partial class MainWindow : Window
     private void OnTabListMenu(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu { PlacementTarget = (UIElement)sender, Placement = PlacementMode.Bottom };
-        foreach (var t in _vm.Tabs)
+        var order = new[] { TabCategory.Rdp, TabCategory.SshScp, TabCategory.Web, TabCategory.Tools };
+        foreach (var category in order)
         {
-            var tab = t;
-            var item = new MenuItem { Header = t.Title, IsChecked = t == _vm.SelectedTab };
-            Ui.SetIcon(item, MenuIcon(t.IconKey));
-            item.Click += (_, _) => _vm.SelectedTab = tab;
-            menu.Items.Add(item);
+            var tabs = _vm.Tabs.Where(t => t.Category == category).ToList();
+            if (tabs.Count == 0) continue;
+            if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+            menu.Items.Add(new MenuItem
+            {
+                Header = $"{tabs[0].CategoryLabel} ({tabs.Count})",
+                IsEnabled = false,
+                FontWeight = FontWeights.SemiBold,
+            });
+            foreach (var t in tabs)
+            {
+                var tab = t;
+                var item = new MenuItem { Header = t.Title, IsChecked = t == _vm.SelectedTab };
+                Ui.SetIcon(item, MenuIcon(t.IconKey));
+                item.Click += (_, _) => _vm.SelectedTab = tab;
+                menu.Items.Add(item);
+            }
         }
+        if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+        var lastClosed = _vm.LastClosedTabTitle;
+        var reopen = new MenuItem
+        {
+            Header = string.IsNullOrWhiteSpace(lastClosed) ? "Reopen closed tab" : $"Reopen closed tab ({lastClosed})",
+            IsEnabled = _vm.CanReopenClosedTab,
+            InputGestureText = "Ctrl+Shift+T",
+        };
+        Ui.SetIcon(reopen, MenuIcon("Icon.Refresh"));
+        reopen.Click += (_, _) => _vm.ReopenClosedTab();
+        menu.Items.Add(reopen);
         menu.IsOpen = true;
     }
 
@@ -1213,8 +1240,8 @@ public partial class MainWindow : Window
         _dragCandidate = null;
         _tabDroppedInStrip = false;
         DragDrop.DoDragDrop(TabList, new DataObject(TabDragFormat, tab), DragDropEffects.Move);
-        // Let go outside the tab strip: a session tab tears off into its own window at the pointer.
-        if (_tabDroppedInStrip || !tab.IsConnectionTab || !_vm.Tabs.Contains(tab)) return;
+        // Let go outside the tab strip: a session or browser tab tears off into its own window at the pointer.
+        if (_tabDroppedInStrip || !tab.CanDetach || !_vm.Tabs.Contains(tab)) return;
         var cursor = System.Windows.Forms.Cursor.Position;
         var stripTopLeft = TabStrip.PointToScreen(new Point(0, 0));
         var stripBottomRight = TabStrip.PointToScreen(new Point(TabStrip.ActualWidth, TabStrip.ActualHeight));

@@ -139,11 +139,24 @@ public sealed class SshConnector
         var username = FirstNonEmpty(resolved.Username, credential?.Username);
         if (string.IsNullOrEmpty(username))
         {
-            var r = await _prompts.PromptSecretAsync(new SecretPromptRequest($"Sign in to {session.Name}", $"Enter the user name and password for {logicalHost}.", Username: ""), ct).ConfigureAwait(false)
+            var r = await _prompts.PromptSecretAsync(new SecretPromptRequest(
+                $"Sign in to {session.Name}",
+                $"Enter the user name and password for {logicalHost}. You can pick a saved credential profile, create a new one, or type the details.",
+                Username: "",
+                OfferSave: previewCredential == null && _settings.Current.OfferSavePromptedPasswords,
+                OfferCredentials: previewCredential == null,
+                Host: session.Host), ct).ConfigureAwait(false)
                 ?? throw new ConnectionFailedException(FailureKind.Cancelled, "Sign-in was cancelled.");
             username = r.Username;
             if (string.IsNullOrWhiteSpace(username)) throw new ConnectionFailedException(FailureKind.Configuration, "A user name is required.");
-            return await ConnectWithAuthAsync(session, resolved, credential, username!, r.Secret, factory, chain, connectHost, connectPort, logicalHost, logicalPort, timeout, route, ct, previewCredential != null ? previewPassword : null, previewCredential != null).ConfigureAwait(false);
+            Guid? selectedCredentialId = null;
+            if (r.CredentialId is { } chosenId && _store.GetCredential(chosenId) is { Kind: CredentialKind.Password } chosen)
+            {
+                credential = chosen;
+                selectedCredentialId = chosenId;
+            }
+            return await ConnectWithAuthAsync(session, resolved, credential, username!, r.Secret, factory, chain, connectHost, connectPort, logicalHost, logicalPort, timeout, route, ct,
+                previewCredential != null ? previewPassword : null, previewCredential != null, initialSave: r.Save, selectedCredentialId: selectedCredentialId).ConfigureAwait(false);
         }
         return await ConnectWithAuthAsync(session, resolved, credential, username!, null, factory, chain, connectHost, connectPort, logicalHost, logicalPort, timeout, route, ct, previewPassword, previewCredential != null).ConfigureAwait(false);
     }
@@ -160,19 +173,43 @@ public sealed class SshConnector
 
     private async Task<SshLink<T>> ConnectWithAuthAsync<T>(Session session, SettingsBag resolved, CredentialProfile? credential, string username, string? promptedPassword,
         Func<ConnectionInfo, T> factory, List<IDisposable> chain, string connectHost, int connectPort, string logicalHost, int logicalPort, TimeSpan timeout, string route,
-        CancellationToken ct, string? previewPassword = null, bool preview = false) where T : BaseClient
+        CancellationToken ct, string? previewPassword = null, bool preview = false, bool initialSave = false, Guid? selectedCredentialId = null) where T : BaseClient
     {
         string? password = promptedPassword;
-        var savePrompted = false;
+        var savePrompted = initialSave;
+        var linkCredentialId = selectedCredentialId;
         var kind = credential?.Kind;
 
         if (password == null && credential is { Kind: CredentialKind.Password })
             password = preview ? previewPassword : _credentials.GetPassword(credential);
 
+        void ApplyPromptResult(SecretPromptResult r)
+        {
+            password = r.Secret;
+            if (!string.IsNullOrWhiteSpace(r.Username)) username = r.Username!.Trim();
+            if (r.CredentialId is { } chosenId && _store.GetCredential(chosenId) is { Kind: CredentialKind.Password } chosen)
+            {
+                credential = chosen;
+                kind = chosen.Kind;
+                linkCredentialId = chosenId;
+                savePrompted = false;
+            }
+            else
+            {
+                savePrompted = r.Save;
+                // A manual password replaces any earlier pick: link the session only when that same
+                // saved profile is being updated, otherwise forget the earlier selection.
+                if (r.Save && credential is { Kind: CredentialKind.Password } kept)
+                    linkCredentialId ??= kept.Id;
+                else
+                    linkCredentialId = null;
+            }
+        }
+
         if (password == null && kind == CredentialKind.PromptOnConnect)
         {
             var r = await PromptPasswordAsync(session, username, logicalHost, null, offerSave: false, ct).ConfigureAwait(false);
-            password = r.Secret;
+            ApplyPromptResult(r);
         }
 
         var hostKeyRetried = false;
@@ -205,6 +242,7 @@ public sealed class SshConnector
                 await client.ConnectAsync(timeoutCts.Token).ConfigureAwait(false);
                 foreach (var d in disposables) chain.Add(d);
                 if (savePrompted && password != null && !preview) SavePromptedPassword(session, credential, username, password);
+                if (linkCredentialId is { } linkedId && !preview) LinkPromptedCredential(session, linkedId);
                 RecordDetectedDevice(session, client.ConnectionInfo?.ServerVersion);
                 _log.Info("ssh", $"Connected to {session.Name} ({route}) as {username}");
                 return new SshLink<T>(client, chain, route);
@@ -229,8 +267,7 @@ public sealed class SshConnector
                     passwordAttempts++;
                     var message = password == null ? null : "Authentication failed. Check the password and try again.";
                     var r = await PromptPasswordAsync(session, username, logicalHost, message, offerSave: !preview && kind != CredentialKind.PromptOnConnect && _settings.Current.OfferSavePromptedPasswords, ct).ConfigureAwait(false);
-                    password = r.Secret;
-                    savePrompted = r.Save;
+                    ApplyPromptResult(r);
                     continue;
                 }
                 throw new ConnectionFailedException(FailureKind.Authentication, $"Authentication failed for {username}@{logicalHost}: {ex.Message}", ex);
@@ -248,9 +285,29 @@ public sealed class SshConnector
     {
         var r = await _prompts.PromptSecretAsync(new SecretPromptRequest(
             $"Password for {username}@{host}",
-            message ?? $"Enter the password to connect to {session.Name}.",
-            OfferSave: offerSave), ct).ConfigureAwait(false);
+            message ?? $"Enter the password to connect to {session.Name}. You can pick a saved credential profile, create a new one, or type the password.",
+            OfferSave: offerSave,
+            OfferCredentials: true,
+            CurrentUsername: username,
+            Host: session.Host), ct).ConfigureAwait(false);
         return r ?? throw new ConnectionFailedException(FailureKind.Cancelled, "Sign-in was cancelled.");
+    }
+
+    internal void LinkPromptedCredential(Session session, Guid credentialId)
+    {
+        try
+        {
+            var stored = _store.GetSession(session.Id);
+            if (stored == null || stored.Settings.CredentialId == credentialId) return;
+            stored.Settings.CredentialId = credentialId;
+            _store.SaveSession(stored);
+            var name = _store.GetCredential(credentialId)?.Name ?? "saved credential";
+            _audit.Record(AuditKind.Security, $"Linked credential {name} to session", session);
+        }
+        catch (Exception ex)
+        {
+            _log.Warn("ssh", $"Could not link saved credential to session: {ex.Message}");
+        }
     }
 
     private void SavePromptedPassword(Session session, CredentialProfile? credential, string username, string password)
@@ -379,9 +436,9 @@ public sealed class SshConnector
             passwordMethods.Add(ki);
             disposables.Add(ki);
         }
-        else if (credential == null || credential.Kind is CredentialKind.PrivateKey or CredentialKind.Agent)
+        else if (credential is { Kind: CredentialKind.PrivateKey or CredentialKind.Agent })
         {
-            // Second factors (OTP) after key auth, or servers that only offer keyboard-interactive.
+            // Second factors (OTP) after key auth.
             var ki = new KeyboardInteractiveAuthenticationMethod(username);
             ki.AuthenticationPrompt += (_, e) =>
             {

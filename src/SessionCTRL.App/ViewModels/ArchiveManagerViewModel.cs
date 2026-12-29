@@ -176,7 +176,9 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
     [ObservableProperty] private string _summaryLocation = "";
     [ObservableProperty] private string _summaryEncryption = "Not encrypted";
     [ObservableProperty] private bool _isEncrypted;
-    [ObservableProperty] private bool _isSplitArchive;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanDeleteSplitVolumes))]
+    private bool _isSplitArchive;
     [ObservableProperty] private string _selectionSummary = "";
     [ObservableProperty] private bool _hasSelection;
     [ObservableProperty] private bool _isBusy;
@@ -450,8 +452,12 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
     [ObservableProperty] private string _extractPassword = "";
     [ObservableProperty] private bool _extractNeedsPassword;
     [ObservableProperty] private bool _extractSelectedOnly;
+    [ObservableProperty] private bool _extractDeleteVolumes;
     [ObservableProperty] private string? _extractError;
     [ObservableProperty] private string _extractScopeText = "";
+
+    /// <summary>The "delete split archive files after extraction" option only applies to full extracts of split-volume archives.</summary>
+    public bool CanDeleteSplitVolumes => IsSplitArchive && !ExtractSelectedOnly;
     public ObservableCollection<ArchiveOverwriteChoice> OverwriteChoices { get; }
 
     [RelayCommand]
@@ -471,6 +477,7 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
         ExtractScopeText = ExtractSelectedOnly ? "Only the selected entries are extracted." : "All files in the archive are extracted.";
         ExtractNeedsPassword = IsEncrypted;
         ExtractKeepPaths = true;
+        ExtractDeleteVolumes = false;
         ExtractError = null;
         SelectedExtractOverwrite = OverwriteChoices.FirstOrDefault(o => o.Policy == (policy ?? ArchiveOverwritePolicy.Overwrite)) ?? OverwriteChoices[0];
         IsExtractOpen = true;
@@ -498,6 +505,8 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
     [RelayCommand]
     private void CancelExtract() => IsExtractOpen = false;
 
+    partial void OnExtractSelectedOnlyChanged(bool value) => OnPropertyChanged(nameof(CanDeleteSplitVolumes));
+
     [RelayCommand]
     private async Task ConfirmExtractAsync()
     {
@@ -506,7 +515,8 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
         IsExtractOpen = false;
         var policy = SelectedExtractOverwrite?.Policy ?? ArchiveOverwritePolicy.Overwrite;
         var selected = SelectedPathSet(ExtractSelectedOnly);
-        await RunExtractAsync(ExtractDestination, policy, ExtractKeepPaths, selected, string.IsNullOrEmpty(ExtractPassword) ? _archivePassword : ExtractPassword);
+        var deleteVolumes = ExtractDeleteVolumes && CanDeleteSplitVolumes;
+        await RunExtractAsync(ExtractDestination, policy, ExtractKeepPaths, selected, string.IsNullOrEmpty(ExtractPassword) ? _archivePassword : ExtractPassword, deleteVolumes);
     }
 
     /// <summary>Loads <paramref name="path"/> if it is not already open and runs the quick extract used by the Explorer verbs.</summary>
@@ -556,7 +566,7 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
         return false;
     }
 
-    private async Task RunExtractAsync(string destination, ArchiveOverwritePolicy policy, bool keepPaths, IReadOnlySet<string>? selected, string? password)
+    private async Task RunExtractAsync(string destination, ArchiveOverwritePolicy policy, bool keepPaths, IReadOnlySet<string>? selected, string? password, bool deleteVolumes = false)
     {
         if (string.IsNullOrEmpty(ArchivePath)) return;
         var archive = ArchivePath!;
@@ -567,9 +577,19 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
         try
         {
             var progress = ProgressFor(System.IO.Path.GetFileName(archive));
-            var result = await _engine.ExtractAsync(archive, new ArchiveExtractOptions { DestinationFolder = destination, Overwrite = policy, KeepPaths = keepPaths, SelectedPaths = selected, Password = password }, progress, ct, _pauseGate);
+            var result = await _engine.ExtractAsync(archive, new ArchiveExtractOptions
+            {
+                DestinationFolder = destination, Overwrite = policy, KeepPaths = keepPaths, SelectedPaths = selected, Password = password,
+                DeleteVolumesAfterExtract = deleteVolumes,
+            }, progress, ct, _pauseGate);
             StatusText = result.Message;
             foreach (var w in result.Warnings.Take(10)) _hub.Log.Warn("archives", w);
+            if (result.DeletedVolumes.Count > 0)
+            {
+                // The split archive parts are gone, so there is nothing left to browse here.
+                CloseArchive();
+                StatusText = result.Message;
+            }
             if (result.EntriesExtracted > 0 || result.FoldersExtracted > 0)
                 _hub.Notify.Success("Extraction finished", result.Message, "Open folder", () => OpenInExplorer(destination));
             else
@@ -579,7 +599,7 @@ public sealed partial class ArchiveManagerViewModel : TabViewModel
         catch (ArchivePasswordException ex)
         {
             StatusText = ex.Message;
-            ShowPasswordPrompt(ex.Message, () => RunExtractAsync(destination, policy, keepPaths, selected, _archivePassword));
+            ShowPasswordPrompt(ex.Message, () => RunExtractAsync(destination, policy, keepPaths, selected, _archivePassword, deleteVolumes));
         }
         catch (Exception ex)
         {

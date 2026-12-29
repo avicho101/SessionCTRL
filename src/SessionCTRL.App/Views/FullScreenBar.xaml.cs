@@ -16,6 +16,7 @@ public partial class FullScreenBar : Window
     private readonly DetachedWindow _owner;
     private readonly DispatcherTimer _poll;
     private FullScreenArea? _area;
+    private MonitorInfo? _anchor;
     private DateTime _hideAfter = DateTime.MinValue;
     private bool _pinned;
 
@@ -33,6 +34,7 @@ public partial class FullScreenBar : Window
     public void Attach(FullScreenArea area)
     {
         _area = area;
+        _anchor = AnchorFor(area);
         DisplayText.Text = $"{char.ToUpperInvariant(area.Label[0])}{area.Label[1..]} · {area.Description}";
         DisplayButton.Visibility = Monitors.All().Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         _hideAfter = DateTime.UtcNow.AddSeconds(3); // show briefly so people learn where it is
@@ -52,6 +54,15 @@ public partial class FullScreenBar : Window
         Position();
     }
 
+    private static MonitorInfo? AnchorFor(FullScreenArea area)
+    {
+        if (area.Monitor != null) return area.Monitor;
+        var all = Monitors.All();
+        return all.FirstOrDefault(m => m.IsPrimary && Intersects(m.Bounds, area.Bounds))
+               ?? all.FirstOrDefault(m => Intersects(m.Bounds, area.Bounds))
+               ?? all.FirstOrDefault();
+    }
+
     private void Position()
     {
         if (_area is not { } area || !IsVisible) return;
@@ -60,16 +71,9 @@ public partial class FullScreenBar : Window
         var dpi = VisualTreeHelper.GetDpi(this);
         var w = (int)Math.Round(ActualWidth * dpi.DpiScaleX);
         var h = (int)Math.Round(ActualHeight * dpi.DpiScaleY);
-        // Centre the bar on ONE display (the monitor itself, or for an all-displays session the primary
-        // display inside the spanned area) so it never straddles the seam between two monitors.
-        var anchor = area.Monitor;
-        if (anchor == null)
-        {
-            var all = Monitors.All();
-            anchor = all.FirstOrDefault(m => m.IsPrimary && Intersects(m.Bounds, area.Bounds))
-                     ?? all.FirstOrDefault(m => Intersects(m.Bounds, area.Bounds))
-                     ?? all.FirstOrDefault();
-        }
+        // Centre the bar on ONE display (the one whose top edge the pointer touched, or for an all-displays
+        // session the primary display inside the spanned area) so it never straddles the seam between two monitors.
+        var anchor = _anchor ?? AnchorFor(area);
         if (anchor == null) return;
         var ab = anchor.Bounds;
         var left = ab.X + Math.Max(0, (ab.Width - w) / 2);
@@ -84,11 +88,28 @@ public partial class FullScreenBar : Window
         if (_area is not { } a) return;
         if (!_owner.IsVisible || _owner.WindowState == WindowState.Minimized) { if (IsVisible) Hide(); return; }
         var (x, y) = Monitors.CursorPosition();
-        var b = a.Bounds;
-        var atTopEdge = x >= b.X && x < b.X + b.Width && y >= b.Y && y <= b.Y + 2;
+        // Detect the top edge of EVERY display covered by this full screen area, not just the top of the
+        // combined bounding box: on a multi-monitor extended session the second display can have a different
+        // top offset, and moving the pointer to its top edge must reveal the bar too.
+        MonitorInfo? topEdgeMonitor = null;
+        foreach (var m in Monitors.All())
+        {
+            if (!Intersects(m.Bounds, a.Bounds)) continue;
+            var mb = m.Bounds;
+            if (x >= mb.X && x < mb.X + mb.Width && y >= mb.Y && y <= mb.Y + 2)
+            {
+                topEdgeMonitor = m;
+                break;
+            }
+        }
         var bar = IsVisible ? Monitors.BoundsOf(this) : Int32Rect.Empty;
         var overBar = !bar.IsEmpty && x >= bar.X - 12 && x <= bar.X + bar.Width + 12 && y >= bar.Y && y <= bar.Y + bar.Height + 24;
-        if (_pinned || atTopEdge || overBar)
+        if (topEdgeMonitor != null && _anchor?.DeviceName != topEdgeMonitor.DeviceName)
+        {
+            _anchor = topEdgeMonitor;
+            if (IsVisible) Position();
+        }
+        if (_pinned || topEdgeMonitor != null || overBar)
         {
             _hideAfter = DateTime.UtcNow.AddMilliseconds(900);
             if (!IsVisible) Reveal();
