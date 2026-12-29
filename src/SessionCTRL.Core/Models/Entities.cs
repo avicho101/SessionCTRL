@@ -305,6 +305,8 @@ public sealed class WorkspaceTab
     public string? Url { get; set; }
     /// <summary>Local file paths reopened by the Text editor tab (<see cref="Kind"/> = "editor").</summary>
     public List<string>? Files { get; set; }
+    /// <summary>Pinned tabs stay at the left of the tab strip, show a pin marker and hide the close button.</summary>
+    public bool Pinned { get; set; }
 }
 
 /// <summary>One detached window persisted for workspace restoration: its tab(s) and its position/size.</summary>

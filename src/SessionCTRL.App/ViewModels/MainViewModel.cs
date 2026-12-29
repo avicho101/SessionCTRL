@@ -436,6 +436,7 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("session.exportall", "Export all sessions & folders for another PC (with or without credentials)…", "Sessions", null, () => Hub.Fire(ExportAllAsync));
         c.Add("tab.close", "Close tab", "Tabs", "Ctrl+W, Ctrl+F4", () => { if (SelectedTab != null) Hub.Fire(() => CloseTabAsync(SelectedTab)); }, () => SelectedTab != null);
         c.Add("tab.reopen", "Reopen closed tab", "Tabs", "Ctrl+Shift+T", ReopenClosedTab, () => CanReopenClosedTab);
+        c.Add("tab.pin", "Pin or unpin tab", "Tabs", null, () => { if (SelectedTab != null) TogglePinTab(SelectedTab); }, () => SelectedTab != null);
         c.Add("tab.next", "Next tab", "Tabs", "Ctrl+Tab, Ctrl+PageDown", () => CycleTab(1), () => Tabs.Count > 1);
         c.Add("tab.prev", "Previous tab", "Tabs", "Ctrl+Shift+Tab, Ctrl+PageUp", () => CycleTab(-1), () => Tabs.Count > 1);
         for (var i = 1; i <= 9; i++)
@@ -705,6 +706,7 @@ public sealed partial class MainViewModel : ObservableObject
         var tab = new BrowserTabViewModel(this, Hub, url);
         tab.PageChanged += OnBrowserPageChanged;
         var at = SelectedTab != null ? Tabs.IndexOf(SelectedTab) + 1 : Tabs.Count;
+        at = Math.Max(at, PinnedPrefixCount());
         Tabs.Insert(Math.Clamp(at, 0, Tabs.Count), tab);
         if (activate) SelectedTab = tab;
         SaveWorkspace();
@@ -1513,7 +1515,39 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (tab is BrowserTabViewModel browser) browser.PageChanged += OnBrowserPageChanged;
         var at = SelectedTab != null ? Tabs.IndexOf(SelectedTab) + 1 : Tabs.Count;
+        at = Math.Max(at, PinnedPrefixCount());
         Tabs.Insert(Math.Clamp(at, 0, Tabs.Count), tab);
+        SelectedTab = tab;
+        SaveWorkspace();
+    }
+
+    private int PinnedPrefixCount() => Tabs.TakeWhile(t => t.IsPinned).Count();
+
+    /// <summary>Pins or unpins a tab, keeping pinned tabs grouped at the left of the tab strip.</summary>
+    public void TogglePinTab(TabViewModel tab)
+    {
+        if (!Tabs.Contains(tab)) return;
+        var wasSelected = ReferenceEquals(SelectedTab, tab);
+        var index = Tabs.IndexOf(tab);
+        var wasPinned = tab.IsPinned;
+        Tabs.RemoveAt(index);
+        tab.IsPinned = !wasPinned;
+        var insert = Math.Clamp(wasPinned ? PinnedPrefixCount() : Math.Min(PinnedPrefixCount(), Tabs.Count), 0, Tabs.Count);
+        Tabs.Insert(insert, tab);
+        if (wasSelected) SelectedTab = tab;
+        SaveWorkspace();
+    }
+
+    /// <summary>Moves a tab by drag-and-drop while keeping pinned tabs in the left group.</summary>
+    public void MoveTab(TabViewModel tab, int to)
+    {
+        var from = Tabs.IndexOf(tab);
+        if (from < 0) return;
+        var pinned = PinnedPrefixCount();
+        if (tab.IsPinned) to = Math.Clamp(to, 0, Math.Max(0, pinned - 1));
+        else to = Math.Clamp(to, Math.Min(pinned, Tabs.Count - 1), Tabs.Count - 1);
+        if (to == from) return;
+        Tabs.Move(from, to);
         SelectedTab = tab;
         SaveWorkspace();
     }
@@ -1577,7 +1611,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void AddReopenedTab(TabViewModel tab, int index)
     {
         if (tab is BrowserTabViewModel browser) browser.PageChanged += OnBrowserPageChanged;
-        Tabs.Insert(Math.Clamp(index, 0, Tabs.Count), tab);
+        Tabs.Insert(Math.Clamp(Math.Max(index, PinnedPrefixCount()), 0, Tabs.Count), tab);
         SelectedTab = tab;
         SaveWorkspace();
     }
@@ -1797,7 +1831,10 @@ public sealed partial class MainViewModel : ObservableObject
         tab.IsDetached = false;
         tab.IsMultiMonitorFullScreen = false;
         tab.IsSessionFullScreen = false;
-        Tabs.Insert(Math.Clamp(index ?? Tabs.Count, 0, Tabs.Count), tab);
+        var pinned = PinnedPrefixCount();
+        var at = Math.Clamp(index ?? Tabs.Count, 0, Tabs.Count);
+        at = tab.IsPinned ? Math.Min(at, pinned) : Math.Max(at, pinned);
+        Tabs.Insert(at, tab);
         SelectedTab = tab;
         SaveWorkspace();
     }
@@ -2085,6 +2122,7 @@ public sealed partial class MainViewModel : ObservableObject
             foreach (var wt in Workspace.Tabs.Take(30))
             {
                 if (CreateRestoredTab(wt) is not { } tab) continue;
+                tab.IsPinned = wt.Pinned;
                 Tabs.Add(tab);
                 StartRestoredTab(tab, connect);
                 if (tab is TextEditorViewModel editor && wt.Files is { Count: > 0 }) editor.RestoreFiles(wt.Files);
@@ -2100,6 +2138,7 @@ public sealed partial class MainViewModel : ObservableObject
                 {
                     if (restored >= 20) break;
                     if (CreateRestoredTab(wt) is not { } tab) continue;
+                    tab.IsPinned = wt.Pinned;
                     tab.IsDetached = true;
                     DetachedTabs.Add(tab);
                     DetachRequested?.Invoke(this, new DetachRequest(tab, null, first ? saved : null));
@@ -2118,11 +2157,11 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var t in Tabs)
         {
             if (t is BrowserTabViewModel browser)
-                main.Add((t, new WorkspaceTab { Kind = browser.WorkspaceKind!, Url = browser.RestoreUrl }));
+                main.Add((t, new WorkspaceTab { Kind = browser.WorkspaceKind!, Url = browser.RestoreUrl, Pinned = t.IsPinned }));
             else if (t is TextEditorViewModel editor && editor.RestorePaths.Count > 0)
-                main.Add((t, new WorkspaceTab { Kind = "editor", Files = editor.RestorePaths.ToList() }));
+                main.Add((t, new WorkspaceTab { Kind = "editor", Files = editor.RestorePaths.ToList(), Pinned = t.IsPinned }));
             else if (t.WorkspaceKind != null && t.Session != null)
-                main.Add((t, new WorkspaceTab { SessionId = t.Session.Id, Kind = t.WorkspaceKind! }));
+                main.Add((t, new WorkspaceTab { SessionId = t.Session.Id, Kind = t.WorkspaceKind!, Pinned = t.IsPinned }));
         }
         Workspace.Tabs = main.Select(x => x.Saved).ToList();
         Workspace.SelectedIndex = SelectedTab is { } sel && main.Any(x => ReferenceEquals(x.Tab, sel)) ? main.FindIndex(x => ReferenceEquals(x.Tab, sel)) : 0;
@@ -2131,8 +2170,8 @@ public sealed partial class MainViewModel : ObservableObject
         {
             WorkspaceTab? saved = t switch
             {
-                BrowserTabViewModel browser => new WorkspaceTab { Kind = browser.WorkspaceKind!, Url = browser.RestoreUrl },
-                _ when t.WorkspaceKind != null && t.Session != null => new WorkspaceTab { SessionId = t.Session!.Id, Kind = t.WorkspaceKind! },
+                BrowserTabViewModel browser => new WorkspaceTab { Kind = browser.WorkspaceKind!, Url = browser.RestoreUrl, Pinned = t.IsPinned },
+                _ when t.WorkspaceKind != null && t.Session != null => new WorkspaceTab { SessionId = t.Session!.Id, Kind = t.WorkspaceKind!, Pinned = t.IsPinned },
                 _ => null,
             };
             if (saved == null) continue;

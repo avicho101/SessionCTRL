@@ -14,8 +14,8 @@ public sealed record BrowserLoginMessage(BrowserLoginMessageKind Kind, string Us
 /// <summary>
 /// Builds the constant login-form observer injected into the built-in browser and parses its messages.
 /// The observer only reports that a sign-in form is present, or captures the credentials the user just
-/// submitted on the top-level page. The host validates the sender origin against the live top-level page,
-/// then always asks the user before saving anything to the Vault. Messages cannot execute app actions.
+/// submitted on the top-level page. The host validates the sender origin, then always asks the user before
+/// saving anything to the Vault. Messages cannot execute app actions.
 /// </summary>
 public static class BrowserLoginCapture
 {
@@ -27,7 +27,11 @@ public static class BrowserLoginCapture
 
     private const string ScriptTemplate = """
 (() => {
-  if (window.top !== window) return;
+  let isTop = false;
+  try { isTop = window.top === window; } catch (e) { return; }
+  if (!isTop) {
+    try { if (!window.top || !window.top.location || window.top.location.origin !== window.location.origin) return; } catch (e) { return; }
+  }
   const TOKEN = __TOKEN__;
   const FORM_TYPE = "sessionctrl.login-form";
   const SUBMIT_TYPE = "sessionctrl.login-submitted";
@@ -40,17 +44,62 @@ public static class BrowserLoginCapture
       window.chrome.webview.postMessage(data);
     } catch (e) { }
   };
-  const isVisible = (el) => {
-    if (!el || el.disabled || el.readOnly) return false;
-    const style = window.getComputedStyle(el);
-    if (!style || style.display === 'none' || style.visibility === 'hidden') return false;
-    const rect = el.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0;
+  const roots = () => {
+    const list = [document];
+    const scan = (root) => {
+      if (!root || !root.querySelectorAll) return;
+      let elements;
+      try { elements = root.querySelectorAll('*'); } catch (e) { return; }
+      for (const el of elements) {
+        if (el.shadowRoot && !list.includes(el.shadowRoot)) { list.push(el.shadowRoot); scan(el.shadowRoot); }
+      }
+    };
+    scan(document);
+    return list;
   };
-  const visiblePasswords = (scope) => Array.from((scope || document).querySelectorAll('input[type="password"]')).filter(isVisible);
+  const allInputs = (scope) => {
+    const out = [];
+    if (!scope || scope === document) {
+      for (const root of roots()) {
+        try { out.push(...root.querySelectorAll('input')); } catch (e) { }
+      }
+    } else {
+      try { out.push(...scope.querySelectorAll('input')); } catch (e) { }
+    }
+    return out;
+  };
+  const viewOf = (el) => {
+    try { return (el.ownerDocument && el.ownerDocument.defaultView) || window; } catch (e) { return window; }
+  };
+  const isVisible = (el) => {
+    if (!el || el.disabled) return false;
+    const view = viewOf(el);
+    let style;
+    try { style = view.getComputedStyle(el); } catch (e) { return false; }
+    if (!style || style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+    const rect = el.getBoundingClientRect();
+    if (!(rect.width > 0 && rect.height > 0)) return false;
+    if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= (view.innerWidth || 0) || rect.top >= (view.innerHeight || 0)) return false;
+    return true;
+  };
+  const isPasswordInput = (el) => {
+    if (!el || (el.tagName || '').toLowerCase() !== 'input') return false;
+    const t = (el.getAttribute('type') || 'text').toLowerCase();
+    if (t === 'password') return true;
+    const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
+    if (t !== 'text') return false;
+    const meta = ((el.getAttribute('name') || '') + ' ' + (el.id || '') + ' ' + (el.getAttribute('placeholder') || '') + ' ' + (el.getAttribute('aria-label') || '')).toLowerCase();
+    return ac.includes('password') || /password|passwd|passcode/.test(meta);
+  };
+  const visiblePasswords = (scope) => allInputs(scope).filter(el => isPasswordInput(el) && isVisible(el));
   const usernameFor = (password) => {
-    const scope = password.form || password.closest('form') || document;
-    const textLike = Array.from(scope.querySelectorAll('input')).filter(el => {
+    let scope = null;
+    try { scope = password.form || (password.closest ? password.closest('form') : null); } catch (e) { }
+    if (!scope) {
+      try { scope = password.getRootNode ? password.getRootNode() : null; } catch (e) { }
+    }
+    if (!scope || !scope.querySelectorAll) scope = document;
+    const textLike = allInputs(scope).filter(el => {
       if (el === password || !isVisible(el)) return false;
       const t = (el.getAttribute('type') || 'text').toLowerCase();
       return t === 'text' || t === 'email' || t === 'tel';
@@ -66,7 +115,9 @@ public static class BrowserLoginCapture
       if (h.ac.includes('username') || h.ac.includes('email') || /user|email|login|mail|account|identifier/.test(h.meta)) { username = el; break; }
     }
     if (!username && password) {
-      const preceding = textLike.filter(el => (el.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+      const preceding = textLike.filter(el => {
+        try { return (el.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0; } catch (e) { return false; }
+      });
       if (preceding.length) username = preceding[preceding.length - 1];
     }
     if (!username && textLike.length) username = textLike[0];
@@ -85,35 +136,60 @@ public static class BrowserLoginCapture
     try {
       const now = Date.now();
       if (now - lastSubmitAt < 1500) return;
-      const visible = visiblePasswords(document);
-      if (visible.length !== 1) return; // sign-up / change-password forms have several password fields
-      const pwd = visible[0];
-      if (!pwd || !pwd.value) return;
+      const candidates = visiblePasswords(document).filter(p => p.value && p.value.length > 0);
+      if (!candidates.length) return;
+      const pwd = candidates[0];
+      // Sign-up / change-password forms have two different password values; login pages may repeat the same value.
+      for (const other of candidates) if (other.value !== pwd.value) return;
       const user = usernameFor(pwd);
       lastSubmitAt = now;
       post({ type: SUBMIT_TYPE, username: user && user.value ? user.value : "", password: pwd.value });
     } catch (e) { }
   };
   document.addEventListener('submit', () => { capture(); }, true);
+  const clickableFor = (path) => {
+    for (const raw of path) {
+      if (!raw || raw.nodeType !== 1) continue;
+      const tag = (raw.tagName || '').toLowerCase();
+      const role = (raw.getAttribute && (raw.getAttribute('role') || '')).toLowerCase();
+      if (tag === 'button' || tag === 'a' || tag === 'input' || role === 'button' || role === 'link' || (raw.hasAttribute && raw.hasAttribute('onclick'))) return raw;
+    }
+    return null;
+  };
+  const skipLabel = /show|hide|reveal|toggle|eye|forgot|reset|register|sign\s*-?\s*up|create\s+account|help|privacy|terms|remember|cancel|close|back|language|הצג|הסתר|שכחת|איפוס|הרשמה|עזרה/i;
+  const labelOf = (el) => {
+    if (!el) return '';
+    try { return ((el.innerText || el.value || el.getAttribute('aria-label') || el.getAttribute('title') || '') + ' ').toLowerCase(); } catch (e) { return ''; }
+  };
   document.addEventListener('click', (e) => {
     try {
       const raw = e.target;
       const target = raw && raw.nodeType === 1 ? raw : raw && raw.parentElement;
-      const btn = target && target.closest ? target.closest('button, input[type="submit"], input[type="button"], [role="button"]') : null;
-      if (!btn) return;
-      const scope = btn.form || btn.closest('form') || document;
-      if (visiblePasswords(scope).length === 0) return;
-      const tag = (btn.tagName || '').toLowerCase();
-      const type = (btn.getAttribute('type') || '').toLowerCase();
-      const label = ((btn.innerText || btn.value || btn.getAttribute('aria-label') || '') + ' ').toLowerCase();
-      const isSubmit = (tag === 'button' && (type === '' || type === 'submit')) || (tag === 'input' && type === 'submit');
-      if (!isSubmit && !/log\s*-?\s*in|sign\s*-?\s*in|submit|continue|next|connect|enter|כניסה|התחבר/.test(label)) return;
-      setTimeout(capture, 0);
+      if (!target) return;
+      const tag = (target.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || tag === 'label') {
+        const it = (target.getAttribute('type') || '').toLowerCase();
+        if (tag !== 'input' || (it !== 'submit' && it !== 'button' && it !== 'image')) return;
+      }
+      if (!visiblePasswords(document).some(p => p.value)) return;
+      let path = [];
+      try { path = typeof e.composedPath === 'function' ? e.composedPath() : []; } catch (err) { }
+      const btn = clickableFor(path) || (target.closest ? target.closest('button, input[type="submit"], input[type="button"], input[type="image"], a, [role="button"], [role="link"], [onclick]') : null) || target;
+      const label = labelOf(btn) + ' ' + labelOf(target);
+      if (skipLabel.test(label)) return;
+      const btag = (btn.tagName || '').toLowerCase();
+      const isInteractive = btag === 'button' || btag === 'a' || btag === 'input'
+        || (btn.getAttribute && ((btn.getAttribute('role') || '').toLowerCase() === 'button' || (btn.getAttribute('role') || '').toLowerCase() === 'link' || btn.hasAttribute('onclick')));
+      if (!isInteractive) {
+        try { if (viewOf(btn).getComputedStyle(btn).cursor !== 'pointer') return; } catch (err) { return; }
+      }
+      capture();
+      setTimeout(capture, 150);
     } catch (err) { }
   }, true);
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
-    try { if (visiblePasswords(document).length > 0) setTimeout(capture, 0); } catch (err) { }
+    try { if (visiblePasswords(document).some(p => p.value)) capture(); } catch (err) { }
   }, true);
   const scheduleFormCheck = () => { setTimeout(reportLoginForm, 400); setTimeout(reportLoginForm, 1500); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scheduleFormCheck, { once: true });

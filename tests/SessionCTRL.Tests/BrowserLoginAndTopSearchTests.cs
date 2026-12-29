@@ -14,7 +14,8 @@ public class BrowserLoginCaptureTests
         Assert.Contains("\"token_abc123\"", script);
         Assert.Contains(BrowserLoginCapture.LoginFormType, script);
         Assert.Contains(BrowserLoginCapture.LoginSubmittedType, script);
-        Assert.Contains("window.top !== window", script);
+        Assert.Contains("window.top === window", script);
+        Assert.Contains("window.top.location.origin !== window.location.origin", script);
         Assert.Throws<ArgumentException>(() => BrowserLoginCapture.BuildScript(""));
     }
 
@@ -80,6 +81,24 @@ public class BrowserLoginCaptureTests
         Assert.Equal("example.com", BrowserLoginCapture.SuggestName("   ", "https://example.com/login"));
         Assert.Equal("alice @ example.com (2)", BrowserLoginCapture.SuggestName("alice", "https://example.com/login", new[] { "Alice @ Example.com" }));
         Assert.Equal("alice @ example.com (3)", BrowserLoginCapture.SuggestName("alice", "https://example.com/login", new[] { "alice @ example.com", "alice @ example.com (2)" }));
+    }
+
+    [Fact]
+    public void WorkspacePersistsPinnedTabFlag()
+    {
+        using var env = new TestEnv();
+        var workspace = new WorkspaceState
+        {
+            Tabs = new()
+            {
+                new WorkspaceTab { Kind = "browser", Url = "https://example.com/", Pinned = true },
+                new WorkspaceTab { Kind = "browser", Url = null, Pinned = false },
+            }
+        };
+        env.Settings.SaveWorkspace(workspace);
+        var loaded = env.Settings.LoadWorkspace();
+        Assert.True(loaded.Tabs[0].Pinned);
+        Assert.False(loaded.Tabs[1].Pinned);
     }
 
     [Fact]

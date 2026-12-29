@@ -3,7 +3,12 @@
 SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**, **SSH** and **SFTP/SCP** sessions in one tabbed workspace, with built-in **PowerShell consoles**, a **rich text/code editor** (with Hebrew and RTL support), a **Chromium browser**, **archive management**, **network and Windows administration tools**, a **professional password vault** and visual **shortcuts**. Everything stays on your PC: no account, cloud service or telemetry, and secrets stay encrypted.
 
 **Website:** [sessionctrl.pages.dev](https://sessionctrl.pages.dev) — what SessionCTRL does, screenshots and feature tour.  
-**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.6.2**) - Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.6.3**) - Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+
+**New in 0.6.3:** **pin tabs + more reliable browser login saving**
+- **Pin tab:** right-click any tab and choose **Pin tab** (or run `Pin or unpin tab` from the command palette). Pinned tabs move to the left of the tab strip, show a pin marker, hide their close button, stay pinned across workspace save/restore, and new tabs open after the pinned group. Dragging respects the pinned group.
+- **Browser login saving improvements:** the built-in browser's login observer now catches modern single-page sign-in forms that submit from `type="button"`, `role="button"` or clickable elements (not only native form submits), captures immediately before the page can remove the form, supports Shadow DOM and same-origin iframes, handles hidden/duplicated password fields and password-autocomplete inputs, and recognises more English/Hebrew sign-in buttons. Saving still works only in SessionCTRL's built-in browser (open a URL shortcut with its globe button, from the smart top-bar search, or via *New > Browser tab*); credentials entered in an external browser cannot be captured.
+- All 0.6.2 features (saved browser logins with Fill login offers, smart top-bar search, reopen closed tabs, Cisco keep-alive, sign-in credential picker, tab filters) remain.
 
 **New in 0.6.2:** **saved browser logins, smart top-bar search, reopen closed tabs, Cisco keep-alive, sign-in credential picker, tab filters and archive/browser fixes**
 - **Save browser logins to the Vault:** after you sign in on a website in the built-in Chromium browser, SessionCTRL offers **Save login to Vault?** (or **Update saved login** when the same site and user already exist). The origin, user name and a masked hint are shown for confirmation; the password is stored encrypted in the Vault and is never logged. On future visits to that exact site's sign-in page, a non-intrusive bar offers **Fill login** / **Not now** - nothing is filled or submitted automatically. Only a narrow, token-checked, same-origin page-to-host login observer is accepted; no page can invoke app actions or read stored passwords.
@@ -596,6 +601,7 @@ All of these can be changed under *Settings → Shortcuts*, and the editor detec
 | New session / new folder | Ctrl+N / Ctrl+Shift+N |
 | Close tab | Ctrl+W, Ctrl+F4 |
 | Reopen closed tab | Ctrl+Shift+T (also tab-strip button, tab menu and All open tabs menu) |
+| Pin / unpin tab | Right-click a tab -> Pin tab / Unpin tab (or command palette `tab.pin`) |
 | Next / previous tab | Ctrl+Tab, Ctrl+PgDn / Ctrl+Shift+Tab, Ctrl+PgUp |
 | Go to tab 1–8 / last tab | Ctrl+1 … Ctrl+8 / Ctrl+9 |
 | Duplicate tab | Ctrl+Shift+D |

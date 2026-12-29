@@ -29,6 +29,8 @@ public abstract partial class TabViewModel : ObservableObject
     [ObservableProperty] private bool _isSessionFullScreen;
     /// <summary>True while the tab lives in its own window instead of the main tab strip.</summary>
     [ObservableProperty] private bool _isDetached;
+    /// <summary>Pinned tabs are kept at the left of the tab strip, show a pin marker and hide the close button.</summary>
+    [ObservableProperty] private bool _isPinned;
 
     private bool _isMultiMonitorFullScreen;
 

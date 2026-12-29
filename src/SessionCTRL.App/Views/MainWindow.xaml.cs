@@ -1129,6 +1129,7 @@ public partial class MainWindow : Window
     private void OnTabMenuCloseOthers(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) _vm.CloseOtherTabsCommand.Execute(t); }
     private void OnTabMenuReopenClosed(object sender, RoutedEventArgs e) => _vm.ReopenClosedTab();
     private void OnTabReopenClosed(object sender, RoutedEventArgs e) => _vm.ReopenClosedTab();
+    private void OnTabMenuPin(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) _vm.TogglePinTab(t); }
     private void OnTabMenuDuplicate(object sender, RoutedEventArgs e)
     {
         if (TabOf(sender) is { Session: not null, IsConnectionTab: true } t) _vm.Duplicate(t);
@@ -1154,6 +1155,7 @@ public partial class MainWindow : Window
             var tag = item.Tag as string;
             if (tag is "detach" or "fullscreen") item.IsEnabled = tag == "detach" ? tab.CanDetach : tab.CanSessionFullScreen;
             if (tag == "reopen") item.IsEnabled = _vm.CanReopenClosedTab;
+            if (tag == "pin") item.Header = tab.IsPinned ? "Unpin tab" : "Pin tab";
             if (tag != "displays") continue;
             item.Items.Clear();
             var monitors = Monitors.All();
@@ -1285,7 +1287,7 @@ public partial class MainWindow : Window
         var target = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject)?.DataContext as TabViewModel;
         var from = _vm.Tabs.IndexOf(tab);
         var to = target == null ? _vm.Tabs.Count - 1 : _vm.Tabs.IndexOf(target);
-        if (from >= 0 && to >= 0 && from != to) { _vm.Tabs.Move(from, to); _vm.SelectedTab = tab; _vm.SaveWorkspace(); }
+        if (from >= 0 && to >= 0 && from != to) _vm.MoveTab(tab, to);
         e.Effects = DragDropEffects.Move;
         e.Handled = true;
     }
