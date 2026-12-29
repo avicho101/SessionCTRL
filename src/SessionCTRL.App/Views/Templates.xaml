@@ -27,6 +27,7 @@
     <DataTemplate DataType="{x:Type vm:LogsViewModel}"><v:LogsView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ArchiveManagerViewModel}"><v:ArchiveManagerView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:RemoteEditorViewModel}"><v:RemoteEditorView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:BrowserTabViewModel}"><v:BrowserTabView/></DataTemplate>
 
     <!-- ===================== Inheritable setting row ===================== -->
     <DataTemplate x:Key="SettingRowTemplate" DataType="{x:Type vm:SettingRow}">

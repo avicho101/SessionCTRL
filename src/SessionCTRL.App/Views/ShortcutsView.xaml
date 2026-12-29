@@ -155,6 +155,13 @@
                         <DataTemplate>
                             <Grid Width="254" Height="224" Margin="0,0,14,14">
                                 <Button Style="{StaticResource CardButton}" Command="{Binding OpenCommand}" ToolTip="{Binding Tooltip}" AutomationProperties.Name="{Binding Name, StringFormat='Open {0}'}">
+                                    <Button.ContextMenu>
+                                        <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                            <MenuItem Header="Open in default browser" Command="{Binding OpenCommand}" c:Ui.Icon="{StaticResource Icon.External}"/>
+                                            <MenuItem Header="Open in SessionCTRL browser" Command="{Binding OpenInAppCommand}" c:Ui.Icon="{StaticResource Icon.Globe}"
+                                                      Visibility="{Binding IsUrl, Converter={StaticResource BoolToVis}}"/>
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
                                     <Grid>
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="124"/>
@@ -184,6 +191,8 @@
                                                 <!-- Action buttons -->
                                                 <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="7" CornerRadius="10" Background="#8C0B1220" Padding="2" Panel.ZIndex="2">
                                                     <StackPanel Orientation="Horizontal">
+                                                        <c:IconButton Style="{StaticResource CardAction}" Icon="{StaticResource Icon.Globe}" IconSize="11" ToolTip="Open in SessionCTRL browser (new in-app tab)" AutomationProperties.Name="Open in SessionCTRL browser"
+                                                                      Command="{Binding OpenInAppCommand}" Visibility="{Binding IsUrl, Converter={StaticResource BoolToVis}}"/>
                                                         <c:IconButton Style="{StaticResource CardAction}" Icon="{StaticResource Icon.Refresh}" IconSize="11" ToolTip="Refresh screenshot and title" AutomationProperties.Name="Refresh preview"
                                                                       Command="{Binding RefreshPreviewCommand}" Visibility="{Binding IsUrl, Converter={StaticResource BoolToVis}}"/>
                                                         <c:IconButton Style="{StaticResource CardAction}" Icon="{StaticResource Icon.Edit}" IconSize="11" ToolTip="Edit shortcut" AutomationProperties.Name="Edit shortcut" Command="{Binding EditCommand}"/>

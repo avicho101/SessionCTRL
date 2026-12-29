@@ -301,6 +301,8 @@ public sealed class WorkspaceTab
 {
     public Guid SessionId { get; set; }
     public string Kind { get; set; } = "";
+    /// <summary>Current page for a built-in browser tab (<see cref="Kind"/> = "browser"); null for a blank new tab.</summary>
+    public string? Url { get; set; }
 }
 
 /// <summary>One detached window persisted for workspace restoration: its tab(s) and its position/size.</summary>

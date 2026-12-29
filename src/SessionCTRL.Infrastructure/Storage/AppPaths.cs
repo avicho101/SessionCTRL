@@ -44,6 +44,8 @@ public sealed class AppPaths
     public bool IsPortable { get; }
     /// <summary>WebView2 profile: a cache, so it stays local even when the data folder is relocated (but not in portable mode).</summary>
     public string WebViewFolder => Path.Combine(IsPortable ? DataRoot : DefaultRoot, "webview");
+    /// <summary>Separate WebView2 profile for the built-in browser so web cookies and storage stay apart from the app's terminal/preview profile.</summary>
+    public string BrowserWebViewFolder => Path.Combine(IsPortable ? DataRoot : DefaultRoot, "webview-browser");
     public string PointerFile => Path.Combine(DefaultRoot, "datafolder.txt");
 
     private static string ResolveDataRoot(string defaultRoot)

@@ -23,11 +23,12 @@ public sealed partial class ShortcutCardViewModel : ObservableObject
 {
     private Shortcut _model;
 
-    public ShortcutCardViewModel(Shortcut model, Action<ShortcutCardViewModel> open, Action<ShortcutCardViewModel> edit,
+    public ShortcutCardViewModel(Shortcut model, Action<ShortcutCardViewModel> open, Action<ShortcutCardViewModel> openInApp, Action<ShortcutCardViewModel> edit,
         Action<ShortcutCardViewModel> toggleFavorite, Action<ShortcutCardViewModel> delete, Action<ShortcutCardViewModel> refresh)
     {
         _model = model;
         OpenCommand = new RelayCommand(() => open(this));
+        OpenInAppCommand = new RelayCommand(() => openInApp(this));
         EditCommand = new RelayCommand(() => edit(this));
         ToggleFavoriteCommand = new RelayCommand(() => toggleFavorite(this));
         DeleteCommand = new RelayCommand(() => delete(this));
@@ -63,6 +64,8 @@ public sealed partial class ShortcutCardViewModel : ObservableObject
     [ObservableProperty] private ImageSource? _icon;
 
     public RelayCommand OpenCommand { get; }
+    /// <summary>Opens this URL inside SessionCTRL's built-in browser as a new tab (OpenCommand keeps the default browser).</summary>
+    public RelayCommand OpenInAppCommand { get; }
     public RelayCommand EditCommand { get; }
     public RelayCommand ToggleFavoriteCommand { get; }
     public RelayCommand DeleteCommand { get; }
@@ -172,7 +175,7 @@ public sealed partial class ShortcutsViewModel : TabViewModel
     {
         _all.Clear();
         foreach (var s in _hub.Store.Shortcuts)
-            _all.Add(new ShortcutCardViewModel(s, Open, Edit, ToggleFavorite, Delete, RefreshPreview));
+            _all.Add(new ShortcutCardViewModel(s, Open, OpenInApp, Edit, ToggleFavorite, Delete, RefreshPreview));
         OnPropertyChanged(nameof(TotalCount));
         OnPropertyChanged(nameof(CountLabel));
         OnPropertyChanged(nameof(HasAny));
@@ -531,6 +534,20 @@ public sealed partial class ShortcutsViewModel : TabViewModel
                 _main.OpenPowerShell(s.Target);
                 break;
         }
+        _hub.Store.MarkShortcutOpened(s.Id);
+    }
+
+    /// <summary>Opens a URL card inside SessionCTRL's built-in Chromium browser as a new tab instead of the default browser.</summary>
+    private void OpenInApp(ShortcutCardViewModel card)
+    {
+        var s = _hub.Store.GetShortcut(card.Model.Id) ?? card.Model;
+        if (s.Kind != ShortcutKind.Url) return;
+        if (!ShortcutRules.TryNormalizeUrl(s.Target, out var uri))
+        {
+            _hub.Notify.Warning("This shortcut has no valid web address", s.Target);
+            return;
+        }
+        _main.OpenBrowserTab(uri.ToString());
         _hub.Store.MarkShortcutOpened(s.Id);
     }
 

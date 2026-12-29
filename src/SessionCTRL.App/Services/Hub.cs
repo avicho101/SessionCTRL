@@ -17,12 +17,12 @@ public sealed class Hub
     public Hub(AppPaths paths, Database db, DataStore store, SecretVault vault, SettingsService settings, CredentialService credentials,
         HostKeyService hostKeys, SshConnector connector, ConnectionRegistry registry, TransferQueue transfers, SessionFileSystemFactory files,
         ImportExportService importExport, AuditService audit, AppLog log, ThemeService theme, DialogService dialogs, NotificationService notify,
-        CommandRegistry commands, AppLockService appLock, TrayService tray, TerminalEnvironment terminals, TftpService tftp, KeepSignedInService keepSignedIn, WakeOnLanService wakeOnLan, LinkPreviewService linkPreview, WindowsServiceManager windowsServices)
+        CommandRegistry commands, AppLockService appLock, TrayService tray, TerminalEnvironment terminals, TftpService tftp, KeepSignedInService keepSignedIn, WakeOnLanService wakeOnLan, LinkPreviewService linkPreview, WindowsServiceManager windowsServices, BrowserEnvironment browsers)
     {
         Paths = paths; Db = db; Store = store; Vault = vault; Settings = settings; Credentials = credentials; HostKeys = hostKeys;
         Connector = connector; Registry = registry; Transfers = transfers; Files = files; ImportExport = importExport; Audit = audit;
         Log = log; Theme = theme; Dialogs = dialogs; Notify = notify; Commands = commands; Lock = appLock; Tray = tray; Terminals = terminals; Tftp = tftp;
-        KeepSignedIn = keepSignedIn; WakeOnLan = wakeOnLan; LinkPreview = linkPreview; WindowsServices = windowsServices;
+        KeepSignedIn = keepSignedIn; WakeOnLan = wakeOnLan; LinkPreview = linkPreview; WindowsServices = windowsServices; Browsers = browsers;
     }
 
     public AppPaths Paths { get; }
@@ -51,6 +51,7 @@ public sealed class Hub
     public WakeOnLanService WakeOnLan { get; }
     public LinkPreviewService LinkPreview { get; }
     public WindowsServiceManager WindowsServices { get; }
+    public BrowserEnvironment Browsers { get; }
 
     public static Dispatcher Ui => Application.Current.Dispatcher;
 

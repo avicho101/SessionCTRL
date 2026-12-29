@@ -205,6 +205,13 @@
                         <TextBlock Text="Categorized cards for links, files, folders and commands" Style="{StaticResource Text.Small}"/>
                     </StackPanel>
                 </Button>
+                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenBrowserCommand}" AutomationProperties.Name="Built-in browser">
+                    <StackPanel>
+                        <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Globe}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
+                        <TextBlock Text="Browser" Style="{StaticResource ActionTitle}"/>
+                        <TextBlock Text="Built-in Chromium tabs with address bar and saved SessionCTRL login fill" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Button>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding OpenLogsCommand}" AutomationProperties.Name="Application logs">
                     <StackPanel>
                         <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Notes}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>

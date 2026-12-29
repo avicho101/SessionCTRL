@@ -349,6 +349,14 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("open.ping", "Ping monitor: continuous ping to multiple hosts", "Open", null, () => OpenPing());
         c.Add("open.nettools", "Network tools: ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN", "Open", null, () => OpenNetworkTools());
         c.Add("open.shortcuts", "Links and Shortcuts", "Open", null, () => OpenShortcuts());
+        c.Add("open.browser", "Browser (built-in Chromium, with saved SessionCTRL logins)", "Open", null, () => OpenBrowserTab());
+        c.Add("browser.newtab", "New browser tab", "Browser", "Ctrl+Shift+T", () => OpenBrowserTab());
+        c.Add("browser.filllogin", "Fill saved login on the current browser page", "Browser", null,
+            () => { if (SelectedTab is BrowserTabViewModel { CanFillCredentials: true } b && b.MatchingCredentials.FirstOrDefault() is { } first) b.FillCredentialCommand.Execute(first); },
+            () => SelectedTab is BrowserTabViewModel { CanFillCredentials: true }, "Fills the first matching saved login into the page's top-level form. Nothing is submitted automatically.");
+        c.Add("browser.external", "Open current browser page in the default browser", "Browser", null,
+            () => { if (SelectedTab is BrowserTabViewModel b) b.OpenExternalCommand.Execute(null); },
+            () => SelectedTab is BrowserTabViewModel { CanOpenExternal: true });
         c.Add("open.logs", "Application logs (errors, warnings, remote Windows transports)", "Open", null, () => OpenLogs());
         c.Add("open.archive", "Archive manager: create, open, extract, split and test archives (ZIP, 7z, RAR, TAR, GZ)", "Open", null, () => OpenArchiveManager());
         c.Add("archive.open", "Archive manager: open an archive…", "Archives", null, () => Hub.Fire(OpenArchiveFromDialogAsync));
@@ -532,6 +540,23 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public ShortcutsViewModel OpenShortcuts() => OpenSingleton(() => new ShortcutsViewModel(this, Hub));
+
+    /// <summary>
+    /// Opens the built-in Chromium browser as a new SessionCTRL tab (inserted next to the selected tab).
+    /// With no URL a blank new tab opens and the address bar receives focus.
+    /// </summary>
+    public BrowserTabViewModel OpenBrowserTab(string? url = null, bool activate = true)
+    {
+        var tab = new BrowserTabViewModel(this, Hub, url);
+        tab.PageChanged += OnBrowserPageChanged;
+        var at = SelectedTab != null ? Tabs.IndexOf(SelectedTab) + 1 : Tabs.Count;
+        Tabs.Insert(Math.Clamp(at, 0, Tabs.Count), tab);
+        if (activate) SelectedTab = tab;
+        SaveWorkspace();
+        return tab;
+    }
+
+    private void OnBrowserPageChanged(object? sender, EventArgs e) => SaveWorkspace();
 
     [RelayCommand] private void OpenStartTab() => OpenSingleton(() => new WelcomeViewModel(this, Hub));
     [RelayCommand] private void Import() => Hub.Fire(ImportAsync);
@@ -1270,6 +1295,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void AddTab(TabViewModel tab)
     {
+        if (tab is BrowserTabViewModel browser) browser.PageChanged += OnBrowserPageChanged;
         var at = SelectedTab != null ? Tabs.IndexOf(SelectedTab) + 1 : Tabs.Count;
         Tabs.Insert(Math.Clamp(at, 0, Tabs.Count), tab);
         SelectedTab = tab;
@@ -1290,6 +1316,11 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var i = Tabs.IndexOf(tab);
         if (i < 0) { DetachedTabs.Remove(tab); return; }
+        if (tab is BrowserTabViewModel browser)
+        {
+            browser.PageChanged -= OnBrowserPageChanged;
+            browser.Dispose();
+        }
         Tabs.RemoveAt(i);
         _tabStates.Remove(tab);
         if (SelectedTab == tab || SelectedTab == null) SelectedTab = Tabs.Count == 0 ? null : Tabs[Math.Min(i, Tabs.Count - 1)];
@@ -1653,6 +1684,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     private TabViewModel? CreateRestoredTab(WorkspaceTab wt)
     {
+        if (string.Equals(wt.Kind, "browser", StringComparison.OrdinalIgnoreCase))
+        {
+            // Only web URLs are restored; anything else (tampered or stale) becomes a blank browser new tab.
+            var browser = new BrowserTabViewModel(this, Hub, wt.Url);
+            browser.PageChanged += OnBrowserPageChanged;
+            return browser;
+        }
         var s = Hub.Store.GetSession(wt.SessionId);
         if (s == null || s.IsTemplate) return null;
         TabViewModel? tab = wt.Kind switch
@@ -1715,8 +1753,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void SaveWorkspace()
     {
-        var main = Tabs.Where(t => t.WorkspaceKind != null && t.Session != null).ToList();
-        Workspace.Tabs = main.Select(t => new WorkspaceTab { SessionId = t.Session!.Id, Kind = t.WorkspaceKind! }).ToList();
+        var main = Tabs.Where(t => t.WorkspaceKind != null && (t.Session != null || t is BrowserTabViewModel)).ToList();
+        Workspace.Tabs = main.Select(t => t is BrowserTabViewModel browser
+            ? new WorkspaceTab { Kind = browser.WorkspaceKind!, Url = browser.RestoreUrl }
+            : new WorkspaceTab { SessionId = t.Session!.Id, Kind = t.WorkspaceKind! }).ToList();
         Workspace.SelectedIndex = SelectedTab is { } sel && main.Contains(sel) ? main.IndexOf(sel) : 0;
         var detached = new List<DetachedWindowState>();
         foreach (var t in DetachedTabs.Where(t => t.WorkspaceKind != null && t.Session != null))
@@ -1776,6 +1816,7 @@ public sealed partial class MainViewModel : ObservableObject
                     case FilesTabViewModel: break;
                     case PowerShellViewModel ps: ps.Dispose(); break;
                     case PingViewModel ping: ping.Dispose(); break;
+                    case BrowserTabViewModel browser: browser.Dispose(); break;
                 }
             }
             catch (Exception ex) { Hub.Log.Warn("shutdown", ex.Message); }

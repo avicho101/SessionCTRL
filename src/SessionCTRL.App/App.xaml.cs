@@ -117,6 +117,7 @@ public partial class App : Application
         sc.AddSingleton<AppLockService>();
         sc.AddSingleton<TrayService>();
         sc.AddSingleton<TerminalEnvironment>();
+        sc.AddSingleton<BrowserEnvironment>();
         sc.AddSingleton<TftpService>();
         sc.AddSingleton<KeepSignedInService>();
         sc.AddSingleton<WakeOnLanService>();

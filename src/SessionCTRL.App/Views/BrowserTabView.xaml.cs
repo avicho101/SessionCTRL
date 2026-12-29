@@ -1,0 +1,473 @@
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
+using SessionCTRL.App.Services;
+using SessionCTRL.App.ViewModels;
+using SessionCTRL.Core.Browser;
+
+namespace SessionCTRL.App.Views;
+
+/// <summary>
+/// Hosts the built-in browser surface in WebView2. The toolbar and placeholder are WPF; only the page itself is
+/// Chromium. No host objects, web messages or virtual-host mappings are added, so web content cannot reach app
+/// privileges or stored credentials. Saved credentials are typed in only on explicit request through
+/// <see cref="BrowserCredentialFiller"/> after a strict origin check.
+/// </summary>
+public partial class BrowserTabView : UserControl, IBrowserSurface
+{
+    private BrowserTabViewModel? _vm;
+    private bool _initStarted;
+    private bool _webReady;
+    private bool _disposed;
+    private string? _pendingUrl;
+    private int _restarts;
+
+    public BrowserTabView()
+    {
+        InitializeComponent();
+        Loaded += OnLoaded;
+        Unloaded += (_, _) => Dispose();
+        DataContextChanged += (_, _) => Attach(DataContext as BrowserTabViewModel);
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible && _vm is { IsNewTab: true }) FocusAddress();
+        };
+        PreviewKeyDown += OnPreviewKeyDown;
+    }
+
+    private static Hub Hub => App.Services.GetService(typeof(Hub)) as Hub ?? throw new InvalidOperationException();
+
+    /// <summary>Constant guard injected before page scripts: window.close() does nothing (pages cannot close app tabs/windows).</summary>
+    private const string WindowCloseGuardScript = """
+(() => {
+  try {
+    Object.defineProperty(window, 'close', {
+      configurable: false,
+      enumerable: false,
+      writable: false,
+      value: function () { }
+    });
+  } catch (e) { }
+})();
+""";
+
+    private void Attach(BrowserTabViewModel? vm)
+    {
+        if (_vm == vm) return;
+        if (_vm != null) _vm.PropertyChanged -= OnViewModelPropertyChanged;
+        _vm = vm;
+        if (vm == null) return;
+        vm.Surface = this;
+        vm.PropertyChanged += OnViewModelPropertyChanged;
+        _pendingUrl ??= vm.InitialUrl;
+        UpdateSecurityIcon();
+        SyncWebVisibility();
+        if (IsLoaded && !_initStarted) _ = InitAsync();
+    }
+
+    private void UpdateSecurityIcon()
+    {
+        var secure = _vm?.IsSecure == true;
+        LockIcon.Visibility = secure ? Visibility.Visible : Visibility.Collapsed;
+        GlobeIcon.Visibility = secure ? Visibility.Collapsed : Visibility.Visible;
+        AddressBox.ToolTip = secure ? "Secure HTTPS connection" : "Not an HTTPS connection";
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (_vm == null) return;
+        SyncWebVisibility();
+        if (!_initStarted) _ = InitAsync();
+        if (_vm.IsNewTab) FocusAddress();
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(BrowserTabViewModel.ShowPlaceholder))
+        {
+            SyncWebVisibility();
+            if (IsVisible && _vm is { IsNewTab: true }) FocusAddress();
+        }
+        else if (e.PropertyName == nameof(BrowserTabViewModel.IsSecure))
+        {
+            UpdateSecurityIcon();
+        }
+    }
+
+    private void SyncWebVisibility()
+    {
+        var showWeb = _vm is { ShowPlaceholder: false } && !_disposed;
+        Web.Visibility = showWeb ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // ------------------------------------------------------------- WebView2 setup and events
+
+    private async Task InitAsync()
+    {
+        if (_disposed || _vm == null || _initStarted) return;
+        _initStarted = true;
+        if (TerminalEnvironment.RuntimeVersion == null)
+        {
+            _vm.SetWebUnavailable("The Microsoft Edge WebView2 Runtime is needed for the built-in browser. Install it from Microsoft, then reopen this tab.");
+            return;
+        }
+        try
+        {
+            Web.Visibility = Visibility.Visible;
+            var bg = TryFindResource("Brush.Window") as SolidColorBrush;
+            if (bg != null) Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(bg.Color.A, bg.Color.R, bg.Color.G, bg.Color.B);
+            var env = await Hub.Browsers.GetAsync();
+            await Web.EnsureCoreWebView2Async(env);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or WebView2RuntimeNotFoundException or ArgumentException)
+        {
+            if (_disposed) return;
+            Hub.Log.Error("browser", "WebView2 failed to start", ex);
+            _vm?.SetWebUnavailable("The built-in browser could not start: " + ex.Message);
+            return;
+        }
+        if (_disposed || _vm == null) return;
+        var core = Web.CoreWebView2;
+        if (core == null)
+        {
+            _vm.SetWebUnavailable("The built-in browser could not start. Reopen this tab to try again.");
+            return;
+        }
+        Configure(core);
+        try
+        {
+            // The WPF WebView2 control closes its parent window when a page calls window.close(). Web pages must
+            // never be able to close SessionCTRL tabs or windows, so window.close is made a harmless no-op on every
+            // document before any page script runs. (No app bridge or data is exposed by this tiny guard.)
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(WindowCloseGuardScript);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException) { }
+        if (_disposed || _vm == null) return;
+        _webReady = true;
+        var target = _pendingUrl;
+        _pendingUrl = null;
+        SyncWebVisibility();
+        if (!string.IsNullOrEmpty(target) && !BrowserRules.IsBlankUrl(target))
+        {
+            try { core.Navigate(target); }
+            catch (Exception ex) when (ex is COMException or InvalidOperationException or ArgumentException)
+            {
+                _vm.ReportStatus("That address could not be opened.");
+            }
+        }
+        else
+        {
+            _vm.OnSourceChanged(core.Source, core.DocumentTitle);
+        }
+    }
+
+    private void Configure(CoreWebView2 core)
+    {
+        var s = core.Settings;
+        s.AreDevToolsEnabled = false;
+        s.AreDefaultContextMenusEnabled = false;
+        s.AreDefaultScriptDialogsEnabled = false;
+        s.AreBrowserAcceleratorKeysEnabled = false;
+        s.IsStatusBarEnabled = false;
+        s.IsZoomControlEnabled = false;
+        s.IsPinchZoomEnabled = false;
+        s.IsSwipeNavigationEnabled = false;
+        // Never let Edge/Chromium's own password manager or autofill compete with SessionCTRL's explicit fill.
+        s.IsPasswordAutosaveEnabled = false;
+        s.IsGeneralAutofillEnabled = false;
+        // No bridge to the app: no host objects and no web messages.
+        s.AreHostObjectsAllowed = false;
+        s.IsWebMessageEnabled = false;
+        s.IsBuiltInErrorPageEnabled = true;
+
+        core.NavigationStarting += OnNavigationStarting;
+        core.SourceChanged += OnSourceChanged;
+        core.DocumentTitleChanged += OnDocumentTitleChanged;
+        core.HistoryChanged += OnHistoryChanged;
+        core.NavigationCompleted += OnNavigationCompleted;
+        core.NewWindowRequested += OnNewWindowRequested;
+        core.DownloadStarting += OnDownloadStarting;
+        core.PermissionRequested += OnPermissionRequested;
+        core.WindowCloseRequested += OnWindowCloseRequested;
+        core.ProcessFailed += OnProcessFailed;
+    }
+
+    private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (_vm == null) { e.Cancel = true; return; }
+        if (!BrowserRules.IsAllowedNavigation(e.Uri, out var scheme))
+        {
+            e.Cancel = true;
+            if (e.IsUserInitiated)
+                _vm.ReportStatus("Only http:// and https:// pages can be opened in the built-in browser" + (string.IsNullOrEmpty(scheme) ? "." : $" ({scheme}: links are blocked)."));
+            return;
+        }
+        _vm.OnNavigationStarting(e.Uri);
+    }
+
+    private void OnSourceChanged(object? sender, CoreWebView2SourceChangedEventArgs e)
+    {
+        var core = Web.CoreWebView2;
+        if (core == null || _vm == null) return;
+        _vm.OnSourceChanged(core.Source, core.DocumentTitle);
+        UpdateHistory(core);
+        SyncWebVisibility();
+    }
+
+    private void OnDocumentTitleChanged(object? sender, object e)
+    {
+        _vm?.OnTitleChanged(Web.CoreWebView2?.DocumentTitle);
+    }
+
+    private void OnHistoryChanged(object? sender, object e)
+    {
+        var core = Web.CoreWebView2;
+        if (core != null) UpdateHistory(core);
+    }
+
+    private void UpdateHistory(CoreWebView2 core) => _vm?.OnHistoryChanged(core.CanGoBack, core.CanGoForward);
+
+    private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        var core = Web.CoreWebView2;
+        if (core != null) UpdateHistory(core);
+        _vm?.OnNavigationCompleted(e.IsSuccess, e.IsSuccess ? null : e.WebErrorStatus.ToString());
+    }
+
+    private void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
+    {
+        // Every pop-up/new-window request is handled by the app (never a Chromium popup with inherited state).
+        e.Handled = true;
+        if (_vm == null) return;
+        if (!BrowserRules.IsAllowedNavigation(e.Uri, out _) || BrowserRules.IsBlankUrl(e.Uri))
+        {
+            if (e.IsUserInitiated) _vm.ReportStatus("Blocked a pop-up that is not an http:// or https:// page.");
+            return;
+        }
+        if (!e.IsUserInitiated)
+        {
+            _vm.ReportStatus("Blocked an automatic pop-up. Choose a link yourself to open it in a new browser tab.");
+            return;
+        }
+        _vm.OpenNewTab(e.Uri);
+    }
+
+    private void OnDownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
+    {
+        e.Cancel = true;
+        e.Handled = true;
+        var name = "";
+        try { name = Path.GetFileName(e.ResultFilePath ?? ""); } catch (ArgumentException) { }
+        var notice = string.IsNullOrWhiteSpace(name)
+            ? "Downloads are blocked in the built-in browser. Open the page in your default browser to download files."
+            : $"Download blocked: “{name}”. Open the page in your default browser to download files.";
+        _vm?.ReportStatus(notice);
+        // A canceled download navigation can leave core.Source pointing at the download URL while the old page is
+        // still displayed (and WebView2 may briefly fire another navigation when it reverts). After that settles,
+        // re-read the real document URL so the address bar and saved-login matching stay accurate, and keep the
+        // blocked-download notice visible instead of letting the revert navigation clear it.
+        Dispatcher.BeginInvoke(async () =>
+        {
+            try
+            {
+                await Task.Delay(300);
+                var core = Web.CoreWebView2;
+                var vm = _vm;
+                if (core == null || vm == null || _disposed) return;
+                var live = JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync("location.href"));
+                if (BrowserRules.TryGetHttpUri(live, out var uri)) vm.OnSourceChanged(uri!.AbsoluteUri, core.DocumentTitle);
+                if (vm.StatusMessage != notice) vm.ReportStatus(notice);
+            }
+            catch (Exception) { }
+        });
+    }
+
+    private void OnPermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs e)
+    {
+        e.State = CoreWebView2PermissionState.Deny;
+        _vm?.ReportStatus($"Site permission request blocked ({DescribePermission(e.PermissionKind)}). The built-in browser does not grant camera, microphone, location, notification or clipboard permissions.");
+    }
+
+    private static string DescribePermission(CoreWebView2PermissionKind kind) => kind switch
+    {
+        CoreWebView2PermissionKind.Microphone => "microphone",
+        CoreWebView2PermissionKind.Camera => "camera",
+        CoreWebView2PermissionKind.Geolocation => "location",
+        CoreWebView2PermissionKind.Notifications => "notifications",
+        CoreWebView2PermissionKind.ClipboardRead => "clipboard",
+        CoreWebView2PermissionKind.MidiSystemExclusiveMessages => "MIDI",
+        CoreWebView2PermissionKind.WindowManagement => "window management",
+        _ => kind.ToString(),
+    };
+
+    private void OnWindowCloseRequested(object? sender, object e)
+        => _vm?.ReportStatus("The page asked to close itself. Use the tab's close button if you want to close it.");
+
+    private void OnProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
+    {
+        Hub.Log.Warn("browser", $"Browser process failed: {e.ProcessFailedKind}");
+        if (_vm == null) return;
+        if (e.ProcessFailedKind is CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
+        {
+            _vm.ReportStatus("The page stopped responding. Reloading…");
+            try { Web.Reload(); } catch (Exception) { }
+            return;
+        }
+        _vm.ReportStatus("The browser process stopped unexpectedly. Use Reload to try again.");
+    }
+
+    // ------------------------------------------------------------- toolbar / address bar
+
+    private void OnAddressKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            if (_vm != null) _vm.GoToAddressCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            if (_vm != null)
+            {
+                _vm.AddressText = _vm.CurrentUrl;
+                if (_vm.IsNewTab) _vm.Focus();
+                else FocusPage();
+            }
+            e.Handled = true;
+        }
+    }
+
+    private void OnAddressGotFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (e.NewFocus == AddressBox) Dispatcher.BeginInvoke(() => AddressBox.SelectAll(), DispatcherPriority.Input);
+    }
+
+    private void OnCredentialButtonClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: { } menu } button || _vm == null || !_vm.CanFillCredentials) return;
+        menu.PlacementTarget = button;
+        menu.Placement = PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    private void OnDismissStatus(object sender, RoutedEventArgs e) => _vm?.ReportStatus(null);
+
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_vm == null) return;
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        var mods = Keyboard.Modifiers;
+        if (key == Key.Left && mods == ModifierKeys.Alt) { _vm.BackCommand.Execute(null); e.Handled = true; }
+        else if (key == Key.Right && mods == ModifierKeys.Alt) { _vm.ForwardCommand.Execute(null); e.Handled = true; }
+        else if (key == Key.F5 || (key == Key.R && mods == ModifierKeys.Control)) { _vm.ReloadCommand.Execute(null); e.Handled = true; }
+        else if (key == Key.D && mods == ModifierKeys.Alt) { FocusAddress(); e.Handled = true; }
+        else if (key == Key.F6 && mods == ModifierKeys.None) { FocusAddress(); e.Handled = true; }
+        else if (key == Key.T && mods == ModifierKeys.Control) { _vm.NewTabCommand.Execute(null); e.Handled = true; }
+    }
+
+    // ------------------------------------------------------------- IBrowserSurface
+
+    public string? CurrentUrl => !string.IsNullOrEmpty(_vm?.CurrentUrl) ? _vm!.CurrentUrl : Web.CoreWebView2?.Source;
+    public bool CanGoBack => Web.CoreWebView2?.CanGoBack == true;
+    public bool CanGoForward => Web.CoreWebView2?.CanGoForward == true;
+
+    public Task NavigateAsync(string url)
+    {
+        if (_disposed) return Task.CompletedTask;
+        _pendingUrl = null;
+        if (!_webReady || Web.CoreWebView2 == null)
+        {
+            _pendingUrl = url;
+            if (IsLoaded && !_initStarted) _ = InitAsync();
+            return Task.CompletedTask;
+        }
+        try { Web.CoreWebView2.Navigate(url); }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or ArgumentException)
+        {
+            _vm?.ReportStatus("That address could not be opened.");
+        }
+        return Task.CompletedTask;
+    }
+
+    public async Task<CredentialFillOutcome> FillCredentialAsync(string credentialUrl, string? username, string? password)
+    {
+        var core = Web.CoreWebView2;
+        if (_disposed || !_webReady || core == null)
+            return CredentialFillOutcome.Mismatch("The browser surface is not ready yet.");
+        return await BrowserCredentialFiller.FillAsync(core, credentialUrl, username, password);
+    }
+
+    public void GoBack()
+    {
+        var core = Web.CoreWebView2;
+        if (core?.CanGoBack == true) core.GoBack();
+    }
+
+    public void GoForward()
+    {
+        var core = Web.CoreWebView2;
+        if (core?.CanGoForward == true) core.GoForward();
+    }
+
+    public void Reload()
+    {
+        if (_disposed) return;
+        if (_webReady && Web.CoreWebView2 != null)
+        {
+            try { Web.CoreWebView2.Reload(); }
+            catch (Exception ex) when (ex is COMException or InvalidOperationException) { _ = ReinitializeAsync(); }
+        }
+        else
+        {
+            _ = ReinitializeAsync();
+        }
+    }
+
+    private async Task ReinitializeAsync()
+    {
+        if (_disposed || ++_restarts > 3) return;
+        _initStarted = false;
+        _webReady = false;
+        try
+        {
+            if (Web.CoreWebView2 != null) Web.Dispose();
+        }
+        catch (Exception) { }
+        if (IsLoaded) await InitAsync();
+    }
+
+    public void Stop() => Web.CoreWebView2?.Stop();
+
+    public void FocusPage()
+    {
+        if (Web.Visibility == Visibility.Visible) Web.Focus();
+    }
+
+    public void FocusAddress() => Dispatcher.BeginInvoke(() =>
+    {
+        if (_disposed) return;
+        AddressBox.Focus();
+        AddressBox.SelectAll();
+    }, DispatcherPriority.Input);
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _webReady = false;
+        if (_vm != null)
+        {
+            _vm.PropertyChanged -= OnViewModelPropertyChanged;
+            if (ReferenceEquals(_vm.Surface, this)) _vm.Surface = null;
+        }
+        try { Web.Dispose(); } catch (Exception) { }
+    }
+}

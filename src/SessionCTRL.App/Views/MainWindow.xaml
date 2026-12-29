@@ -446,6 +446,7 @@
                                     <MenuItem Header="Network tools" Click="OnOpenNetworkTools" c:Ui.Icon="{StaticResource Icon.Globe}" ToolTip="Ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN in one diagnostics page"/>
                                     <MenuItem Header="Folder sync / mirror…" Click="OnOpenFolderSync" c:Ui.Icon="{StaticResource Icon.Transfer}" ToolTip="Copy new and changed files one way between a local folder and a server folder; preview first, optional mirror deletes"/>
                                     <MenuItem Header="Links and Shortcuts" Click="OnOpenShortcuts" c:Ui.Icon="{StaticResource Icon.Bookmark}"/>
+                                    <MenuItem Header="Browser tab" Click="OnOpenBrowser" c:Ui.Icon="{StaticResource Icon.Globe}" ToolTip="Open the built-in Chromium browser as a new tab; saved SessionCTRL logins can fill matching sign-in pages"/>
                                     <Separator/>
                                     <MenuItem Header="Snippets" Click="OnOpenSnippets" c:Ui.Icon="{StaticResource Icon.Snippet}"/>
                                     <MenuItem Header="TFTP server &amp; client" Click="OnOpenTftp" c:Ui.Icon="{StaticResource Icon.Server}"/>
@@ -525,7 +526,7 @@
                         <c:IconButton Icon="{StaticResource Icon.Command}" IconSize="18" Command="{Binding ShowPaletteCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Command palette (Ctrl+K)" AutomationProperties.Name="Command palette"/>
                         <!-- Tools and workspaces live in one menu so the title bar stays uncluttered and easy to drag. -->
                         <c:IconButton x:Name="ToolsButton" Icon="{StaticResource Icon.Template}" IconSize="17" WindowChrome.IsHitTestVisibleInChrome="True" Click="OnToolsMenu"
-                                      ToolTip="Tools and workspaces: PowerShell, Services, AD-UserStatus, Ping monitor, Network tools, Folder sync, Links and Shortcuts, Vault and Application logs" AutomationProperties.Name="Tools">
+                                      ToolTip="Tools and workspaces: PowerShell, Services, AD-UserStatus, Ping monitor, Network tools, Folder sync, Browser, Links and Shortcuts, Vault, Application logs and Archive manager" AutomationProperties.Name="Tools">
                             <c:IconButton.Content>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="Tools" VerticalAlignment="Center" FontWeight="Medium"/>
@@ -541,6 +542,7 @@
                                     <MenuItem Header="Network tools" Click="OnOpenNetworkTools" c:Ui.Icon="{StaticResource Icon.Globe}" ToolTip="Ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN in one diagnostics page"/>
                                     <Separator/>
                                     <MenuItem Header="Folder sync / mirror…" Click="OnOpenFolderSync" c:Ui.Icon="{StaticResource Icon.Transfer}" ToolTip="Copy new and changed files one way between a local folder and a server folder; preview first, optional mirror deletes"/>
+                                    <MenuItem Header="Browser" Click="OnOpenBrowser" c:Ui.Icon="{StaticResource Icon.Globe}" ToolTip="Built-in Chromium browser with tabs and saved SessionCTRL logins"/>
                                     <MenuItem Header="Links and Shortcuts" Click="OnOpenShortcuts" c:Ui.Icon="{StaticResource Icon.Bookmark}"/>
                                     <MenuItem Header="Vault" Click="OnOpenVault" c:Ui.Icon="{StaticResource Icon.Key}" ToolTip="Credentials, keys and known hosts"/>
                                     <MenuItem Header="Application logs" Click="OnOpenLogs" c:Ui.Icon="{StaticResource Icon.Notes}" ToolTip="In-app application log viewer (redacted, live, sanitized export)"/>

@@ -552,6 +552,7 @@ public partial class MainWindow : Window
     private void OnOpenSnippets(object sender, RoutedEventArgs e) => _vm.OpenSnippetsTabCommand.Execute(null);
     private void OnOpenPowerShell(object sender, RoutedEventArgs e) => _vm.OpenPowerShellTabCommand.Execute(null);
     private void OnOpenShortcuts(object sender, RoutedEventArgs e) => _vm.OpenShortcutsTabCommand.Execute(null);
+    private void OnOpenBrowser(object sender, RoutedEventArgs e) => _vm.OpenBrowserTab();
     private void OnOpenServices(object sender, RoutedEventArgs e) => _vm.OpenServicesTabCommand.Execute(null);
     private void OnOpenAdUserStatus(object sender, RoutedEventArgs e) => _vm.OpenAdUserStatus();
     private void OnOpenPing(object sender, RoutedEventArgs e) => _vm.OpenPingTabCommand.Execute(null);

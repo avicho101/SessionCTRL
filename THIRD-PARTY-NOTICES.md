@@ -19,7 +19,7 @@ SessionCTRL ships the components below. Each remains under its own license. Test
 | SSH.NET (Renci.SshNet) | 2026.0.1 | MIT | SSH, SFTP and SCP protocols |
 | BouncyCastle.Cryptography | 2.7.0 | MIT | Cryptography used by SSH.NET and DgNet.Keepass |
 | DgNet.Keepass | 0.2.0 | MIT | Reading and updating KeePass (.kdbx) databases for the Vault import and sync |
-| Microsoft.Web.WebView2 SDK | 1.0.4402.50 | BSD-3-Clause style (below) | Hosting the terminal page |
+| Microsoft.Web.WebView2 SDK | 1.0.4402.50 | BSD-3-Clause style (below) | Hosting the terminal page and the built-in Chromium browser tabs |
 | xterm.js, @xterm/addon-fit, addon-search, addon-unicode11, addon-web-links | 6.0.0 / 0.x | MIT | Terminal emulator |
 | SharpZipLib (ICSharpCode.SharpZipLib) | 1.4.2 | MIT | Archive Manager: creating WinZip AES-256 encrypted ZIP archives and reading encrypted ZIPs |
 | SharpCompress | 0.50.12 | MIT | Archive Manager: reading and writing ZIP, 7z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, GZ, BZ2, XZ, ZST and LZIP archives |
