@@ -152,6 +152,8 @@ public sealed partial class WelcomeViewModel : TabViewModel
     [RelayCommand] private void OpenPowerShell() => _main.OpenPowerShell();
     [RelayCommand] private void OpenShortcuts() => _main.OpenShortcuts();
     [RelayCommand] private void OpenBrowser() => _main.OpenBrowserTab();
+    [RelayCommand] private void OpenEditor() => _main.OpenTextEditor();
+    [RelayCommand] private void NewTextFile() => _main.NewTextFile();
     [RelayCommand] private void OpenServices() => _main.OpenServices();
     [RelayCommand] private void OpenAdUserStatus() => _main.OpenAdUserStatus();
     [RelayCommand] private void OpenPing() => _main.OpenPing();

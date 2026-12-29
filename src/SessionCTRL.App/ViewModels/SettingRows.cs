@@ -67,6 +67,7 @@ public sealed partial class SettingRow : ObservableObject
     }
 
     public object? Effective => _ownValue ?? _inheritedValue;
+    public object? InheritedValue => _inheritedValue;
     public bool IsOverridden => _ownValue != null;
     public bool ShowWarning => Warning != null && Effective is true;
 

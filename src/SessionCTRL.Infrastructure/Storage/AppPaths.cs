@@ -46,6 +46,8 @@ public sealed class AppPaths
     public string WebViewFolder => Path.Combine(IsPortable ? DataRoot : DefaultRoot, "webview");
     /// <summary>Separate WebView2 profile for the built-in browser so web cookies and storage stay apart from the app's terminal/preview profile.</summary>
     public string BrowserWebViewFolder => Path.Combine(IsPortable ? DataRoot : DefaultRoot, "webview-browser");
+    /// <summary>Separate WebView2 profile for the in-app text editor (local CodeMirror page only; no shared browser data).</summary>
+    public string EditorWebViewFolder => Path.Combine(IsPortable ? DataRoot : DefaultRoot, "webview-editor");
     public string PointerFile => Path.Combine(DefaultRoot, "datafolder.txt");
 
     private static string ResolveDataRoot(string defaultRoot)

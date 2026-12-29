@@ -121,7 +121,7 @@
                         </ListView.View>
                         <ListView.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Edit text file…" Command="{Binding RemoteEditCommand}" c:Ui.Icon="{StaticResource Icon.Edit}" ToolTip="Open in the built-in remote text editor (small text/config files; saves keep a .bak backup)"/>
+                                <MenuItem Header="Edit text file…" Command="{Binding RemoteEditCommand}" c:Ui.Icon="{StaticResource Icon.Edit}" ToolTip="Open in the built-in Text editor (text/config files up to 1.5 MB; syntax highlighting, Hebrew/RTL; saves back over SFTP and keep a .bak backup)"/>
                                 <MenuItem Header="Open with default app" Command="{Binding RemoteOpenWithCommand}" c:Ui.Icon="{StaticResource Icon.External}" ToolTip="Download a temporary copy, open it in its default app and offer to upload changes back"/>
                                 <Separator/>
                                 <MenuItem Header="Download" Command="{Binding DownloadSelectedCommand}" c:Ui.Icon="{StaticResource Icon.Download}"/>

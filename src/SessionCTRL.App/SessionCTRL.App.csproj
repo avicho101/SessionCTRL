@@ -32,11 +32,9 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="Assets\terminal\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\editor\**\*" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="Assets\SessionCTRL.ico" />
     <EmbeddedResource Include="Resources\PowerShell.xshd" />
-    <EmbeddedResource Include="Resources\Config.xshd" />
-    <EmbeddedResource Include="Resources\Shell.xshd" />
-    <EmbeddedResource Include="Resources\Json.xshd" />
     <Resource Include="Assets\Logo.png" />
     <Resource Include="Assets\LogoMark.png" />
     <Resource Include="Assets\HeroBannerDark.jpg" />

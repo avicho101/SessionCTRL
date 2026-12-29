@@ -1,0 +1,86 @@
+:root {
+  --cm-bg: #0f141b;
+  --cm-fg: #e6edf3;
+  --cm-muted: #8b98a9;
+  --cm-gutter-bg: #0c1117;
+  --cm-gutter-fg: #7d8b9c;
+  --cm-gutter-border: #253041;
+  --cm-active-line: rgba(255, 255, 255, 0.045);
+  --cm-active-gutter: rgba(255, 255, 255, 0.07);
+  --cm-selection: rgba(92, 184, 240, 0.33);
+  --cm-cursor: #5cb8f0;
+  --cm-accent: #5cb8f0;
+  --cm-accent-fg: #0b1220;
+  --cm-match: rgba(232, 184, 75, 0.27);
+  --cm-match-border: rgba(232, 184, 75, 0.6);
+  --cm-match-selected: rgba(232, 184, 75, 0.6);
+  --cm-bracket: rgba(92, 184, 240, 0.22);
+  --cm-border: #263243;
+  --cm-panel-bg: #151c26;
+  --cm-panel-fg: #e6edf3;
+  --cm-input-bg: #0d131b;
+  --cm-button-bg: #1b2533;
+  --cm-button-hover: #273449;
+  --cm-font-size: 14px;
+  --cm-font-family: "Cascadia Mono", Consolas, "Courier New", "Segoe UI", Arial, monospace;
+  --cm-ui-font: "Segoe UI Variable Text", "Segoe UI", Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--cm-bg);
+  color: var(--cm-fg);
+}
+
+#editor {
+  height: 100%;
+  width: 100%;
+  background: var(--cm-bg);
+  direction: ltr;
+  text-align: left;
+}
+
+/* Auto (per-line) direction: each line follows its own first strong character. */
+.cm-line[dir="auto"] {
+  unicode-bidi: plaintext;
+}
+
+/* Manual RTL mode: CodeMirror's content element receives dir="rtl"; keep the gutter on the left. */
+.cm-editor[dir="rtl"] .cm-content,
+.cm-content[dir="rtl"] .cm-line {
+  text-align: right;
+}
+
+.cm-line ::selection {
+  background: var(--cm-selection);
+}
+
+/* Scrollbars follow the editor palette instead of the default bright Windows bars on dark themes. */
+.cm-scroller::-webkit-scrollbar { width: 12px; height: 12px; }
+.cm-scroller::-webkit-scrollbar-track { background: transparent; }
+.cm-scroller::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--cm-muted) 38%, transparent);
+  border-radius: 7px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+.cm-scroller::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--cm-muted) 62%, transparent);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+.cm-scroller::-webkit-scrollbar-corner { background: transparent; }
+.cm-gutterElement { user-select: none; }
+
+/* Search panel layout: the built-in panel flows inline with a line break between find and replace rows. */
+.cm-panel.cm-search br { flex-basis: 100%; }
+.cm-panel.cm-search input[type="checkbox"] { accent-color: var(--cm-accent); vertical-align: middle; }
+
+/* RTL text inside the search inputs displays naturally. */
+.cm-panel.cm-search input[type="text"],
+.cm-panel.cm-goto-panel input { unicode-bidi: plaintext; }

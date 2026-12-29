@@ -212,6 +212,13 @@
                         <TextBlock Text="Built-in Chromium tabs with address bar and saved SessionCTRL login fill" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Button>
+                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenEditorCommand}" AutomationProperties.Name="Text editor">
+                    <StackPanel>
+                        <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Edit}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
+                        <TextBlock Text="Text editor" Style="{StaticResource ActionTitle}"/>
+                        <TextBlock Text="Code, text and config files with syntax highlighting, find/replace, folding and Hebrew/RTL support" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Button>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding OpenLogsCommand}" AutomationProperties.Name="Application logs">
                     <StackPanel>
                         <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Notes}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>

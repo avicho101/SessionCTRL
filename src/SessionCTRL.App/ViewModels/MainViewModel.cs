@@ -350,6 +350,10 @@ public sealed partial class MainViewModel : ObservableObject
         c.Add("open.nettools", "Network tools: ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN", "Open", null, () => OpenNetworkTools());
         c.Add("open.shortcuts", "Links and Shortcuts", "Open", null, () => OpenShortcuts());
         c.Add("open.browser", "Browser (built-in Chromium, with saved SessionCTRL logins)", "Open", null, () => OpenBrowserTab());
+        c.Add("open.editor", "Text editor: code, text and config files (syntax highlighting, Hebrew/RTL)", "Open", null, () => OpenTextEditor());
+        c.Add("editor.new", "Text editor: new file", "Text editor", "Ctrl+Alt+N", () => NewTextFile());
+        c.Add("editor.open", "Text editor: open local file…", "Text editor", "Ctrl+O", () => Hub.Fire(OpenFileInEditorAsync));
+        c.Add("editor.save", "Text editor: save the active file", "Text editor", null, () => { if (SelectedTab is TextEditorViewModel ed) Hub.Fire(ed.SaveActiveAsync); }, () => SelectedTab is TextEditorViewModel { HasSelection: true });
         c.Add("browser.newtab", "New browser tab", "Browser", "Ctrl+Shift+T", () => OpenBrowserTab());
         c.Add("browser.filllogin", "Fill saved login on the current browser page", "Browser", null,
             () => { if (SelectedTab is BrowserTabViewModel { CanFillCredentials: true } b && b.MatchingCredentials.FirstOrDefault() is { } first) b.FillCredentialCommand.Execute(first); },
@@ -805,15 +809,68 @@ public sealed partial class MainViewModel : ObservableObject
         StartTab(tab);
     }
 
-    /// <summary>Opens a remote file in the built-in remote text editor tab (reusing an existing editor for the same file).</summary>
-    public RemoteEditorViewModel OpenRemoteEditor(Session session, string remotePath)
+    /// <summary>Opens a remote file in the built-in text editor tab (the workspace reuses one editor tab and one document per file).</summary>
+    public TextEditorViewModel OpenRemoteEditor(Session session, string remotePath)
     {
-        var existing = Tabs.OfType<RemoteEditorViewModel>().FirstOrDefault(t => t.SessionModel.Id == session.Id && string.Equals(t.RemotePath, remotePath, StringComparison.Ordinal));
-        if (existing != null) { SelectedTab = existing; return existing; }
         var latest = Hub.Store.GetSession(session.Id) ?? session;
-        var tab = new RemoteEditorViewModel(this, Hub, latest, remotePath);
-        AddTab(tab);
+        var tab = OpenSingleton(() => new TextEditorViewModel(this, Hub));
+        Hub.Fire(() => tab.OpenRemoteAsync(latest, remotePath));
         return tab;
+    }
+
+    /// <summary>Opens (or focuses) the Text editor workspace tab; with no open files it starts a new empty file.</summary>
+    public TextEditorViewModel OpenTextEditor()
+    {
+        var tab = OpenSingleton(() => new TextEditorViewModel(this, Hub));
+        if (!tab.HasDocuments) tab.NewDocument();
+        return tab;
+    }
+
+    /// <summary>Opens (or focuses) the Text editor and adds a new empty file.</summary>
+    public TextEditorViewModel NewTextFile()
+    {
+        var tab = OpenSingleton(() => new TextEditorViewModel(this, Hub));
+        tab.NewDocument();
+        return tab;
+    }
+
+    /// <summary>Opens one local file in the Text editor workspace tab (used by File Explorer command lines and Open with).</summary>
+    public TextEditorViewModel OpenInTextEditor(string localPath)
+    {
+        var tab = OpenSingleton(() => new TextEditorViewModel(this, Hub));
+        Hub.Fire(() => tab.OpenLocalAsync(localPath));
+        return tab;
+    }
+
+    /// <summary>Opens local files in the Text editor workspace tab (drag and drop, command line, shortcuts).</summary>
+    public TextEditorViewModel OpenInTextEditor(IEnumerable<string> localPaths)
+    {
+        var tab = OpenSingleton(() => new TextEditorViewModel(this, Hub));
+        var list = localPaths.ToList();
+        Hub.Fire(async () => { foreach (var path in list) await tab.OpenLocalAsync(path); });
+        return tab;
+    }
+
+    private async Task OpenFileInEditorAsync()
+    {
+        var files = FilePicker.Open("Open text file", TextEditorViewModel.OpenFilter, multi: true);
+        if (files.Length == 0) return;
+        var tab = OpenSingleton(() => new TextEditorViewModel(this, Hub));
+        foreach (var f in files) await tab.OpenLocalAsync(f);
+    }
+
+    /// <summary>Opens existing file paths passed on the command line (for example Windows "Open with" or a shortcut) in the Text editor.</summary>
+    public void OpenCommandLineFiles(string[] args)
+    {
+        var files = new List<string>();
+        for (var i = 0; i < args.Length; i++)
+        {
+            var a = args[i];
+            if (a == "--data-dir") { i++; continue; }
+            if (a.StartsWith("-", StringComparison.Ordinal)) continue;
+            if (File.Exists(a)) files.Add(a);
+        }
+        if (files.Count > 0) OpenInTextEditor(files);
     }
 
     private Window? _syncWindow;
@@ -849,7 +906,7 @@ public sealed partial class MainViewModel : ObservableObject
             s = new Session { Protocol = protocol ?? Hub.Settings.Current.DefaultProtocol };
         }
         s.FolderId = Explorer.SelectedFolderId ?? s.FolderId;
-        AddTab(new SessionEditorViewModel(this, Hub, s, isNew: true));
+        AddTab(new SessionEditorViewModel(this, Hub, s, isNew: true, quickCreate: true));
     }
 
     public void EditSession(Guid id)
@@ -1691,6 +1748,8 @@ public sealed partial class MainViewModel : ObservableObject
             browser.PageChanged += OnBrowserPageChanged;
             return browser;
         }
+        if (string.Equals(wt.Kind, "editor", StringComparison.OrdinalIgnoreCase))
+            return new TextEditorViewModel(this, Hub);
         var s = Hub.Store.GetSession(wt.SessionId);
         if (s == null || s.IsTemplate) return null;
         TabViewModel? tab = wt.Kind switch
@@ -1727,6 +1786,7 @@ public sealed partial class MainViewModel : ObservableObject
                 if (CreateRestoredTab(wt) is not { } tab) continue;
                 Tabs.Add(tab);
                 StartRestoredTab(tab, connect);
+                if (tab is TextEditorViewModel editor && wt.Files is { Count: > 0 }) editor.RestoreFiles(wt.Files);
             }
             if (Tabs.Count > 0) SelectedTab = Tabs[Math.Clamp(Workspace.SelectedIndex, 0, Tabs.Count - 1)];
 
@@ -1753,11 +1813,18 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void SaveWorkspace()
     {
-        var main = Tabs.Where(t => t.WorkspaceKind != null && (t.Session != null || t is BrowserTabViewModel)).ToList();
-        Workspace.Tabs = main.Select(t => t is BrowserTabViewModel browser
-            ? new WorkspaceTab { Kind = browser.WorkspaceKind!, Url = browser.RestoreUrl }
-            : new WorkspaceTab { SessionId = t.Session!.Id, Kind = t.WorkspaceKind! }).ToList();
-        Workspace.SelectedIndex = SelectedTab is { } sel && main.Contains(sel) ? main.IndexOf(sel) : 0;
+        var main = new List<(TabViewModel Tab, WorkspaceTab Saved)>();
+        foreach (var t in Tabs)
+        {
+            if (t is BrowserTabViewModel browser)
+                main.Add((t, new WorkspaceTab { Kind = browser.WorkspaceKind!, Url = browser.RestoreUrl }));
+            else if (t is TextEditorViewModel editor && editor.RestorePaths.Count > 0)
+                main.Add((t, new WorkspaceTab { Kind = "editor", Files = editor.RestorePaths.ToList() }));
+            else if (t.WorkspaceKind != null && t.Session != null)
+                main.Add((t, new WorkspaceTab { SessionId = t.Session.Id, Kind = t.WorkspaceKind! }));
+        }
+        Workspace.Tabs = main.Select(x => x.Saved).ToList();
+        Workspace.SelectedIndex = SelectedTab is { } sel && main.Any(x => ReferenceEquals(x.Tab, sel)) ? main.FindIndex(x => ReferenceEquals(x.Tab, sel)) : 0;
         var detached = new List<DetachedWindowState>();
         foreach (var t in DetachedTabs.Where(t => t.WorkspaceKind != null && t.Session != null))
         {
@@ -1785,6 +1852,8 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Asks before the window closes when connections or transfers are active. Returns false to cancel.</summary>
     public async Task<bool> ConfirmExitAsync()
     {
+        foreach (var editor in Tabs.Concat(DetachedTabs).OfType<TextEditorViewModel>().Where(e => e.HasUnsavedChanges).ToList())
+            if (!await editor.ConfirmDiscardAllAsync()) return false;
         var active = Tabs.Concat(DetachedTabs).Count(t => t.IsActive);
         var transfers = Hub.Transfers.ActiveCount;
         if ((active > 0 && Hub.Settings.Current.ConfirmCloseActive) || transfers > 0)
@@ -1817,6 +1886,7 @@ public sealed partial class MainViewModel : ObservableObject
                     case PowerShellViewModel ps: ps.Dispose(); break;
                     case PingViewModel ping: ping.Dispose(); break;
                     case BrowserTabViewModel browser: browser.Dispose(); break;
+                    case TextEditorViewModel editor: editor.Dispose(); break;
                 }
             }
             catch (Exception ex) { Hub.Log.Warn("shutdown", ex.Message); }

@@ -42,10 +42,13 @@ public partial class App : Application
         var instanceKey = _dataDirArg == null ? "" : "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(_dataDirArg.ToUpperInvariant())))[..16];
         _instanceMutex = new Mutex(true, @"Local\SessionCTRL.SingleInstance." + Environment.UserName + instanceKey, out var first);
         var archiveArgs = SessionCTRL.Core.Archives.ArchiveCommandLine.HasArchiveCommand(e.Args) ? e.Args : null;
+        // Existing files passed on the command line (for example "Open with" or a shortcut) open in the Text editor.
+        var fileArgs = archiveArgs == null && e.Args.Any(a => !a.StartsWith('-') && a != _dataDirArg && File.Exists(a));
         if (!first)
         {
-            // File Explorer verbs (Add to archive… / Extract…) hand their command line to the running instance.
-            if (archiveArgs != null && SingleInstanceChannel.TrySend(instanceKey, archiveArgs))
+            // File Explorer verbs (Add to archive… / Extract…) and file paths hand their command line to the running instance.
+            var forwardArgs = archiveArgs ?? (fileArgs ? e.Args : null);
+            if (forwardArgs != null && SingleInstanceChannel.TrySend(instanceKey, forwardArgs))
             {
                 Shutdown(0);
                 return;
@@ -118,6 +121,7 @@ public partial class App : Application
         sc.AddSingleton<TrayService>();
         sc.AddSingleton<TerminalEnvironment>();
         sc.AddSingleton<BrowserEnvironment>();
+        sc.AddSingleton<EditorEnvironment>();
         sc.AddSingleton<TftpService>();
         sc.AddSingleton<KeepSignedInService>();
         sc.AddSingleton<WakeOnLanService>();
@@ -197,11 +201,17 @@ public partial class App : Application
         // Archive commands: from this launch's command line, and forwarded later from Explorer via the named pipe.
         SingleInstanceChannel.StartServer(instanceKey, args => Dispatcher.BeginInvoke(() =>
         {
-            if (SessionCTRL.Core.Archives.ArchiveCommandLine.TryParse(args) is { } forwarded)
+            // Only explicit --archive-* switches are archive verbs; a bare forwarded path opens in the Text editor.
+            if (SessionCTRL.Core.Archives.ArchiveCommandLine.HasArchiveCommand(args) &&
+                SessionCTRL.Core.Archives.ArchiveCommandLine.TryParse(args) is { } forwarded)
                 _services?.GetService<MainViewModel>()?.HandleArchiveCommand(forwarded);
+            else
+                _services?.GetService<MainViewModel>()?.OpenCommandLineFiles(args);
         }));
         if (archiveArgs != null && SessionCTRL.Core.Archives.ArchiveCommandLine.TryParse(archiveArgs) is { } initial)
             main.HandleArchiveCommand(initial);
+        else if (fileArgs)
+            main.OpenCommandLineFiles(e.Args);
 
         // Keep the loading animation visible for about one full GIF loop (the GIF is 30 frames x 100 ms), then fade
         // it into the main window so the branded loading screen is clearly seen on every launch.

@@ -19,8 +19,12 @@ SessionCTRL ships the components below. Each remains under its own license. Test
 | SSH.NET (Renci.SshNet) | 2026.0.1 | MIT | SSH, SFTP and SCP protocols |
 | BouncyCastle.Cryptography | 2.7.0 | MIT | Cryptography used by SSH.NET and DgNet.Keepass |
 | DgNet.Keepass | 0.2.0 | MIT | Reading and updating KeePass (.kdbx) databases for the Vault import and sync |
-| Microsoft.Web.WebView2 SDK | 1.0.4402.50 | BSD-3-Clause style (below) | Hosting the terminal page and the built-in Chromium browser tabs |
+| Microsoft.Web.WebView2 SDK | 1.0.4402.50 | BSD-3-Clause style (below) | Hosting the terminal page, the in-app text editor page and the built-in Chromium browser tabs |
 | xterm.js, @xterm/addon-fit, addon-search, addon-unicode11, addon-web-links | 6.0.0 / 0.x | MIT | Terminal emulator |
+| CodeMirror 6 (`codemirror`, `@codemirror/state`, `view`, `language`, `commands`, `search`, `autocomplete`, `lint`, `legacy-modes`, `streamparser`, and the bundled `lang-*` packages) | 6.x (resolved versions in `tools/editor/package-lock.json`) | MIT | In-app text/code editor: editing surface, history, multi-cursor, folding, find & replace, per-line bidi/RTL layout and syntax highlighting; bundled offline in `Assets/editor/editor.bundle.js` |
+| Lezer parsers and highlight tags (`@lezer/highlight`, `common`, `lr`, `cpp`, `css`, `go`, `html`, `java`, `javascript`, `json`, `markdown`, `php`, `python`, `rust`, `xml`, `yaml`, `@marijn/find-cluster-break`) | 1.x | MIT | Language grammars and highlight tags used by the in-app editor (bundled offline) |
+| style-mod, crelt, w3c-keyname | 4.1.5 / 1.0.7 / 2.2.8 | MIT | Small runtime helpers bundled into the in-app editor page |
+| esbuild (build-time only) | 0.25.12 | MIT | Bundles the editor page script and its CodeMirror dependencies during development; not redistributed |
 | SharpZipLib (ICSharpCode.SharpZipLib) | 1.4.2 | MIT | Archive Manager: creating WinZip AES-256 encrypted ZIP archives and reading encrypted ZIPs |
 | SharpCompress | 0.50.12 | MIT | Archive Manager: reading and writing ZIP, 7z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, GZ, BZ2, XZ, ZST and LZIP archives |
 
@@ -37,6 +41,8 @@ Copyright (c) 2000-2024 The Legion of the Bouncy Castle Inc. (BouncyCastle.Crypt
 Copyright (c) 2026 pidamg (DgNet.Keepass)  
 Copyright (c) Adam Hathcock and SharpCompress contributors (SharpCompress)  
 Copyright (c) 2000-2026 SharpZipLib contributors (SharpZipLib)
+Copyright (C) 2018-2025 by Marijn Haverbeke &lt;marijn@haverbeke.berlin&gt; and others (CodeMirror, Lezer, style-mod, crelt, w3c-keyname)
+Copyright (c) 2020 Evan Wallace (esbuild, build-time only)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
 associated documentation files (the "Software"), to deal in the Software without restriction,

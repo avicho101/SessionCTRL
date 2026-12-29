@@ -447,6 +447,7 @@
                                     <MenuItem Header="Folder sync / mirror…" Click="OnOpenFolderSync" c:Ui.Icon="{StaticResource Icon.Transfer}" ToolTip="Copy new and changed files one way between a local folder and a server folder; preview first, optional mirror deletes"/>
                                     <MenuItem Header="Links and Shortcuts" Click="OnOpenShortcuts" c:Ui.Icon="{StaticResource Icon.Bookmark}"/>
                                     <MenuItem Header="Browser tab" Click="OnOpenBrowser" c:Ui.Icon="{StaticResource Icon.Globe}" ToolTip="Open the built-in Chromium browser as a new tab; saved SessionCTRL logins can fill matching sign-in pages"/>
+                                    <MenuItem Header="Text file" Click="OnNewTextFile" c:Ui.Icon="{StaticResource Icon.Edit}" ToolTip="New file in the built-in text editor (code, text and config files with syntax highlighting, find/replace and Hebrew/RTL support)"/>
                                     <Separator/>
                                     <MenuItem Header="Snippets" Click="OnOpenSnippets" c:Ui.Icon="{StaticResource Icon.Snippet}"/>
                                     <MenuItem Header="TFTP server &amp; client" Click="OnOpenTftp" c:Ui.Icon="{StaticResource Icon.Server}"/>
@@ -526,7 +527,7 @@
                         <c:IconButton Icon="{StaticResource Icon.Command}" IconSize="18" Command="{Binding ShowPaletteCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Command palette (Ctrl+K)" AutomationProperties.Name="Command palette"/>
                         <!-- Tools and workspaces live in one menu so the title bar stays uncluttered and easy to drag. -->
                         <c:IconButton x:Name="ToolsButton" Icon="{StaticResource Icon.Template}" IconSize="17" WindowChrome.IsHitTestVisibleInChrome="True" Click="OnToolsMenu"
-                                      ToolTip="Tools and workspaces: PowerShell, Services, AD-UserStatus, Ping monitor, Network tools, Folder sync, Browser, Links and Shortcuts, Vault, Application logs and Archive manager" AutomationProperties.Name="Tools">
+                                      ToolTip="Tools and workspaces: PowerShell, Services, AD-UserStatus, Ping monitor, Network tools, Folder sync, Browser, Text editor, Links and Shortcuts, Vault, Application logs and Archive manager" AutomationProperties.Name="Tools">
                             <c:IconButton.Content>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="Tools" VerticalAlignment="Center" FontWeight="Medium"/>
@@ -543,6 +544,7 @@
                                     <Separator/>
                                     <MenuItem Header="Folder sync / mirror…" Click="OnOpenFolderSync" c:Ui.Icon="{StaticResource Icon.Transfer}" ToolTip="Copy new and changed files one way between a local folder and a server folder; preview first, optional mirror deletes"/>
                                     <MenuItem Header="Browser" Click="OnOpenBrowser" c:Ui.Icon="{StaticResource Icon.Globe}" ToolTip="Built-in Chromium browser with tabs and saved SessionCTRL logins"/>
+                                    <MenuItem Header="Text editor" Click="OnOpenTextEditor" c:Ui.Icon="{StaticResource Icon.Edit}" ToolTip="Text editor for code, text and config files: syntax highlighting, find/replace, go to line, folding, multi-cursor, Hebrew/RTL and remote SFTP files"/>
                                     <MenuItem Header="Links and Shortcuts" Click="OnOpenShortcuts" c:Ui.Icon="{StaticResource Icon.Bookmark}"/>
                                     <MenuItem Header="Vault" Click="OnOpenVault" c:Ui.Icon="{StaticResource Icon.Key}" ToolTip="Credentials, keys and known hosts"/>
                                     <MenuItem Header="Application logs" Click="OnOpenLogs" c:Ui.Icon="{StaticResource Icon.Notes}" ToolTip="In-app application log viewer (redacted, live, sanitized export)"/>
@@ -609,7 +611,7 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <Button Style="{StaticResource Button.Primary}" Height="34" MinHeight="34" Padding="0" Click="OnNewSsh" ToolTip="New session (Ctrl+N)" AutomationProperties.Name="New session">
+                                <Button Style="{StaticResource Button.Primary}" Height="34" MinHeight="34" Padding="0" Click="OnNewSessionDefault" ToolTip="New session (Ctrl+N)" AutomationProperties.Name="New session">
                                     <StackPanel Orientation="Horizontal">
                                         <c:IconView Data="{StaticResource Icon.Plus}" Width="12" Height="12" Margin="0,0,7,0"/>
                                         <TextBlock Text="New session" VerticalAlignment="Center"/>
@@ -679,7 +681,7 @@
                                 <TextBlock Text="No saved sessions" Style="{StaticResource Text.Subtitle}" HorizontalAlignment="Center" Margin="0,14,0,5"/>
                                 <TextBlock Text="Create your first session, import from .rdp, OpenSSH, PuTTY, mRemoteNG or MobaXterm, or quick connect from the title bar." Style="{StaticResource Text.Muted}" TextAlignment="Center"/>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
-                                    <Button Content="New session" Style="{StaticResource Button.Primary}" Click="OnNewSsh"/>
+                                    <Button Content="New session" Style="{StaticResource Button.Primary}" Click="OnNewSessionDefault"/>
                                     <Button Content="Import…" Margin="8,0,0,0" Click="OnImport"/>
                                 </StackPanel>
                             </StackPanel>

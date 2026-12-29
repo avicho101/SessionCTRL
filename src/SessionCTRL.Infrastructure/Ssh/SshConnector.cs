@@ -77,8 +77,8 @@ public sealed class SshConnector
 
     public SshAgentClient Agent => _agent;
 
-    public Task<SshLink<SshClient>> ConnectSshAsync(Session session, CancellationToken ct)
-        => ConnectAsync(session, ci => new SshClient(ci), ct);
+    public Task<SshLink<SshClient>> ConnectSshAsync(Session session, CancellationToken ct, CredentialProfile? previewCredential = null, string? previewPassword = null)
+        => ConnectAsync(session, ci => new SshClient(ci), ct, previewCredential, previewPassword);
 
     public Task<SshLink<SftpClient>> ConnectSftpAsync(Session session, CancellationToken ct)
         => ConnectAsync(session, ci => new SftpClient(ci), ct);
@@ -86,14 +86,15 @@ public sealed class SshConnector
     public Task<SshLink<ScpClient>> ConnectScpAsync(Session session, CancellationToken ct)
         => ConnectAsync(session, ci => new ScpClient(ci, RemotePathTransformation.ShellQuote), ct);
 
-    public async Task<SshLink<T>> ConnectAsync<T>(Session session, Func<ConnectionInfo, T> factory, CancellationToken ct) where T : BaseClient
+    public async Task<SshLink<T>> ConnectAsync<T>(Session session, Func<ConnectionInfo, T> factory, CancellationToken ct,
+        CredentialProfile? previewCredential = null, string? previewPassword = null) where T : BaseClient
     {
         var chain = new List<IDisposable>();
         try
         {
             var visited = new HashSet<Guid> { session.Id };
             // Run off the caller thread: some prompts (key passphrase, keyboard-interactive) wait synchronously.
-            return await Task.Run(() => ConnectCoreAsync(session, factory, chain, visited, 0, ct), ct).ConfigureAwait(false);
+            return await Task.Run(() => ConnectCoreAsync(session, factory, chain, visited, 0, ct, previewCredential, previewPassword), ct).ConfigureAwait(false);
         }
         catch
         {
@@ -102,7 +103,8 @@ public sealed class SshConnector
         }
     }
 
-    private async Task<SshLink<T>> ConnectCoreAsync<T>(Session session, Func<ConnectionInfo, T> factory, List<IDisposable> chain, HashSet<Guid> visited, int depth, CancellationToken ct) where T : BaseClient
+    private async Task<SshLink<T>> ConnectCoreAsync<T>(Session session, Func<ConnectionInfo, T> factory, List<IDisposable> chain, HashSet<Guid> visited, int depth, CancellationToken ct,
+        CredentialProfile? previewCredential = null, string? previewPassword = null) where T : BaseClient
     {
         var resolved = _settings.Resolve(session);
         if (HostValidator.Validate(session.Host) is { } hostError) throw new ConnectionFailedException(FailureKind.Configuration, hostError);
@@ -133,7 +135,7 @@ public sealed class SshConnector
         }
 
         var timeout = TimeSpan.FromSeconds(Math.Clamp(resolved.ConnectTimeoutSeconds ?? 15, 2, 300));
-        var credential = _store.GetCredential(resolved.CredentialId);
+        var credential = previewCredential ?? _store.GetCredential(resolved.CredentialId);
         var username = FirstNonEmpty(resolved.Username, credential?.Username);
         if (string.IsNullOrEmpty(username))
         {
@@ -141,9 +143,9 @@ public sealed class SshConnector
                 ?? throw new ConnectionFailedException(FailureKind.Cancelled, "Sign-in was cancelled.");
             username = r.Username;
             if (string.IsNullOrWhiteSpace(username)) throw new ConnectionFailedException(FailureKind.Configuration, "A user name is required.");
-            return await ConnectWithAuthAsync(session, resolved, credential, username!, r.Secret, factory, chain, connectHost, connectPort, logicalHost, logicalPort, timeout, route, ct).ConfigureAwait(false);
+            return await ConnectWithAuthAsync(session, resolved, credential, username!, r.Secret, factory, chain, connectHost, connectPort, logicalHost, logicalPort, timeout, route, ct, previewCredential != null ? previewPassword : null, previewCredential != null).ConfigureAwait(false);
         }
-        return await ConnectWithAuthAsync(session, resolved, credential, username!, null, factory, chain, connectHost, connectPort, logicalHost, logicalPort, timeout, route, ct).ConfigureAwait(false);
+        return await ConnectWithAuthAsync(session, resolved, credential, username!, null, factory, chain, connectHost, connectPort, logicalHost, logicalPort, timeout, route, ct, previewPassword, previewCredential != null).ConfigureAwait(false);
     }
 
     private void RecordDetectedDevice(Session session, string? serverVersion)
@@ -158,14 +160,14 @@ public sealed class SshConnector
 
     private async Task<SshLink<T>> ConnectWithAuthAsync<T>(Session session, SettingsBag resolved, CredentialProfile? credential, string username, string? promptedPassword,
         Func<ConnectionInfo, T> factory, List<IDisposable> chain, string connectHost, int connectPort, string logicalHost, int logicalPort, TimeSpan timeout, string route,
-        CancellationToken ct) where T : BaseClient
+        CancellationToken ct, string? previewPassword = null, bool preview = false) where T : BaseClient
     {
         string? password = promptedPassword;
         var savePrompted = false;
         var kind = credential?.Kind;
 
         if (password == null && credential is { Kind: CredentialKind.Password })
-            password = _credentials.GetPassword(credential);
+            password = preview ? previewPassword : _credentials.GetPassword(credential);
 
         if (password == null && kind == CredentialKind.PromptOnConnect)
         {
@@ -202,7 +204,7 @@ public sealed class SshConnector
             {
                 await client.ConnectAsync(timeoutCts.Token).ConfigureAwait(false);
                 foreach (var d in disposables) chain.Add(d);
-                if (savePrompted && password != null) SavePromptedPassword(session, credential, username, password);
+                if (savePrompted && password != null && !preview) SavePromptedPassword(session, credential, username, password);
                 RecordDetectedDevice(session, client.ConnectionInfo?.ServerVersion);
                 _log.Info("ssh", $"Connected to {session.Name} ({route}) as {username}");
                 return new SshLink<T>(client, chain, route);
@@ -226,7 +228,7 @@ public sealed class SshConnector
                 {
                     passwordAttempts++;
                     var message = password == null ? null : "Authentication failed. Check the password and try again.";
-                    var r = await PromptPasswordAsync(session, username, logicalHost, message, offerSave: kind != CredentialKind.PromptOnConnect && _settings.Current.OfferSavePromptedPasswords, ct).ConfigureAwait(false);
+                    var r = await PromptPasswordAsync(session, username, logicalHost, message, offerSave: !preview && kind != CredentialKind.PromptOnConnect && _settings.Current.OfferSavePromptedPasswords, ct).ConfigureAwait(false);
                     password = r.Secret;
                     savePrompted = r.Save;
                     continue;

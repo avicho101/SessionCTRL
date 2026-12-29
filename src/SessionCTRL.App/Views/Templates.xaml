@@ -26,7 +26,7 @@
     <DataTemplate DataType="{x:Type vm:PingViewModel}"><v:PingView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:LogsViewModel}"><v:LogsView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ArchiveManagerViewModel}"><v:ArchiveManagerView/></DataTemplate>
-    <DataTemplate DataType="{x:Type vm:RemoteEditorViewModel}"><v:RemoteEditorView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:TextEditorViewModel}"><v:EditorTabView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:BrowserTabViewModel}"><v:BrowserTabView/></DataTemplate>
 
     <!-- ===================== Inheritable setting row ===================== -->

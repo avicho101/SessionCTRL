@@ -1,0 +1,202 @@
+<UserControl x:Class="SessionCTRL.App.Views.EditorTabView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:SessionCTRL.App.Controls"
+             xmlns:v="clr-namespace:SessionCTRL.App.Views">
+    <UserControl.Resources>
+        <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
+            <Setter Property="Padding" Value="7,3"/>
+            <Setter Property="MinHeight" Value="26"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Margin" Value="0,0,2,0"/>
+            <Setter Property="FontSize" Value="{DynamicResource Fs.12}"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="EditorDocTab" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="B" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" CornerRadius="7,7,0,0"
+                                Padding="10,4,4,4" Margin="0,0,2,0" MinWidth="96" MaxWidth="220" ToolTip="{Binding LocationText}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.Hover}"/></Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.Surface}"/>
+                                <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Brush.Focus}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ToolbarSeparator" TargetType="Border">
+            <Setter Property="Width" Value="1"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="Background" Value="{DynamicResource Brush.Border}"/>
+            <Setter Property="Margin" Value="6,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel Background="{DynamicResource Brush.Window}">
+        <!-- Header: file tabs + file actions + editing tools -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Brush.Chrome}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1">
+            <StackPanel>
+                <DockPanel Margin="8,6,10,0" LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,4">
+                        <Button Style="{StaticResource Button.Primary}" Command="{Binding SaveFileCommand}" IsEnabled="{Binding SelectedDocument.CanSave, FallbackValue=False}"
+                                Padding="11,4" MinHeight="28" Height="28" ToolTip="Save the active file (Ctrl+S)" AutomationProperties.Name="Save file">
+                            <StackPanel Orientation="Horizontal">
+                                <c:IconView Data="{StaticResource Icon.Save}" Width="12" Height="12" Margin="0,0,6,0"/>
+                                <TextBlock Text="Save"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource ToolButton}" Command="{Binding SaveFileAsCommand}" IsEnabled="{Binding HasSelection}" Margin="4,0,2,0"
+                                ToolTip="Save the active file under another name (Ctrl+Shift+S)" AutomationProperties.Name="Save file as">Save as…</Button>
+                        <Button Style="{StaticResource ToolButton}" Command="{Binding ReloadFileCommand}" IsEnabled="{Binding SelectedDocument.CanReload, FallbackValue=False}"
+                                ToolTip="Reload the active file from disk or the server and discard edits (asks first)" AutomationProperties.Name="Reload file">
+                            <StackPanel Orientation="Horizontal">
+                                <c:IconView Data="{StaticResource Icon.Refresh}" Width="12" Height="12" Margin="0,0,5,0"/>
+                                <TextBlock Text="Reload"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource ToolButton}" Command="{Binding CloseFileCommand}" CommandParameter="{Binding SelectedDocument}" IsEnabled="{Binding HasSelection}"
+                                ToolTip="Close the active file tab (Ctrl+W)" AutomationProperties.Name="Close file">Close</Button>
+                    </StackPanel>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False" PreviewMouseWheel="OnDocStripWheel">
+                        <ListBox x:Name="DocList" ItemsSource="{Binding Documents}" SelectedItem="{Binding SelectedDocument}" ItemContainerStyle="{StaticResource EditorDocTab}"
+                                 BorderThickness="0" Background="Transparent" Padding="0" AutomationProperties.Name="Open files"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Background="Transparent">
+                                        <c:IconButton DockPanel.Dock="Right" Icon="{StaticResource Icon.Close}" IconSize="9" Width="20" Height="20" MinWidth="20" MinHeight="20" Padding="0"
+                                                      Margin="5,0,0,0" IsTabStop="False" Click="OnDocTabClose" ToolTip="Close file"
+                                                      AutomationProperties.Name="{Binding Title, StringFormat='Close {0}'}"/>
+                                        <Ellipse DockPanel.Dock="Left" Width="7" Height="7" Margin="0,0,6,0" VerticalAlignment="Center" Fill="{DynamicResource Brush.Accent}"
+                                                 Visibility="{Binding IsDirty, Converter={StaticResource BoolToVis}}" ToolTip="Unsaved changes"/>
+                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="{DynamicResource Fs.12}"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </ScrollViewer>
+                </DockPanel>
+
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False">
+                    <StackPanel Orientation="Horizontal" Margin="10,2,10,6">
+                        <Button Style="{StaticResource ToolButton}" Command="{Binding NewFileCommand}" ToolTip="New empty file (Ctrl+N)" AutomationProperties.Name="New file">
+                            <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Plus}" Width="11" Height="11" Margin="0,0,5,0"/><TextBlock Text="New"/></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource ToolButton}" Command="{Binding OpenFileCommand}" ToolTip="Open a local file (Ctrl+O); you can also drop files here" AutomationProperties.Name="Open file…">
+                            <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.FolderOpen}" Width="12" Height="12" Margin="0,0,5,0"/><TextBlock Text="Open…"/></StackPanel>
+                        </Button>
+                        <Border Style="{StaticResource ToolbarSeparator}"/>
+                        <Button Style="{StaticResource ToolButton}" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo">Undo</Button>
+                        <Button Style="{StaticResource ToolButton}" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTip="Redo (Ctrl+Y)" AutomationProperties.Name="Redo">Redo</Button>
+                        <Button Style="{StaticResource ToolButton}" Command="{Binding FindCommand}" IsEnabled="{Binding HasSelection}" ToolTip="Find and replace, with regular expressions (Ctrl+F)" AutomationProperties.Name="Find and replace">
+                            <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Search}" Width="11" Height="11" Margin="0,0,5,0"/><TextBlock Text="Find"/></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource ToolButton}" Command="{Binding GoToLineCommand}" IsEnabled="{Binding HasSelection}" ToolTip="Go to line number (Ctrl+G)" AutomationProperties.Name="Go to line">Go to…</Button>
+                        <Border Style="{StaticResource ToolbarSeparator}"/>
+                        <ToggleButton Style="{StaticResource Chip}" IsChecked="{Binding Wrap, Mode=TwoWay}" Height="26" MinHeight="26" Padding="9,2" Margin="0,0,4,0"
+                                      ToolTip="Wrap long lines to the editor width" AutomationProperties.Name="Word wrap">
+                            <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Edit}" Width="11" Height="11" Margin="0,0,5,0"/><TextBlock Text="Wrap"/></StackPanel>
+                        </ToggleButton>
+                        <ComboBox Width="148" Height="26" MinHeight="26" ItemsSource="{Binding Languages}" SelectedValuePath="Id" DisplayMemberPath="Label"
+                                  SelectedValue="{Binding SelectedDocument.LanguageId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasSelection}"
+                                  ToolTip="Syntax highlighting language (detected automatically; choose to override)" AutomationProperties.Name="Language"/>
+                        <ComboBox Width="140" Height="26" MinHeight="26" Margin="4,0,0,0" ItemsSource="{Binding Directions}" SelectedValuePath="Id" DisplayMemberPath="Label"
+                                  SelectedValue="{Binding Direction, Mode=TwoWay}" ToolTip="Text direction: automatic per line (Hebrew/English mixed), or force left-to-right / right-to-left"
+                                  AutomationProperties.Name="Text direction"/>
+                        <Button Style="{StaticResource ToolButton}" Command="{Binding ToggleIndentCommand}" Margin="4,0,2,0" ToolTip="Switch indentation between spaces (4) and tabs" AutomationProperties.Name="Indent style">
+                            <TextBlock Text="{Binding IndentLabel}"/>
+                        </Button>
+                        <Border Style="{StaticResource ToolbarSeparator}"/>
+                        <Button Style="{StaticResource ToolButton}" Command="{Binding ZoomOutCommand}" ToolTip="Smaller editor text (Ctrl+-)" AutomationProperties.Name="Decrease font size">−</Button>
+                        <TextBlock Text="{Binding FontSizeLabel}" VerticalAlignment="Center" Width="34" TextAlignment="Center" FontSize="{DynamicResource Fs.12}" Foreground="{DynamicResource Brush.TextMuted}"
+                                   ToolTip="Editor font size" AutomationProperties.Name="Font size"/>
+                        <Button Style="{StaticResource ToolButton}" Command="{Binding ZoomInCommand}" ToolTip="Larger editor text (Ctrl+=)" AutomationProperties.Name="Increase font size">+</Button>
+                        <Button Style="{StaticResource ToolButton}" Command="{Binding ZoomResetCommand}" ToolTip="Reset editor font size to 14" AutomationProperties.Name="Reset font size">Reset</Button>
+                    </StackPanel>
+                </ScrollViewer>
+            </StackPanel>
+        </Border>
+
+        <!-- Error banner (binary/large file refused, save permission problem, ...) -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Brush.DangerSoft}" BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="0,0,0,1" Padding="12,7"
+                Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource Button.Ghost}" Content="Dismiss" Command="{Binding DismissErrorCommand}" Margin="10,0,0,0"
+                        AutomationProperties.Name="Dismiss editor message"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <c:IconView Data="{StaticResource Icon.Warning}" Width="14" Height="14" Margin="0,0,8,0" Foreground="{DynamicResource Brush.Danger}" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Text}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Assertive"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- External change warning -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Brush.WarningSoft}" BorderBrush="{DynamicResource Brush.Warning}" BorderThickness="0,0,0,1" Padding="12,7"
+                Visibility="{Binding HasExternalChange, Converter={StaticResource BoolToVis}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource Button.Ghost}" Content="Reload from disk" Command="{Binding ReloadFileCommand}" Margin="10,0,0,0"
+                        AutomationProperties.Name="Reload changed file"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <c:IconView Data="{StaticResource Icon.Warning}" Width="14" Height="14" Margin="0,0,8,0" Foreground="{DynamicResource Brush.Warning}" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding ExternalChangeText}" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Text}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Status bar -->
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0" Padding="12,4" MinHeight="28">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.WarningSoft}" BorderBrush="Transparent" Margin="0,0,8,0"
+                            Visibility="{Binding SelectedReadOnly, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="Read-only" FontSize="{DynamicResource Fs.11}" FontWeight="SemiBold"/>
+                    </Border>
+                    <TextBlock Text="{Binding SelectedDocument.EncodingLabel}" Style="{StaticResource Text.Small}" Margin="0,0,10,0" VerticalAlignment="Center" ToolTip="File encoding (preserved when saving)"/>
+                    <TextBlock Text="{Binding SelectedDocument.LineEndingLabel}" Style="{StaticResource Text.Small}" Margin="0,0,10,0" VerticalAlignment="Center" ToolTip="Line ending (preserved when saving)"/>
+                    <TextBlock Style="{StaticResource Text.Small}" Margin="0,0,0,0" VerticalAlignment="Center" ToolTip="Cursor position">
+                        <Run Text="Ln "/><Run Text="{Binding SelectedDocument.Line, Mode=OneWay}"/><Run Text=", Col "/><Run Text="{Binding SelectedDocument.Column, Mode=OneWay}"/><Run Text="{Binding SelectedDocument.SelectionLabel, Mode=OneWay}"/>
+                    </TextBlock>
+                </StackPanel>
+                <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Text.Small}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding StatusMessage}"
+                           AutomationProperties.LiveSetting="Polite"/>
+            </DockPanel>
+        </Border>
+
+        <!-- Editor page + empty state -->
+        <Grid Background="{DynamicResource Brush.Window}">
+            <v:EditorControl x:Name="EditorSurface"/>
+            <Border Background="{DynamicResource Brush.Window}" Visibility="{Binding HasDocuments, Converter={StaticResource BoolToVisInv}}">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="480" Margin="24">
+                    <Border Width="64" Height="64" CornerRadius="18" Background="{DynamicResource Brush.AccentSoft}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" HorizontalAlignment="Center">
+                        <Grid Width="28" Height="28">
+                            <c:IconView Data="{StaticResource Icon.Edit}" Foreground="{DynamicResource Brush.Accent}"/>
+                        </Grid>
+                    </Border>
+                    <TextBlock Text="Text &amp; code editor" Style="{StaticResource Text.Subtitle}" HorizontalAlignment="Center" Margin="0,14,0,5"/>
+                    <TextBlock Style="{StaticResource Text.Muted}" TextWrapping="Wrap" TextAlignment="Center"
+                               Text="Open a code, text or configuration file, or start a new one. Syntax highlighting, find and replace, go to line, code folding, multi-cursor and Hebrew/RTL support work offline. Files stay on this PC; remote files save back over SFTP with a .bak backup."/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0">
+                        <Button Content="New file" Style="{StaticResource Button.Primary}" Command="{Binding NewFileCommand}" AutomationProperties.Name="New file (empty editor)"/>
+                        <Button Content="Open file…" Margin="8,0,0,0" Command="{Binding OpenFileCommand}" AutomationProperties.Name="Open file (empty editor)"/>
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource Text.Small}" Foreground="{DynamicResource Brush.TextFaint}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,12,0,0"
+                               Text="You can also drop files from File Explorer onto this tab. Shortcuts: Ctrl+S save · Ctrl+Shift+S save as · Ctrl+O open · Ctrl+N new · Ctrl+W close file · Ctrl+F find · Ctrl+G go to line."/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
+</UserControl>

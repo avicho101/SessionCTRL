@@ -64,6 +64,12 @@ public sealed record DeviceChoice(SessionDeviceKind Value, string Label)
     public override string ToString() => Label;
 }
 
+/// <summary>Choice shown in the quick-create Credential profile picker. Id null means "inherit the folder/global default".</summary>
+public sealed record QuickCredentialOption(Guid? Id, string Label)
+{
+    public override string ToString() => Label;
+}
+
 /// <summary>Create or edit a session in a tab. Changes are applied only on Save.</summary>
 public sealed partial class SessionEditorViewModel : TabViewModel
 {
@@ -72,13 +78,17 @@ public sealed partial class SessionEditorViewModel : TabViewModel
     private readonly Session _original;
     private bool _dirty;
     private CancellationTokenSource? _testCts;
+    private string _quickPassword = "";
+    private bool _syncingQuickCredential;
 
-    public SessionEditorViewModel(MainViewModel main, Hub hub, Session session, bool isNew)
+    public SessionEditorViewModel(MainViewModel main, Hub hub, Session session, bool isNew, bool quickCreate = false)
     {
         _main = main;
         _hub = hub;
         _original = session.Clone();
         IsNew = isNew;
+        IsQuickCreate = isNew && quickCreate;
+        _isAdvanced = !IsQuickCreate;
         SessionId = session.Id;
         Folders = FolderChoices.Build(hub);
         _name = session.Name;
@@ -95,14 +105,33 @@ public sealed partial class SessionEditorViewModel : TabViewModel
         _colorTag = session.ColorTag;
         foreach (var pf in session.PortForwards) PortForwards.Add(pf.Clone());
         Editor = new SettingsEditorModel(hub, session.Settings, session.FolderId, session.Protocol, selfSessionId: session.Id);
-        Editor.Changed += (_, _) => MarkDirty();
+        Editor.Changed += (_, _) =>
+        {
+            MarkDirty();
+            OnPropertyChanged(nameof(QuickUsername));
+            if (IsQuickCreate) SyncQuickCredentialFromEditor();
+        };
         PortForwards.CollectionChanged += (_, _) => { MarkDirty(); OnPropertyChanged(nameof(HasPortForwards)); };
+        if (IsQuickCreate)
+        {
+            RebuildQuickCredentials();
+            SyncQuickCredentialFromEditor();
+        }
         UpdateTitle();
         hub.Store.Changed += OnStoreChanged;
     }
 
     public Guid SessionId { get; }
     public bool IsNew { get; }
+    /// <summary>True for a new-session tab opened from any creation entry point, so it starts as a minimal Quick create form.</summary>
+    public bool IsQuickCreate { get; }
+    /// <summary>False while the minimal quick-create fields are shown; true shows the complete editor.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsMinimalCreation), nameof(ShowFullEditor), nameof(ShowBackToQuickCreate))]
+    private bool _isAdvanced;
+    public bool IsMinimalCreation => IsQuickCreate && !IsAdvanced;
+    public bool ShowFullEditor => !IsMinimalCreation;
+    public bool ShowBackToQuickCreate => IsQuickCreate && IsAdvanced;
     public override string IconKey => "Icon.Edit";
     public IReadOnlyList<ProtocolChoice> Protocols => ProtocolChoice.All;
     public IReadOnlyList<DeviceChoice> Devices => DeviceChoice.All;
@@ -116,7 +145,7 @@ public sealed partial class SessionEditorViewModel : TabViewModel
     [ObservableProperty] private string _port;
     [ObservableProperty] private string _macAddress;
     [ObservableProperty] private DeviceChoice _device;
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsSsh), nameof(IsRdp), nameof(PortPlaceholder), nameof(CanTestLogin))] private ProtocolChoice _protocol;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsSsh), nameof(IsRdp), nameof(PortPlaceholder), nameof(CanTestLogin), nameof(QuickCreateHint))] private ProtocolChoice _protocol;
     [ObservableProperty] private FolderChoice _folder;
     [ObservableProperty] private string _tagsText;
     [ObservableProperty] private bool _isFavorite;
@@ -131,7 +160,25 @@ public sealed partial class SessionEditorViewModel : TabViewModel
     [ObservableProperty] private bool _isTesting;
     [ObservableProperty] private string? _testResult;
     [ObservableProperty] private bool _testSucceeded;
+    [ObservableProperty] private QuickCredentialOption? _quickCredential;
+    [ObservableProperty] private string? _quickCredentialError;
     [ObservableProperty] private PortForwardRule? _selectedForward;
+
+    /// <summary>Saved credential choices for the quick-create picker; the first option inherits the folder/global default.</summary>
+    public List<QuickCredentialOption> QuickCredentials { get; private set; } = new();
+
+    /// <summary>Quick-create User name, bound to the same Connection > Username setting row as the full editor.</summary>
+    public string QuickUsername
+    {
+        get => Editor[nameof(SettingsBag.Username)]?.TextValue ?? "";
+        set
+        {
+            var row = Editor[nameof(SettingsBag.Username)];
+            if (row == null) return;
+            row.TextValue = value ?? "";
+            QuickCredentialError = null;
+        }
+    }
 
     public bool IsSsh => Protocol.Value == ConnectionProtocol.Ssh;
     public string DetectedDeviceText => DeviceIdentification.DetectedText(_hub.Store.GetSession(SessionId)?.DetectedDevice ?? DetectedDeviceKind.None);
@@ -142,18 +189,151 @@ public sealed partial class SessionEditorViewModel : TabViewModel
     public bool CanTestLogin => Protocol.Value != ConnectionProtocol.Rdp;
     public bool IsDirty => _dirty;
 
+    /// <summary>One-line explanation under the quick-create fields: default port, credentials and where the other options live.</summary>
+    public string QuickCreateHint => Protocol.Value switch
+    {
+        ConnectionProtocol.Rdp => "Uses Remote Desktop on port 3389. Pick a saved credential profile or type a user name and password; everything else is under Advanced settings.",
+        ConnectionProtocol.Sftp => "Uses SFTP with automatic SCP fallback on port 22. Pick a saved credential profile or type a user name and password; everything else is under Advanced settings.",
+        _ => "Uses SSH on port 22. Pick a saved credential profile or type a user name and password; keys, jump host, proxy, port forwarding, terminal options and all other settings are under Advanced settings.",
+    };
+
+    [RelayCommand]
+    private void ToggleAdvanced() => IsAdvanced = !IsAdvanced;
+
+    partial void OnIsAdvancedChanged(bool value) => UpdateTitle();
+
     partial void OnNameChanged(string value) { NameError = null; MarkDirty(); }
-    partial void OnHostChanged(string value) { HostError = null; MarkDirty(); }
-    partial void OnPortChanged(string value) { PortError = null; MarkDirty(); }
+    partial void OnHostChanged(string value) { HostError = null; MarkDirty(); if (IsQuickCreate && string.IsNullOrWhiteSpace(Name)) UpdateTitle(); }
+    partial void OnPortChanged(string value) { PortError = null; MarkDirty(); if (IsQuickCreate && string.IsNullOrWhiteSpace(Name)) UpdateTitle(); }
     partial void OnMacAddressChanged(string value) { MacError = null; MarkDirty(); }
     partial void OnDeviceChanged(DeviceChoice value) => MarkDirty();
-    partial void OnProtocolChanged(ProtocolChoice value) { Editor.SetContext(Folder.Id, value.Value); MarkDirty(); }
-    partial void OnFolderChanged(FolderChoice value) { Editor.SetContext(value?.Id, Protocol.Value); MarkDirty(); }
+    partial void OnProtocolChanged(ProtocolChoice value) { Editor.SetContext(Folder.Id, value.Value); MarkDirty(); if (IsQuickCreate && string.IsNullOrWhiteSpace(Name)) UpdateTitle(); }
+    partial void OnFolderChanged(FolderChoice value)
+    {
+        Editor.SetContext(value?.Id, Protocol.Value);
+        MarkDirty();
+        if (IsQuickCreate)
+        {
+            RebuildQuickCredentials();
+            SyncQuickCredentialFromEditor();
+        }
+    }
     partial void OnTagsTextChanged(string value) => MarkDirty();
     partial void OnIsFavoriteChanged(bool value) => MarkDirty();
     partial void OnIsTemplateChanged(bool value) => MarkDirty();
     partial void OnNotesChanged(string value) => MarkDirty();
     partial void OnColorTagChanged(string? value) => MarkDirty();
+
+    partial void OnQuickCredentialChanged(QuickCredentialOption? value)
+    {
+        if (_syncingQuickCredential || !IsQuickCreate || value == null) return;
+        var row = Editor[nameof(SettingsBag.CredentialId)];
+        if (row == null) return;
+        QuickCredentialError = null;
+        row.OwnValue = value.Id is { } id && id != Guid.Empty ? id : null;
+    }
+
+    /// <summary>Rebuilds the quick-create credential profile picker from the vault and the inherited default.</summary>
+    private void RebuildQuickCredentials()
+    {
+        var row = Editor[nameof(SettingsBag.CredentialId)];
+        var inheritedId = row?.InheritedValue as Guid?;
+        var inherited = inheritedId is { } ig && ig != Guid.Empty ? _hub.Store.GetCredential(ig) : null;
+        var defaultLabel = inherited != null
+            ? $"Default — {inherited.Name} ({SettingsEditorModel.DescribeKind(inherited.Kind)})"
+            : "Default — no saved profile (ask at connect)";
+        var list = new List<QuickCredentialOption> { new(null, defaultLabel) };
+        foreach (var c in _hub.Store.Credentials.OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            var extra = SettingsEditorModel.DescribeKind(c.Kind);
+            if (!string.IsNullOrWhiteSpace(c.Username)) extra += " · " + c.Username;
+            list.Add(new QuickCredentialOption(c.Id, $"{c.Name} — {extra}"));
+        }
+        QuickCredentials = list;
+        OnPropertyChanged(nameof(QuickCredentials));
+    }
+
+    /// <summary>Keeps the quick-create picker in step with the shared Credential profile setting row.</summary>
+    private void SyncQuickCredentialFromEditor()
+    {
+        var row = Editor[nameof(SettingsBag.CredentialId)];
+        var ownId = row?.OwnValue as Guid?;
+        if (ownId is { } empty && empty == Guid.Empty) ownId = null;
+        var match = QuickCredentials.FirstOrDefault(o => o.Id == ownId) ?? QuickCredentials.FirstOrDefault();
+        if (ReferenceEquals(QuickCredential, match)) return;
+        _syncingQuickCredential = true;
+        try { QuickCredential = match; }
+        finally { _syncingQuickCredential = false; }
+    }
+
+    /// <summary>Receives the PasswordBox content from the view; the value never enters a binding or the change log.</summary>
+    public void SetQuickPassword(string password)
+    {
+        password ??= "";
+        if (_quickPassword == password) return;
+        _quickPassword = password;
+        QuickCredentialError = null;
+        if (IsQuickCreate)
+        {
+            _dirty = true;
+            UpdateTitle();
+        }
+    }
+
+    public bool HasQuickPassword => _quickPassword.Length > 0;
+
+    private static string? FirstNonEmpty(params string?[] values)
+        => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim();
+
+    /// <summary>Resolves the user name and domain a typed quick-create password should be saved with.</summary>
+    private (string? Username, string? Domain) ResolveQuickCredentialIdentity(Session s)
+    {
+        var resolved = _hub.Settings.Resolve(s);
+        var effId = Editor[nameof(SettingsBag.CredentialId)]?.Effective as Guid?;
+        var profile = effId is { } g && g != Guid.Empty ? _hub.Store.GetCredential(g) : null;
+        return (FirstNonEmpty(s.Settings.Username, resolved.Username, profile?.Username),
+                FirstNonEmpty(profile?.Domain, resolved.Domain));
+    }
+
+    /// <summary>
+    /// Saves a typed quick-create password as a new encrypted credential profile for this session and links it
+    /// to the session. The profile picked in the picker (if any) is left unchanged.
+    /// </summary>
+    private bool ApplyQuickCredentials(Session s)
+    {
+        if (!IsQuickCreate || _quickPassword.Length == 0) return true;
+        var (username, domain) = ResolveQuickCredentialIdentity(s);
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            QuickCredentialError = "Enter a user name to save this password.";
+            return false;
+        }
+        try
+        {
+            var name = SessionQuickCreate.CredentialName(username, s.Host, s.Name, _hub.Store.Credentials.Select(c => c.Name));
+            var saved = _hub.Credentials.Save(new CredentialProfile
+            {
+                Name = name,
+                Kind = CredentialKind.Password,
+                Username = username,
+                Domain = domain,
+            }, _quickPassword);
+            _hub.Audit.Record(AuditKind.Security, $"Created credential {saved.Name}", s);
+            s.Settings.CredentialId = saved.Id;
+            _quickPassword = "";
+            return true;
+        }
+        catch (Infrastructure.Security.VaultUnavailableException ex)
+        {
+            QuickCredentialError = ex.Message;
+            return false;
+        }
+        catch (Exception ex)
+        {
+            QuickCredentialError = "The password could not be saved: " + Core.Security.Redactor.Redact(ex.Message);
+            return false;
+        }
+    }
 
     private void MarkDirty()
     {
@@ -161,11 +341,25 @@ public sealed partial class SessionEditorViewModel : TabViewModel
         UpdateTitle();
     }
 
+    private int? NormalizedPortOrNull()
+    {
+        if (!int.TryParse(Port.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port)) return null;
+        return port is >= 1 and <= 65535 ? port : null;
+    }
+
+    private string PreviewName()
+    {
+        if (!string.IsNullOrWhiteSpace(Name)) return Name.Trim();
+        if (IsQuickCreate) return SessionQuickCreate.DefaultName(Host, NormalizedPortOrNull(), Protocol.Value);
+        return "New session";
+    }
+
     private void UpdateTitle()
     {
-        var n = string.IsNullOrWhiteSpace(Name) ? "New session" : Name.Trim();
-        Title = (IsNew ? "New: " : "Edit: ") + n + (_dirty ? " •" : "");
-        Subtitle = "Session settings";
+        var n = PreviewName();
+        var untitledNew = IsNew && IsQuickCreate && n == SessionQuickCreate.DefaultSessionName;
+        Title = (untitledNew ? "" : IsNew ? "New: " : "Edit: ") + n + (_dirty ? " •" : "");
+        Subtitle = IsMinimalCreation ? "Quick create" : "Session settings";
     }
 
     private void OnStoreChanged(object? sender, Infrastructure.Storage.DataChangedEventArgs e)
@@ -179,12 +373,14 @@ public sealed partial class SessionEditorViewModel : TabViewModel
                 OnPropertyChanged(nameof(Folders));
                 Folder = Folders.FirstOrDefault(f => f.Id == current) ?? Folders[0];
                 Editor.RefreshInherited();
+                if (IsQuickCreate) { RebuildQuickCredentials(); SyncQuickCredentialFromEditor(); }
             }
             else if (e.Kind is Infrastructure.Storage.DataKind.Credentials or Infrastructure.Storage.DataKind.Sessions)
             {
                 Editor.RefreshOptions();
                 OnPropertyChanged(nameof(DetectedDeviceText));
                 OnPropertyChanged(nameof(HasDetectedDevice));
+                if (IsQuickCreate) { RebuildQuickCredentials(); SyncQuickCredentialFromEditor(); }
             }
         });
     }
@@ -194,7 +390,10 @@ public sealed partial class SessionEditorViewModel : TabViewModel
     {
         NameError = HostError = PortError = MacError = FormError = null;
         var s = _original.Clone();
-        s.Name = string.IsNullOrWhiteSpace(Name) && forTest ? Host.Trim() : Name.Trim();
+        var typedName = Name.Trim();
+        if (typedName.Length == 0 && IsQuickCreate)
+            typedName = SessionQuickCreate.DefaultName(Host, NormalizedPortOrNull(), Protocol.Value);
+        s.Name = string.IsNullOrWhiteSpace(Name) && forTest ? Host.Trim() : typedName;
         s.Host = Host.Trim();
         s.Protocol = Protocol.Value;
         s.FolderId = Folder?.Id;
@@ -262,8 +461,10 @@ public sealed partial class SessionEditorViewModel : TabViewModel
 
     private void SaveCore(bool connect)
     {
+        QuickCredentialError = null;
         var s = BuildSession();
         if (s == null) return;
+        if (!ApplyQuickCredentials(s)) return;
         if (IsNew && _hub.Store.GetSession(s.Id) == null) s.SortOrder = _hub.Store.Sessions.Count(x => x.FolderId == s.FolderId);
         _hub.Store.SaveSession(s);
         _hub.Audit.Record(AuditKind.SessionChanged, IsNew ? $"Created session {s.Name}" : $"Updated session {s.Name}", s);
@@ -278,8 +479,23 @@ public sealed partial class SessionEditorViewModel : TabViewModel
     [RelayCommand]
     private async Task TestConnection()
     {
+        QuickCredentialError = null;
         var s = BuildSession(forTest: true);
         if (s == null) return;
+        // A typed quick-create password is tested from memory; nothing is written to the vault or store.
+        CredentialProfile? previewCredential = null;
+        string? previewPassword = null;
+        if (IsQuickCreate && _quickPassword.Length > 0)
+        {
+            var (previewUser, previewDomain) = ResolveQuickCredentialIdentity(s);
+            if (string.IsNullOrWhiteSpace(previewUser))
+            {
+                QuickCredentialError = "Enter a user name to test this password.";
+                return;
+            }
+            previewCredential = new CredentialProfile { Name = "Preview", Kind = CredentialKind.Password, Username = previewUser, Domain = previewDomain };
+            previewPassword = _quickPassword;
+        }
         _testCts?.Cancel();
         _testCts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         IsTesting = true;
@@ -299,7 +515,7 @@ public sealed partial class SessionEditorViewModel : TabViewModel
             }
             else
             {
-                using var link = await _hub.Connector.ConnectSshAsync(s, _testCts.Token);
+                using var link = await _hub.Connector.ConnectSshAsync(s, _testCts.Token, previewCredential, previewPassword);
                 TestSucceeded = true;
                 TestResult = $"Signed in successfully via {link.Route}. Server: {link.ServerVersion}; cipher {link.Cipher}.";
             }
