@@ -35,7 +35,13 @@ public class UsbBootableTests
         Assert.Equal("ABCDEFGHIJKLMNOP", UsbBootableRules.NormalizeLabel("ABCDEFGHIJKLMNOP", UsbFileSystem.Ntfs));
         Assert.Equal("FAT32", UsbBootableRules.FileSystemName(UsbFileSystem.Fat32));
         Assert.Equal("exFAT", UsbBootableRules.FileSystemName(UsbFileSystem.ExFat));
+        Assert.Equal("FreeDOS (FAT32 compatible)", UsbBootableRules.FileSystemName(UsbFileSystem.FreeDos));
+        Assert.Equal("FAT32", UsbBootableRules.FormatVolumeFileSystemName(UsbFileSystem.FreeDos));
+        Assert.Equal(UsbFileSystem.FreeDos, UsbBootableRules.ParseFileSystem("FreeDOS"));
+        Assert.Equal(11, UsbBootableRules.MaxLabelLength(UsbFileSystem.FreeDos));
+        Assert.Equal("FREEDOS", UsbBootableRules.NormalizeLabel("", UsbFileSystem.FreeDos));
         Assert.Equal(UsbBootableRules.Fat32MaxFileBytes, UsbBootableRules.MaxFileSize(UsbFileSystem.Fat32));
+        Assert.Equal(UsbBootableRules.Fat32MaxFileBytes, UsbBootableRules.MaxFileSize(UsbFileSystem.FreeDos));
         Assert.Equal(long.MaxValue, UsbBootableRules.MaxFileSize(UsbFileSystem.Ntfs));
     }
 
@@ -83,6 +89,12 @@ public class UsbBootableTests
         var drive = Drive(size: 8L * 1024 * 1024);
         var format = new UsbWriteRequest { DiskNumber = 3, DiskSizeBytes = drive.SizeBytes, Mode = UsbWriteMode.FormatOnly, VolumeLabel = "USB" };
         Assert.Null(UsbBootableRules.ValidateRequest(format));
+        Assert.Null(UsbBootableRules.ValidateRequest(new UsbWriteRequest { DiskNumber = 3, Mode = UsbWriteMode.FormatOnly, FileSystem = UsbFileSystem.FreeDos, PartitionScheme = UsbPartitionScheme.Mbr, VolumeLabel = "" }));
+        Assert.Contains("FreeDOS requires", UsbBootableRules.ValidateRequest(new UsbWriteRequest { DiskNumber = 3, Mode = UsbWriteMode.FormatOnly, FileSystem = UsbFileSystem.FreeDos, PartitionScheme = UsbPartitionScheme.Gpt, VolumeLabel = "" })!, StringComparison.OrdinalIgnoreCase);
+        // DD mode ignores file-system/partition options, so FreeDOS + GPT is harmless there.
+        var ddImage = dir.Combine("freedos.img");
+        File.WriteAllBytes(ddImage, new byte[1024]);
+        Assert.Null(UsbBootableRules.ValidateRequest(new UsbWriteRequest { DiskNumber = 3, DiskSizeBytes = drive.SizeBytes, ImagePath = ddImage, Mode = UsbWriteMode.DdImage, FileSystem = UsbFileSystem.FreeDos, PartitionScheme = UsbPartitionScheme.Gpt }));
 
         var rawPath = dir.Combine("image.img");
         File.WriteAllBytes(rawPath, new byte[1024 * 1024]);
@@ -150,6 +162,19 @@ public class UsbBootableTests
         Assert.Contains("New-Partition", format);
         Assert.Contains("Format-Volume", format);
         Assert.Contains("if ($scheme -eq 'MBR')", format); // active flag only for MBR partitions
+
+        var freeDos = UsbBootableEngine.BuildFormatScript(new UsbWriteRequest
+        {
+            DiskNumber = 9,
+            DiskSizeBytes = 32L * 1024 * 1024 * 1024,
+            Mode = UsbWriteMode.FormatOnly,
+            PartitionScheme = UsbPartitionScheme.Mbr,
+            FileSystem = UsbFileSystem.FreeDos,
+            VolumeLabel = "",
+        });
+        Assert.Contains("$scheme = 'MBR'", freeDos);
+        Assert.Contains("$fs = 'FAT32'", freeDos); // FreeDOS uses FAT32 under the hood
+        Assert.Contains("$label = 'FREEDOS'", freeDos);
 
         var mount = UsbBootableEngine.BuildMountIsoScript(request.ImagePath);
         Assert.Contains(@"'C:\O''Brien\setup.iso'", mount);

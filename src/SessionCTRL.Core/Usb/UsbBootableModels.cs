@@ -20,6 +20,7 @@ public enum UsbFileSystem
     Fat32,
     Ntfs,
     ExFat,
+    FreeDos,
 }
 
 public enum UsbImageKind
@@ -100,6 +101,15 @@ public static class UsbBootableRules
         UsbFileSystem.Fat32 => "FAT32",
         UsbFileSystem.Ntfs => "NTFS",
         UsbFileSystem.ExFat => "exFAT",
+        UsbFileSystem.FreeDos => "FreeDOS (FAT32 compatible)",
+        _ => "FAT32",
+    };
+
+    /// <summary>The file system name passed to Windows Format-Volume. FreeDOS uses FAT32 under the hood.</summary>
+    public static string FormatVolumeFileSystemName(UsbFileSystem fs) => fs switch
+    {
+        UsbFileSystem.Ntfs => "NTFS",
+        UsbFileSystem.ExFat => "exFAT",
         _ => "FAT32",
     };
 
@@ -107,6 +117,7 @@ public static class UsbBootableRules
     {
         "NTFS" => UsbFileSystem.Ntfs,
         "EXFAT" => UsbFileSystem.ExFat,
+        "FREEDOS" or "FREE-DOS" or "DOS" => UsbFileSystem.FreeDos,
         _ => UsbFileSystem.Fat32,
     };
 
@@ -120,7 +131,7 @@ public static class UsbBootableRules
 
     public static int MaxLabelLength(UsbFileSystem fs) => fs == UsbFileSystem.Ntfs ? 32 : 11;
 
-    public static long MaxFileSize(UsbFileSystem fs) => fs == UsbFileSystem.Fat32 ? Fat32MaxFileBytes : long.MaxValue;
+    public static long MaxFileSize(UsbFileSystem fs) => fs is UsbFileSystem.Fat32 or UsbFileSystem.FreeDos ? Fat32MaxFileBytes : long.MaxValue;
 
     public static string FormatBytes(long bytes)
     {
@@ -135,7 +146,7 @@ public static class UsbBootableRules
     public static string NormalizeLabel(string? label, UsbFileSystem fs)
     {
         var clean = (label ?? "").Trim();
-        if (clean.Length == 0) clean = DefaultLabel;
+        if (clean.Length == 0) clean = fs == UsbFileSystem.FreeDos ? "FREEDOS" : DefaultLabel;
         var max = MaxLabelLength(fs);
         return clean.Length <= max ? clean : clean[..max].TrimEnd();
     }
@@ -172,6 +183,8 @@ public static class UsbBootableRules
         if (request.DiskNumber < 0) return "Choose a USB drive.";
         var labelError = ValidateLabel(request.VolumeLabel, request.FileSystem);
         if (labelError != null) return labelError;
+        if (request.FileSystem == UsbFileSystem.FreeDos && request.Mode != UsbWriteMode.DdImage && request.PartitionScheme != UsbPartitionScheme.Mbr)
+            return "FreeDOS requires the BIOS or UEFI (MBR) partition scheme.";
         if (request.Mode == UsbWriteMode.FormatOnly) return null;
         if (string.IsNullOrWhiteSpace(request.ImagePath) || !File.Exists(request.ImagePath))
             return "Choose an image file (.iso, .img, .bin, .raw, .dd, .wic).";

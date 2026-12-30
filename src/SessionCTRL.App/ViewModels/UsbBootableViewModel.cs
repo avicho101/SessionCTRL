@@ -50,6 +50,7 @@ public sealed partial class UsbBootableViewModel : TabViewModel
         FileSystems = new[]
         {
             new UsbFileSystemOption(UsbFileSystem.Fat32, "FAT32 (default; max file 4 GB)"),
+            new UsbFileSystemOption(UsbFileSystem.FreeDos, "FreeDOS (FAT32 compatible, 8.3 label)"),
             new UsbFileSystemOption(UsbFileSystem.Ntfs, "NTFS (large files, Windows)"),
             new UsbFileSystemOption(UsbFileSystem.ExFat, "exFAT (large files, cross-platform)"),
         };
@@ -93,6 +94,10 @@ public sealed partial class UsbBootableViewModel : TabViewModel
     public bool IsDdMode => SelectedMode?.Mode == UsbWriteMode.DdImage;
     public bool IsImageRequired => SelectedMode?.Mode != UsbWriteMode.FormatOnly;
     public string ModeHint => SelectedMode?.Description ?? "";
+    public bool IsFreeDos => SelectedFileSystem?.FileSystem == UsbFileSystem.FreeDos;
+    public string FileSystemHint => IsFreeDos
+        ? "FreeDOS uses FAT32 under the hood: SessionCTRL formats a FAT32 volume with a FreeDOS-style 11-character label and an active MBR partition. Use MBR (BIOS or UEFI), and provide the FreeDOS system files (KERNEL.SYS, COMMAND.COM) via an ISO image or raw image if you need a bootable FreeDOS disk."
+        : "";
     public string StartButtonText => SelectedMode?.Mode switch
     {
         UsbWriteMode.FormatOnly => "Format USB drive",
@@ -118,7 +123,14 @@ public sealed partial class UsbBootableViewModel : TabViewModel
         OnPropertyChanged(nameof(StartButtonText));
         Error = null;
     }
-    partial void OnSelectedFileSystemChanged(UsbFileSystemOption value) => Error = null;
+    partial void OnSelectedFileSystemChanged(UsbFileSystemOption value)
+    {
+        Error = null;
+        if (value.FileSystem == UsbFileSystem.FreeDos && SelectedScheme.Scheme != UsbPartitionScheme.Mbr)
+            SelectedScheme = Schemes[0];
+        OnPropertyChanged(nameof(IsFreeDos));
+        OnPropertyChanged(nameof(FileSystemHint));
+    }
     partial void OnQuickFormatChanged(bool value) => Error = null;
     partial void OnIsBusyChanged(bool value)
     {

@@ -100,6 +100,8 @@
                                      ToolTip="FAT32/exFAT labels up to 11 characters; NTFS up to 32"/>
                             <CheckBox Grid.Row="3" Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding QuickFormat}" Content="Quick format (faster; skips bad-sector check)" Margin="0,12,0,0"/>
                         </Grid>
+                        <TextBlock Text="{Binding FileSystemHint}" Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   Visibility="{Binding IsFreeDos, Converter={StaticResource BoolToVis}}"/>
                     </StackPanel>
                     <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,10,0,0"
                                Text="ISO mode extracts all files and marks an MBR partition active (UEFI + BIOS). FAT32 cannot store a single file larger than 4 GB - use NTFS or exFAT for large Windows images. DD mode writes the image raw, ignoring these format options. Full format can take a long time. Windows will show a UAC prompt and you can cancel while the operation runs."/>

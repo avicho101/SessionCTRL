@@ -286,7 +286,7 @@ Write-Output 'CLEARED'
     internal static string BuildFormatScript(UsbWriteRequest request)
     {
         var scheme = UsbBootableRules.PartitionSchemeName(request.PartitionScheme);
-        var fs = UsbBootableRules.FileSystemName(request.FileSystem);
+        var fs = UsbBootableRules.FormatVolumeFileSystemName(request.FileSystem);
         var label = UsbBootableRules.NormalizeLabel(request.VolumeLabel, request.FileSystem);
         var quick = request.QuickFormat ? "$true" : "$false";
         return DiskSafetyPreamble(request.DiskNumber) + "\n" + """
