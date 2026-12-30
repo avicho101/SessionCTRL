@@ -4,8 +4,8 @@
   <a href="https://github.com/avicho101/SessionCTRL/releases/latest"><img src="https://img.shields.io/github/v/release/avicho101/SessionCTRL?style=flat&amp;label=release&amp;labelColor=3f3f3f&amp;color=2ea44f" alt="release"></a>
   <a href="https://github.com/avicho101/SessionCTRL#2-build-from-source"><img src="https://img.shields.io/badge/engine-.NET%208-0078d4?style=flat&amp;labelColor=3f3f3f" alt="engine .NET 8"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea44f?style=flat&amp;labelColor=3f3f3f" alt="license MIT"></a>
-  <a href="https://github.com/sponsors/avicho101"><img src="https://img.shields.io/badge/%E2%99%A5%20Sponsor-e05daf?style=flat&amp;logo=githubsponsors&amp;logoColor=white" alt="Sponsor"></a>
-  <a href="https://www.buymeacoffee.com/avicho101"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-ffdd00?style=flat&amp;logo=buymeacoffee&amp;logoColor=000000" alt="Buy me a coffee"></a>
+  <a href="https://paypal.me/avicho101"><img src="https://img.shields.io/badge/%E2%99%A5%20Sponsor-e05daf?style=flat&amp;logo=paypal&amp;logoColor=white" alt="Sponsor via PayPal"></a>
+  <a href="https://paypal.me/avicho101"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-ffdd00?style=flat&amp;logo=paypal&amp;logoColor=003087" alt="Buy me a coffee via PayPal"></a>
 </p>
 
 SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**, **SSH** and **SFTP/SCP** sessions in one tabbed workspace, with built-in **PowerShell consoles**, a **rich text/code editor** (with Hebrew and RTL support), a **Chromium browser**, **archive management**, **network and Windows administration tools**, a **professional password vault** and visual **shortcuts**. Everything stays on your PC: no account, cloud service or telemetry, and secrets stay encrypted.
