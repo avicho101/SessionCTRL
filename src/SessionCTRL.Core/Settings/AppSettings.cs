@@ -40,6 +40,8 @@ public enum AppColorScheme
 }
 public enum UiDensity { Comfortable, Compact }
 public enum UiFontSize { Smaller, Normal, Larger, Largest }
+/// <summary>Which workspace shell is shown: the calm Simple UI or the full Advanced UI.</summary>
+public enum InterfaceMode { Simple, Advanced }
 
 public static class UiFontSizeExtensions
 {
@@ -121,8 +123,12 @@ public sealed class AppSettings
     [AppSetting("Appearance", "Accent color", "Accent used for selection, focus and primary actions (#RRGGBB). Empty uses the SessionCTRL brand blue.")]
     public string AccentColor { get; set; } = "";
 
+    [AppSetting("Appearance", "Interface mode", "Simple UI keeps only the essentials: a calm home, saved connections, quick actions and links, with one colourful button to open the full Advanced UI. Advanced UI is the complete workspace with every tool and panel.")]
+    public InterfaceMode UiMode { get; set; } = InterfaceMode.Simple;
+
     /// <summary>Brand design generation. Settings saved before the brand redesign (missing this value = 0) are
-    /// migrated once to the new Standard brand palette, the Start page as startup view, and generation 3.</summary>
+    /// migrated once to the new Standard brand palette, the Start page as startup view, and generation 3.
+    /// Generation 4 adds UiMode: fresh installations start in Simple UI, existing installations keep Advanced UI.</summary>
     public int? DesignVersion { get; set; }
 
     [AppSetting("Appearance", "Density", "Comfortable spacing or a compact layout that fits more sessions.")]

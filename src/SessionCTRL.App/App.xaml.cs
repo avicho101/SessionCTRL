@@ -172,6 +172,21 @@ public partial class App : Application
             }
             catch (Exception ex) { hub.Log.Warn("app", "Could not migrate appearance settings: " + ex.Message); }
         }
+        if (designVersion < 4)
+        {
+            // Existing installations keep the full Advanced UI they already know. Only fresh installations
+            // (saved with DesignVersion 4 and no settings yet) start in the new Simple UI.
+            try
+            {
+                hub.Settings.Update(s =>
+                {
+                    s.UiMode = InterfaceMode.Advanced;
+                    s.DesignVersion = 4;
+                });
+                hub.Log.Info("app", "Keeping Advanced UI for an existing installation; Simple UI is available in Settings > Appearance");
+            }
+            catch (Exception ex) { hub.Log.Warn("app", "Could not migrate interface mode: " + ex.Message); }
+        }
         hub.Settings.Changed += (_, _) => Dispatcher.BeginInvoke(() =>
         {
             hub.Log.Level = hub.Settings.Current.LogLevel;

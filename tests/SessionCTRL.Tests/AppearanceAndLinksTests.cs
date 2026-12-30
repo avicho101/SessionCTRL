@@ -20,6 +20,22 @@ public class AppearanceAndLinksTests
     }
 
     [Fact]
+    public void InterfaceModeDefaultsToSimpleAndRoundTrips()
+    {
+        var settings = new AppSettings();
+        Assert.Equal(InterfaceMode.Simple, settings.UiMode);
+        Assert.Contains(AppSettings.Properties, p => p.Name == nameof(AppSettings.UiMode));
+
+        var json = System.Text.Json.JsonSerializer.Serialize(new AppSettings { UiMode = InterfaceMode.Advanced }, SessionCTRL.Core.ImportExport.Json.Options);
+        var loaded = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json, SessionCTRL.Core.ImportExport.Json.Options)!;
+        Assert.Equal(InterfaceMode.Advanced, loaded.UiMode);
+
+        loaded.UiMode = (InterfaceMode)99;
+        loaded.Normalize();
+        Assert.Equal(InterfaceMode.Simple, loaded.UiMode);
+    }
+
+    [Fact]
     public void FontSizeSettingRoundTripsThroughJsonAndNormalizesInvalidValues()
     {
         using var env = new TestEnv();

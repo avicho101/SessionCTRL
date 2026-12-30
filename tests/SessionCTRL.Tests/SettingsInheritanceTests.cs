@@ -265,6 +265,14 @@ public class SettingsServiceTests
     }
 
     [Fact]
+    public void FreshInstallStartsInSimpleUiWithCurrentDesignGeneration()
+    {
+        using var env = new TestEnv();
+        Assert.Equal(InterfaceMode.Simple, env.Settings.Current.UiMode);
+        Assert.Equal(4, env.Settings.Current.DesignVersion);
+    }
+
+    [Fact]
     public void CorruptSettingsFallBackToDefaultsAndKeepTheBadCopy()
     {
         using var env = new TestEnv();

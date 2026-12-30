@@ -70,8 +70,7 @@ public partial class MainWindow : Window
         vm.Hub.Settings.Changed += (_, _) => Dispatcher.BeginInvoke(SyncTrayVisibility);
         vm.Templates.CollectionChanged += (_, _) => BuildTemplatesMenu();
 
-        ApplyExplorerLayout();
-        ApplyBottomLayout();
+        ApplyUiModeLayout();
         BuildTemplatesMenu();
 
         SourceInitialized += (_, _) => { EnableRoundedCorners(); HookWindowMessages(); };
@@ -95,6 +94,7 @@ public partial class MainWindow : Window
         {
             case nameof(MainViewModel.ExplorerVisible): ApplyExplorerLayout(); break;
             case nameof(MainViewModel.BottomPanelOpen): ApplyBottomLayout(); break;
+            case nameof(MainViewModel.IsSimpleUi): ApplyUiModeLayout(); break;
             case nameof(MainViewModel.QuickConnectHint):
             case nameof(MainViewModel.QuickConnectError):
             case nameof(MainViewModel.QuickSuggestionsOpen): UpdateQuickHint(); break;
@@ -103,9 +103,18 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ApplyUiModeLayout()
+    {
+        ApplyExplorerLayout();
+        ApplyBottomLayout();
+        if (!_vm.IsFullScreen)
+            StatusBar.Visibility = _vm.IsSimpleUi ? Visibility.Collapsed : Visibility.Visible;
+        Title = _vm.IsSimpleUi ? "SessionCTRL - Simple UI" : "SessionCTRL";
+    }
+
     private void ApplyExplorerLayout()
     {
-        var show = _vm.ExplorerVisible && !_vm.IsFullScreen;
+        var show = _vm.ExplorerVisible && !_vm.IsFullScreen && !_vm.IsSimpleUi;
         ExplorerColumn.Width = show ? new GridLength(Math.Clamp(_vm.ExplorerWidth, 200, 700)) : new GridLength(0);
         ExplorerPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         ExplorerSplitter.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
@@ -113,7 +122,8 @@ public partial class MainWindow : Window
 
     private void ApplyBottomLayout()
     {
-        BottomRow.Height = _vm.BottomPanelOpen && !_vm.IsFullScreen ? new GridLength(Math.Clamp(_vm.BottomPanelHeight, 120, 800)) : new GridLength(0);
+        var open = _vm.BottomPanelOpen && !_vm.IsFullScreen && !_vm.IsSimpleUi;
+        BottomRow.Height = open ? new GridLength(Math.Clamp(_vm.BottomPanelHeight, 120, 800)) : new GridLength(0);
     }
 
     private void OnExplorerSplitterDragged(object sender, DragCompletedEventArgs e)
@@ -356,7 +366,7 @@ public partial class MainWindow : Window
         else
         {
             TitleBar.Visibility = Visibility.Visible;
-            StatusBar.Visibility = Visibility.Visible;
+            StatusBar.Visibility = _vm.IsSimpleUi ? Visibility.Collapsed : Visibility.Visible;
             if (!_boundsBeforeFullScreen.IsEmpty)
             {
                 Left = _boundsBeforeFullScreen.Left; Top = _boundsBeforeFullScreen.Top;
@@ -563,6 +573,7 @@ public partial class MainWindow : Window
     private void OnOpenUsbBootable(object sender, RoutedEventArgs e) => _vm.OpenUsbBootable();
     private void OnOpenFolderSync(object sender, RoutedEventArgs e) => _vm.OpenFolderSyncToolCommand.Execute(null);
     private void OnOpenStart(object sender, RoutedEventArgs e) => RunCommand("open.start");
+    private void OnSwitchToSimpleUi(object sender, RoutedEventArgs e) => _vm.SwitchToSimpleUi();
     private void OnOpenTftp(object sender, RoutedEventArgs e) => RunCommand("open.tftp");
     private void OnOpenSmbCopy(object sender, RoutedEventArgs e) => RunCommand("open.smbcopy");
     private void OnOpenLogs(object sender, RoutedEventArgs e) => RunCommand("open.logs");

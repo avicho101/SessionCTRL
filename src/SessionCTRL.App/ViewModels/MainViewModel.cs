@@ -39,11 +39,13 @@ public sealed partial class MainViewModel : ObservableObject
     public MainViewModel(Hub hub)
     {
         Hub = hub;
+        UiMode = hub.Settings.Current.UiMode;
         Explorer = new ExplorerViewModel(hub);
         Transfers = new TransfersPanelViewModel(hub);
         Tunnels = new TunnelsPanelViewModel(this, hub);
         Activity = new ActivityPanelViewModel(hub);
         Broadcast = new BroadcastController(this, hub);
+        SimpleHome = new SimpleHomeViewModel(this, hub);
         Transfers.ShowRequested += (_, _) => ShowTransfers();
         Explorer.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ExplorerViewModel.SelectedNode)) UpdateDetails(); };
         hub.Store.Changed += (_, e) => Hub.OnUi(() =>
@@ -56,16 +58,18 @@ public sealed partial class MainViewModel : ObservableObject
         hub.Registry.Removed += (_, _) => Hub.OnUi(() => OnPropertyChanged(nameof(ActiveConnections)));
         hub.Transfers.JobFinished += (_, job) => Hub.OnUi(() => OnLongTransferFinished(job));
         hub.Lock.LockChanged += (_, locked) => Hub.OnUi(() => IsLocked = locked);
-        Tabs.CollectionChanged += (_, _) => { OnPropertyChanged(nameof(HasTabs)); Tunnels.Refresh(); RefreshTabCategoryFilters(); };
+        Tabs.CollectionChanged += (_, _) => { OnPropertyChanged(nameof(HasTabs)); OnPropertyChanged(nameof(ShowAdvancedEmpty)); Tunnels.Refresh(); RefreshTabCategoryFilters(); };
         RegisterCommands();
         hub.Commands.ApplyOverrides(hub.Settings.Current.Shortcuts);
         RefreshTemplates();
         RefreshSnippets();
         RefreshTabCategoryFilters();
         hub.Tray.MenuProvider = BuildTrayMenu;
+        hub.Settings.Changed += (_, _) => Hub.OnUi(SyncUiMode);
     }
 
     public Hub Hub { get; }
+    public SimpleHomeViewModel SimpleHome { get; }
     public ExplorerViewModel Explorer { get; }
     public TransfersPanelViewModel Transfers { get; }
     public TunnelsPanelViewModel Tunnels { get; }
@@ -80,6 +84,7 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<Snippet> Snippets { get; } = new();
     public ObservableCollection<DetailItem> Details { get; } = new();
 
+    [ObservableProperty] private InterfaceMode _uiMode;
     [ObservableProperty] private TabViewModel? _selectedTab;
     [ObservableProperty] private TabCategoryFilterOption? _selectedTabCategoryFilter;
     [ObservableProperty] private bool _explorerVisible = true;
@@ -103,6 +108,16 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string? _detailsIcon;
 
     public bool HasTabs => Tabs.Count > 0;
+    public bool HasSelectedTab => SelectedTab != null;
+    public bool IsSimpleUi => UiMode == InterfaceMode.Simple;
+    public bool IsAdvancedUi => !IsSimpleUi;
+    /// <summary>Simple UI home is shown when Simple UI is on and no tab is selected.</summary>
+    public bool ShowSimpleHome => IsSimpleUi && SelectedTab == null;
+    /// <summary>The classic empty-workspace welcome is only for Advanced UI; Simple UI shows its own home.</summary>
+    public bool ShowAdvancedEmpty => !HasTabs && IsAdvancedUi;
+    /// <summary>Details and bottom panels belong to Advanced UI; Simple UI keeps the workspace clean.</summary>
+    public bool ShowDetailsPanel => DetailsOpen && IsAdvancedUi;
+    public bool ShowBottomPanel => BottomPanelOpen && IsAdvancedUi;
     public int ActiveConnections => Hub.Registry.ActiveCount;
     public bool HasTemplates => Templates.Count > 0;
     public bool HasSnippets => Snippets.Count > 0;
@@ -126,6 +141,7 @@ public sealed partial class MainViewModel : ObservableObject
     public void RequestExit() => ExitRequested?.Invoke(this, EventArgs.Empty);
 
     private TerminalTabViewModel? _lastTerminal;
+    private TabViewModel? _lastSelectedTab;
     private bool _updatingTabCategory;
     private readonly List<ClosedTabSnapshot> _closedTabs = new();
     private const int MaxClosedTabHistory = 20;
@@ -199,11 +215,14 @@ public sealed partial class MainViewModel : ObservableObject
         if (newValue != null)
         {
             newValue.IsSelected = true;
+            _lastSelectedTab = newValue;
             if (newValue is TerminalTabViewModel t) _lastTerminal = t;
             if (newValue.Session is { } s) Explorer.Reselect(s.Id);
         }
         if (!_updatingTabCategory && newValue != null && SelectedTabCategoryFilter?.Category is { } active && newValue.Category != active)
             SelectTabCategory(null);
+        OnPropertyChanged(nameof(HasSelectedTab));
+        OnPropertyChanged(nameof(ShowSimpleHome));
         UpdateDetails();
     }
 
@@ -486,6 +505,8 @@ public sealed partial class MainViewModel : ObservableObject
         }
         c.Add("view.fullscreen", "Full screen", "View", "F11", ToggleFullScreen);
         c.Add("open.start", "Start page", "Open", null, OpenStartTab);
+        c.Add("ui.simple", "Switch to Simple UI", "View", null, SwitchToSimpleUi, () => IsAdvancedUi);
+        c.Add("ui.advanced", "Switch to Advanced UI", "View", null, SwitchToAdvancedUi, () => IsSimpleUi);
         c.Add("open.settings", "Settings", "Open", "Ctrl+OemComma", () => OpenSettings(null));
         c.Add("open.vault", "Vault: credentials, keys and known hosts", "Open", null, () => OpenVault("credentials", null));
         c.Add("open.keys", "SSH keys", "Open", null, () => OpenVault("keys", null));
@@ -537,6 +558,46 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand] private void ToggleExplorer() => ExplorerVisible = !ExplorerVisible;
     [RelayCommand] private void ToggleDetails() => DetailsOpen = !DetailsOpen;
     [RelayCommand] private void ToggleBottomPanel() => BottomPanelOpen = !BottomPanelOpen;
+    [RelayCommand] private void OpenSimpleHome() { if (IsSimpleUi) SelectedTab = null; }
+    [RelayCommand] private void UseAdvancedUi() => SwitchToAdvancedUi();
+    [RelayCommand] private void UseSimpleUi() => SwitchToSimpleUi();
+
+    /// <summary>Switches the whole window to the calm Simple UI. Open tabs stay open and are reachable from the tab strip.</summary>
+    public void SwitchToSimpleUi() => SetUiMode(InterfaceMode.Simple);
+    /// <summary>Switches the whole window to the complete Advanced UI.</summary>
+    public void SwitchToAdvancedUi() => SetUiMode(InterfaceMode.Advanced);
+
+    private void SetUiMode(InterfaceMode mode)
+    {
+        if (Hub.Settings.Current.UiMode != mode)
+            Hub.Settings.Update(s => s.UiMode = mode);
+        SyncUiMode();
+    }
+
+    /// <summary>Keeps the shell, layout and persisted setting in sync without recreating tabs or touching the user's data.</summary>
+    private void SyncUiMode()
+    {
+        var mode = Hub.Settings.Current.UiMode;
+        if (UiMode == mode) return;
+        var previous = UiMode;
+        UiMode = mode;
+        OnPropertyChanged(nameof(IsSimpleUi));
+        OnPropertyChanged(nameof(IsAdvancedUi));
+        OnPropertyChanged(nameof(ShowSimpleHome));
+        OnPropertyChanged(nameof(ShowAdvancedEmpty));
+        OnPropertyChanged(nameof(ShowDetailsPanel));
+        OnPropertyChanged(nameof(ShowBottomPanel));
+        if (mode == InterfaceMode.Simple)
+        {
+            // Land on the calm Simple Home; everything stays open behind the scenes in the tab strip.
+            if (previous == InterfaceMode.Advanced) SelectedTab = null;
+        }
+        else if (SelectedTab == null)
+        {
+            if (Tabs.Count == 0) OpenSingleton(() => new WelcomeViewModel(this, Hub));
+            else SelectedTab = _lastSelectedTab != null && Tabs.Contains(_lastSelectedTab) ? _lastSelectedTab : Tabs[0];
+        }
+    }
     [RelayCommand] private void ShowPanel(int index) { BottomTab = index; BottomPanelOpen = true; if (index == 2) Activity.Reload(); else if (index == 1) Tunnels.Refresh(); }
     [RelayCommand] private void OpenSettingsTab() => OpenSettings(null);
     [RelayCommand] private void OpenVaultTab() => OpenVault("credentials", null);
@@ -2159,7 +2220,8 @@ public sealed partial class MainViewModel : ObservableObject
                 }
             }
         }
-        if (Tabs.Count == 0) OpenSingleton(() => new WelcomeViewModel(this, Hub));
+        // Simple UI shows its own calm home instead of the classic Start tab.
+        if (Tabs.Count == 0 && IsAdvancedUi) OpenSingleton(() => new WelcomeViewModel(this, Hub));
     }
 
     public void SaveWorkspace()
@@ -2204,8 +2266,8 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex) { Hub.Log.Warn("workspace", "Could not save the workspace: " + ex.Message); }
     }
 
-    partial void OnBottomPanelOpenChanged(bool value) => SaveWorkspace();
-    partial void OnDetailsOpenChanged(bool value) => SaveWorkspace();
+    partial void OnBottomPanelOpenChanged(bool value) { OnPropertyChanged(nameof(ShowBottomPanel)); SaveWorkspace(); }
+    partial void OnDetailsOpenChanged(bool value) { OnPropertyChanged(nameof(ShowDetailsPanel)); SaveWorkspace(); }
 
     /// <summary>Asks before the window closes when connections or transfers are active. Returns false to cancel.</summary>
     public async Task<bool> ConfirmExitAsync()

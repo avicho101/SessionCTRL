@@ -89,6 +89,8 @@ public sealed partial class AppSettingRow : ObservableObject
         AppColorScheme.Monochrome => "Monochrome (black & white, dark)",
         AppColorScheme.Frost => "Frost (white, grey & light blue)",
         AppColorScheme.PureWhite => "Pure White (light)",
+        InterfaceMode.Simple => "Simple UI (calm and focused)",
+        InterfaceMode.Advanced => "Advanced UI (full workspace)",
         UiFontSize.Smaller => "Smaller (90%)",
         UiFontSize.Normal => "Normal (100%)",
         UiFontSize.Larger => "Larger (115%)",

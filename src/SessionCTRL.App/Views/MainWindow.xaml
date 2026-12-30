@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="clr-namespace:SessionCTRL.App.Controls"
         xmlns:vm="clr-namespace:SessionCTRL.App.ViewModels"
+        xmlns:views="clr-namespace:SessionCTRL.App.Views"
         xmlns:s="clr-namespace:SessionCTRL.App.Services"
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         Title="SessionCTRL" Width="1320" Height="820" MinWidth="900" MinHeight="560"
@@ -407,6 +408,14 @@
                                 <TextBlock Text="SessionCTRL" Style="{StaticResource Text.Brand}" FontSize="{DynamicResource Fs.15_5}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
+                        <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.AccentSoft}" BorderBrush="{DynamicResource Brush.Border}" Padding="9,4" Margin="2,0,8,0"
+                                Visibility="{Binding IsSimpleUi, Converter={StaticResource BoolToVis}}"
+                                ToolTip="Simple UI is on. Click the colourful Advanced UI button to see every tool and panel.">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="6" Height="6" Fill="{DynamicResource Brush.Accent}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="SIMPLE UI" FontSize="{DynamicResource Fs.9_5}" FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}"/>
+                            </StackPanel>
+                        </Border>
                         <Button x:Name="TitleDragHandle" Width="28" Height="32" Margin="2,0,4,0" Cursor="SizeAll" Focusable="False"
                                 WindowChrome.IsHitTestVisibleInChrome="True" PreviewMouseLeftButtonDown="OnTitleDragHandleMouseDown"
                                 ToolTip="Drag to move the window. Double-click to maximize or restore." AutomationProperties.Name="Drag to move window">
@@ -422,10 +431,13 @@
                             </Button.Template>
                             <c:IconView Data="{StaticResource Icon.Grip}" Width="16" Height="16" Foreground="{DynamicResource Brush.TextFaint}"/>
                         </Button>
-                        <Border Width="1" Height="20" Background="{DynamicResource Brush.Border}" Margin="2,0,8,0" VerticalAlignment="Center"/>
+                        <Border Width="1" Height="20" Background="{DynamicResource Brush.Border}" Margin="2,0,8,0" VerticalAlignment="Center"
+                                Visibility="{Binding IsAdvancedUi, Converter={StaticResource BoolToVis}}"/>
                         <c:IconButton Icon="{StaticResource Icon.Sidebar}" IconSize="18" Command="{Binding ToggleExplorerCommand}" WindowChrome.IsHitTestVisibleInChrome="True"
+                                      Visibility="{Binding IsAdvancedUi, Converter={StaticResource BoolToVis}}"
                                       ToolTip="Show or hide the session explorer (Ctrl+Shift+E)" AutomationProperties.Name="Toggle session explorer"/>
-                        <Button x:Name="NewButton" Style="{StaticResource Button.Primary}" WindowChrome.IsHitTestVisibleInChrome="True" Margin="8,0,0,0" Padding="12,4" MinHeight="32" Height="32" Click="OnNewMenu" ToolTip="Create a session or folder, or import" AutomationProperties.Name="New">
+                        <Button x:Name="NewButton" Style="{StaticResource Button.Primary}" WindowChrome.IsHitTestVisibleInChrome="True" Margin="8,0,0,0" Padding="12,4" MinHeight="32" Height="32" Click="OnNewMenu" ToolTip="Create a session or folder, or import" AutomationProperties.Name="New"
+                                Visibility="{Binding IsAdvancedUi, Converter={StaticResource BoolToVis}}">
                             <StackPanel Orientation="Horizontal">
                                 <c:IconView Data="{StaticResource Icon.Plus}" Width="12" Height="12" Margin="0,0,6,0"/>
                                 <TextBlock Text="New" VerticalAlignment="Center"/>
@@ -470,7 +482,8 @@
                     </StackPanel>
 
                     <!-- Quick connect -->
-                    <Grid Grid.Column="2" Width="540" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Grid Grid.Column="2" Width="540" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True"
+                          Visibility="{Binding IsAdvancedUi, Converter={StaticResource BoolToVis}}">
                         <TextBox x:Name="QuickConnectBox" Style="{StaticResource TextBox.Search}" Height="36" Padding="32,5,62,5" Background="{DynamicResource Brush.Surface}"
                                  c:Ui.Icon="{StaticResource Icon.Plug}"
                                  Text="{Binding QuickConnectText, UpdateSourceTrigger=PropertyChanged}" PreviewKeyDown="OnQuickConnectKey"
@@ -525,9 +538,11 @@
                                 <Button Style="{StaticResource Button.Link}" Content="Stop" Margin="8,0,0,0" Command="{Binding ToggleBroadcastCommand}"/>
                             </StackPanel>
                         </Border>
-                        <c:IconButton Icon="{StaticResource Icon.Command}" IconSize="18" Command="{Binding ShowPaletteCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Command palette (Ctrl+K)" AutomationProperties.Name="Command palette"/>
+                        <c:IconButton Icon="{StaticResource Icon.Command}" IconSize="18" Command="{Binding ShowPaletteCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Command palette (Ctrl+K)" AutomationProperties.Name="Command palette"
+                                      Visibility="{Binding IsAdvancedUi, Converter={StaticResource BoolToVis}}"/>
                         <!-- Tools and workspaces live in one menu so the title bar stays uncluttered and easy to drag. -->
                         <c:IconButton x:Name="ToolsButton" Icon="{StaticResource Icon.Template}" IconSize="17" WindowChrome.IsHitTestVisibleInChrome="True" Click="OnToolsMenu"
+                                      Visibility="{Binding IsAdvancedUi, Converter={StaticResource BoolToVis}}"
                                       ToolTip="Tools and workspaces: PowerShell, Services, AD-UserStatus, Ping monitor, Network tools, Folder sync, Browser, Text editor, Links and Shortcuts, Vault, Application logs and Archive manager" AutomationProperties.Name="Tools">
                             <c:IconButton.Content>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -551,11 +566,27 @@
                                     <MenuItem Header="Vault" Click="OnOpenVault" c:Ui.Icon="{StaticResource Icon.Key}" ToolTip="Credentials, keys and known hosts"/>
                                     <MenuItem Header="Application logs" Click="OnOpenLogs" c:Ui.Icon="{StaticResource Icon.Notes}" ToolTip="In-app application log viewer (redacted, live, sanitized export)"/>
                                     <MenuItem Header="Archive manager" Click="OnOpenArchiveManager" c:Ui.Icon="{StaticResource Icon.Archive}" ToolTip="Archive manager: create, open, extract, split and test archives (ZIP, 7z, RAR, TAR, GZ, XZ, Zstandard)"/>
+                                    <Separator/>
+                                    <MenuItem Header="Simple UI" Click="OnSwitchToSimpleUi" c:Ui.Icon="{StaticResource Icon.Home}" ToolTip="Switch to the calm Simple UI: a clean home, saved connections, links and quick actions"/>
                                 </ContextMenu>
                             </c:IconButton.ContextMenu>
                         </c:IconButton>
-                        <c:IconButton Icon="{StaticResource Icon.Home}" IconSize="18" Command="{Binding OpenStartTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Start page (Home)" AutomationProperties.Name="Start page"/>
-                        <c:IconButton Icon="{StaticResource Icon.Settings}" IconSize="18" Command="{Binding OpenSettingsTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Settings (Ctrl+,)" AutomationProperties.Name="Settings" Margin="0,0,8,0"/>
+                        <c:IconButton Icon="{StaticResource Icon.Home}" IconSize="18" Command="{Binding OpenStartTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Start page (Home)" AutomationProperties.Name="Start page"
+                                      Visibility="{Binding IsAdvancedUi, Converter={StaticResource BoolToVis}}"/>
+                        <c:IconButton Icon="{StaticResource Icon.Settings}" IconSize="18" Command="{Binding OpenSettingsTabCommand}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Settings (Ctrl+,)" AutomationProperties.Name="Settings" Margin="0,0,8,0"
+                                      Visibility="{Binding IsAdvancedUi, Converter={StaticResource BoolToVis}}"/>
+                        <!-- The big, colourful Simple UI -> Advanced UI button -->
+                        <Button x:Name="AdvancedUiButton" Style="{StaticResource Button.AdvancedSwitch}" Command="{Binding UseAdvancedUiCommand}"
+                                WindowChrome.IsHitTestVisibleInChrome="True" Height="38" Margin="0,0,8,0"
+                                ToolTip="Switch to Advanced UI - the full workspace with every tool, panel and workspace"
+                                AutomationProperties.Name="Switch to Advanced UI"
+                                Visibility="{Binding IsSimpleUi, Converter={StaticResource BoolToVis}}">
+                            <StackPanel Orientation="Horizontal">
+                                <c:IconView Data="{StaticResource Icon.Sparkle}" Width="16" Height="16" Foreground="White" Margin="0,0,8,0"/>
+                                <TextBlock Text="Advanced UI" Foreground="White" FontWeight="Bold" FontSize="{DynamicResource Fs.13}" VerticalAlignment="Center"/>
+                                <c:IconView Data="{StaticResource Icon.ArrowRight}" Width="13" Height="13" Foreground="White" Margin="9,0,0,0"/>
+                            </StackPanel>
+                        </Button>
                         <Border Width="1" Height="22" Background="{DynamicResource Brush.Border}" Margin="4,0,6,0" VerticalAlignment="Center"/>
                         <Button Style="{StaticResource ChromeButton}" Click="OnMinimize" ToolTip="Minimize" AutomationProperties.Name="Minimize">
                             <c:IconView Data="{StaticResource Icon.WinMinimize}" Width="18" Height="18" StrokeThickness="1.55"/>
@@ -810,7 +841,16 @@
                             <c:IconButton DockPanel.Dock="Right" Icon="{StaticResource Icon.Refresh}" IconSize="13" Click="OnTabReopenClosed" ToolTip="Reopen closed tab (Ctrl+Shift+T)" AutomationProperties.Name="Reopen closed tab"
                                           IsEnabled="{Binding CanReopenClosedTab}" Margin="2,0,0,0" Width="24" Height="24" MinHeight="24" Padding="0" VerticalAlignment="Center"/>
                             <c:IconButton DockPanel.Dock="Right" Icon="{StaticResource Icon.More}" IconSize="14" Click="OnTabListMenu" ToolTip="All open tabs" AutomationProperties.Name="All open tabs" Margin="2,0,8,0" Width="24" Height="24" MinHeight="24" Padding="0" VerticalAlignment="Center"/>
+                            <Button DockPanel.Dock="Left" Style="{StaticResource Button.Ghost}" Command="{Binding OpenSimpleHomeCommand}"
+                                    Visibility="{Binding IsSimpleUi, Converter={StaticResource BoolToVis}}"
+                                    Margin="8,0,4,0" Padding="10,4" ToolTip="Back to Simple Home" AutomationProperties.Name="Simple Home">
+                                <StackPanel Orientation="Horizontal">
+                                    <c:IconView Data="{StaticResource Icon.Home}" Width="13" Height="13" Margin="0,0,6,0"/>
+                                    <TextBlock Text="Home" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                             <ComboBox DockPanel.Dock="Left" Width="184" Height="28" MinHeight="28" Margin="8,0,4,0" VerticalAlignment="Center" Padding="9,0,6,0"
+                                      Visibility="{Binding IsAdvancedUi, Converter={StaticResource BoolToVis}}"
                                       ItemsSource="{Binding TabCategoryFilters}" SelectedItem="{Binding SelectedTabCategoryFilter}" DisplayMemberPath="Label"
                                       AutomationProperties.Name="Tab category filter"
                                       ToolTip="Filter the tab strip by category: RDP sessions, SSH / SCP sessions, web pages or tools"/>
@@ -892,7 +932,8 @@
                     </Border>
 
                     <!-- Tab content: every view stays alive; only the selected one is visible -->
-                    <c:TabsHost Grid.Row="1" x:Name="TabsHost" ItemsSource="{Binding Tabs}" Focusable="False">
+                    <c:TabsHost Grid.Row="1" x:Name="TabsHost" ItemsSource="{Binding Tabs}" Focusable="False"
+                                Visibility="{Binding HasSelectedTab, Converter={StaticResource BoolToVis}}">
                         <c:TabsHost.ItemsPanel><ItemsPanelTemplate><Grid/></ItemsPanelTemplate></c:TabsHost.ItemsPanel>
                         <c:TabsHost.ItemContainerStyle>
                             <Style TargetType="ContentPresenter">
@@ -904,8 +945,12 @@
                         </c:TabsHost.ItemContainerStyle>
                     </c:TabsHost>
 
-                    <!-- No tabs -->
-                    <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="480" Visibility="{Binding HasTabs, Converter={StaticResource BoolToVisInv}}">
+                    <!-- Simple UI home: calm launcher, saved connections and quick actions -->
+                    <views:SimpleHomeView Grid.Row="1" x:Name="SimpleHomeView" DataContext="{Binding SimpleHome}"
+                                          Visibility="{Binding DataContext.ShowSimpleHome, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"/>
+
+                    <!-- No tabs (Advanced UI only) -->
+                    <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="480" Visibility="{Binding ShowAdvancedEmpty, Converter={StaticResource BoolToVis}}">
                         <Image Source="/Assets/LogoMark.png" Width="88" Height="88" HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="SessionCTRL"/>
                         <TextBlock Text="Welcome to SessionCTRL" Style="{StaticResource Text.Brand}" FontSize="{DynamicResource Fs.24}" HorizontalAlignment="Center" Margin="0,16,0,6"/>
                         <TextBlock Style="{StaticResource Text.Muted}" TextWrapping="Wrap" TextAlignment="Center"
@@ -917,10 +962,10 @@
                     </StackPanel>
 
                     <GridSplitter Grid.Row="2" x:Name="BottomSplitter" Height="4" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" Background="{DynamicResource Brush.Border}"
-                                  Visibility="{Binding BottomPanelOpen, Converter={StaticResource BoolToVis}}" DragCompleted="OnBottomSplitterDragged" AutomationProperties.Name="Resize bottom panel"/>
+                                  Visibility="{Binding ShowBottomPanel, Converter={StaticResource BoolToVis}}" DragCompleted="OnBottomSplitterDragged" AutomationProperties.Name="Resize bottom panel"/>
 
                     <!-- Bottom panel -->
-                    <Border Grid.Row="3" x:Name="BottomPanel" Background="{DynamicResource Brush.Surface}" Visibility="{Binding BottomPanelOpen, Converter={StaticResource BoolToVis}}">
+                    <Border Grid.Row="3" x:Name="BottomPanel" Background="{DynamicResource Brush.Surface}" Visibility="{Binding ShowBottomPanel, Converter={StaticResource BoolToVis}}">
                         <Grid>
                             <c:IconButton Icon="{StaticResource Icon.Close}" IconSize="11" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,6,0" Panel.ZIndex="1"
                                           Command="{Binding ToggleBottomPanelCommand}" ToolTip="Hide panel (Ctrl+J)" AutomationProperties.Name="Hide panel"/>
@@ -1147,7 +1192,7 @@
 
                 <!-- Details panel -->
                 <Border Grid.Column="3" x:Name="DetailsPanel" Width="290" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1,0,0,0"
-                        Visibility="{Binding DetailsOpen, Converter={StaticResource BoolToVis}}">
+                        Visibility="{Binding ShowDetailsPanel, Converter={StaticResource BoolToVis}}">
                     <DockPanel Margin="14,12,10,12">
                         <DockPanel DockPanel.Dock="Top">
                             <c:IconButton DockPanel.Dock="Right" Icon="{StaticResource Icon.Close}" IconSize="11" Command="{Binding ToggleDetailsCommand}" ToolTip="Hide details (Ctrl+Shift+I)" AutomationProperties.Name="Hide details"/>

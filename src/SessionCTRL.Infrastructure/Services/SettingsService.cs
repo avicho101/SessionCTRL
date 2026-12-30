@@ -31,7 +31,7 @@ public sealed class SettingsService
     public void Load()
     {
         var json = _store.GetState(SettingsKey);
-        if (json == null) { _current = new AppSettings().Normalize(); return; }
+        if (json == null) { _current = new AppSettings { DesignVersion = 4 }.Normalize(); return; }
         try
         {
             _current = (JsonSerializer.Deserialize<AppSettings>(json, Json.Options) ?? new AppSettings()).Normalize();
@@ -39,7 +39,7 @@ public sealed class SettingsService
         catch (JsonException ex)
         {
             _store.SetState(SettingsKey + ".corrupt-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss"), json);
-            _current = new AppSettings().Normalize();
+            _current = new AppSettings { DesignVersion = 4 }.Normalize();
             LoadProblem = "Your settings could not be read and were reset to defaults. (" + ex.Message + ")";
         }
     }
@@ -61,7 +61,7 @@ public sealed class SettingsService
 
     public static AppSettings Clone(AppSettings s) => JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(s, Json.Options), Json.Options)!;
 
-    public void ResetAll() => Save(new AppSettings().Normalize());
+    public void ResetAll() => Save(new AppSettings { DesignVersion = 4 }.Normalize());
 
     public SettingsBag Resolve(Session session) => Resolver.Resolve(session);
 
