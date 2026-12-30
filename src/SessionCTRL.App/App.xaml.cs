@@ -30,6 +30,13 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Elevated USB helper: started with "runas" only to run one format / ISO copy / DD write behind a
+        // random local named pipe for the main SessionCTRL window. It creates no window and exits when done.
+        if (TryRunUsbHelper(e.Args, out var usbExit))
+        {
+            Shutdown(usbExit);
+            return;
+        }
         // Elevated embedded PowerShell: this process was started with "runas" only to host a ConPTY behind a
         // named pipe for the main SessionCTRL window. It creates no window and exits when the tab closes.
         if (TryRunElevatedPtyHost(e.Args, out var helperExit))
@@ -269,6 +276,17 @@ public partial class App : Application
             }
         }
         catch (Exception ex) { log?.Warn("archives", "Could not sync File Explorer integration: " + ex.Message); }
+    }
+
+    private static bool TryRunUsbHelper(string[] args, out int exitCode)
+    {
+        exitCode = 1;
+        var i = Array.FindIndex(args, a => string.Equals(a, "--usb-helper", StringComparison.OrdinalIgnoreCase));
+        if (i < 0) return false;
+        if (i + 1 >= args.Length) return true;
+        try { exitCode = Infrastructure.Usb.UsbBootableHelperHost.Run(args[i + 1]); }
+        catch (Exception) { exitCode = 1; }
+        return true;
     }
 
     private static bool TryRunElevatedPtyHost(string[] args, out int exitCode)

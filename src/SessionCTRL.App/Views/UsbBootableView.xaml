@@ -1,0 +1,129 @@
+<UserControl x:Class="SessionCTRL.App.Views.UsbBootableView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:SessionCTRL.App.Controls">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource Brush.Window}" Focusable="False">
+        <StackPanel MaxWidth="1000" Margin="36,28,36,30">
+            <!-- Header -->
+            <DockPanel>
+                <c:IconView Data="{StaticResource Icon.Drive}" Width="34" Height="34" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="USB bootable media" Style="{StaticResource Text.Title}"/>
+                    <TextBlock Text="Create bootable USB drives from ISO or disk images, or format a USB drive (Rufus-style). Only removable USB disks are shown and accepted; internal/system disks are always refused." Style="{StaticResource Text.Muted}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Notices -->
+            <Border CornerRadius="8" Padding="12,8" Margin="0,14,0,0" Background="{DynamicResource Brush.AccentSoft}" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelCommand}" Margin="10,0,0,0" Padding="10,3" MinHeight="26"/>
+                    <TextBlock Text="{Binding ProgressText}" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                </DockPanel>
+            </Border>
+            <Border CornerRadius="8" Padding="12,8" Margin="0,14,0,0" Background="{DynamicResource Brush.SuccessSoft}" Visibility="{Binding StatusText, Converter={StaticResource NullToVis}}">
+                <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+            </Border>
+            <Border CornerRadius="8" Padding="12,8" Margin="0,14,0,0" Background="{DynamicResource Brush.DangerSoft}" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="{Binding Error}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+            </Border>
+
+            <!-- Device -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0" Padding="18,14">
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Command="{Binding RefreshDrivesCommand}" Margin="8,0,0,0" AutomationProperties.Name="Refresh USB drives">
+                            <StackPanel Orientation="Horizontal"><c:IconView Data="{StaticResource Icon.Refresh}" Width="12" Height="12" Margin="0,0,6,0"/><TextBlock Text="Refresh"/></StackPanel>
+                        </Button>
+                        <TextBlock Text="Device" Style="{StaticResource Text.Subtitle}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <ComboBox ItemsSource="{Binding Drives}" SelectedItem="{Binding SelectedDrive}" DisplayMemberPath="Title" Margin="0,10,0,0" IsEnabled="{Binding IsIdle}"
+                              AutomationProperties.Name="USB drive" ToolTip="Only non-system USB/removable disks are listed"/>
+                    <TextBlock Text="{Binding SelectedDrive.Detail}" Style="{StaticResource Text.Small}" Margin="0,6,0,0" Visibility="{Binding SelectedDrive, Converter={StaticResource NullToVis}}"/>
+                    <TextBlock Text="{Binding DrivesSummary}" Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    <Border CornerRadius="7" Padding="10,7" Margin="0,10,0,0" Background="{DynamicResource Brush.WarningSoft}">
+                        <TextBlock Text="DANGER: everything on the selected USB drive will be permanently erased. Check the drive model and capacity carefully." TextWrapping="Wrap" FontWeight="SemiBold"/>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Boot selection -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="18,14">
+                <StackPanel>
+                    <TextBlock Text="Boot selection" Style="{StaticResource Text.Subtitle}"/>
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" Text="{Binding ImagePath, UpdateSourceTrigger=PropertyChanged}" c:Ui.Placeholder="ISO or raw disk image (.iso, .img, .bin, .raw)"
+                                 AutomationProperties.Name="Image file" IsEnabled="{Binding IsIdle}"/>
+                        <Button Grid.Column="1" Content="Browse..." Command="{Binding BrowseImageCommand}" Margin="8,0,0,0" IsEnabled="{Binding IsIdle}" AutomationProperties.Name="Browse image"/>
+                        <Button Grid.Column="2" Content="Clear" Command="{Binding ClearImageCommand}" Margin="8,0,0,0" IsEnabled="{Binding IsIdle}" AutomationProperties.Name="Clear image"/>
+                    </Grid>
+                    <TextBlock Text="{Binding ImageInfoText}" Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Write mode" Style="{StaticResource Text.Label}" VerticalAlignment="Center"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode}" DisplayMemberPath="Label" IsEnabled="{Binding IsIdle}"
+                                  AutomationProperties.Name="USB write mode"/>
+                    </Grid>
+                    <TextBlock Text="{Binding ModeHint}" Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="150,6,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Format options -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="18,14">
+                <StackPanel>
+                    <TextBlock Text="Partition and format" Style="{StaticResource Text.Subtitle}"/>
+                    <StackPanel IsEnabled="{Binding FormattingEditable}">
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="Target system" Style="{StaticResource Text.Label}" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Schemes}" SelectedItem="{Binding SelectedScheme}" DisplayMemberPath="Label" AutomationProperties.Name="Partition scheme"/>
+                            <TextBlock Grid.Row="1" Text="File system" Style="{StaticResource Text.Label}" VerticalAlignment="Center" Margin="0,8,0,0"/>
+                            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding FileSystems}" SelectedItem="{Binding SelectedFileSystem}" DisplayMemberPath="Label" Margin="0,8,0,0" AutomationProperties.Name="File system"/>
+                            <TextBlock Grid.Row="2" Text="Volume label" Style="{StaticResource Text.Label}" VerticalAlignment="Center" Margin="0,8,0,0"/>
+                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding VolumeLabel, UpdateSourceTrigger=PropertyChanged}" Margin="0,8,0,0" MaxLength="32" AutomationProperties.Name="Volume label"
+                                     ToolTip="FAT32/exFAT labels up to 11 characters; NTFS up to 32"/>
+                            <CheckBox Grid.Row="3" Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding QuickFormat}" Content="Quick format (faster; skips bad-sector check)" Margin="0,12,0,0"/>
+                        </Grid>
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,10,0,0"
+                               Text="ISO mode extracts all files and marks an MBR partition active (UEFI + BIOS). FAT32 cannot store a single file larger than 4 GB - use NTFS or exFAT for large Windows images. DD mode writes the image raw, ignoring these format options. Full format can take a long time. Windows will show a UAC prompt and you can cancel while the operation runs."/>
+                </StackPanel>
+            </Border>
+
+            <!-- Action / progress -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="18,14">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Button Style="{StaticResource Button.Primary}" Command="{Binding StartCommand}" MinWidth="190" AutomationProperties.Name="Start USB operation">
+                            <StackPanel Orientation="Horizontal">
+                                <c:IconView Data="{StaticResource Icon.Drive}" Width="13" Height="13" Margin="0,0,8,0"/>
+                                <TextBlock Text="{Binding StartButtonText}"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Content="Cancel" Command="{Binding CancelCommand}" Margin="8,0,0,0" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
+                        <TextBlock Text="{Binding ProgressText}" Style="{StaticResource Text.Muted}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                    <ProgressBar Height="8" Margin="0,12,0,0" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
+                    <ListBox ItemsSource="{Binding LogLines}" MaxHeight="130" Margin="0,10,0,0" BorderThickness="0" Background="{DynamicResource Brush.SurfaceAlt}" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.11_5}"
+                             AutomationProperties.Name="USB operation log" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

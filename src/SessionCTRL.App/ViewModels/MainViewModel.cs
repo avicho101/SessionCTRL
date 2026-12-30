@@ -514,6 +514,7 @@ public sealed partial class MainViewModel : ObservableObject
             () => { if (SelectedTab is BrowserTabViewModel b) b.OpenExternalCommand.Execute(null); },
             () => SelectedTab is BrowserTabViewModel { CanOpenExternal: true });
         c.Add("open.logs", "Application logs (errors, warnings, remote Windows transports)", "Open", null, () => OpenLogs());
+        c.Add("open.usb", "USB bootable media (Rufus-style): create bootable USB from ISO/DD image or format a USB drive", "Open", null, () => OpenUsbBootable());
         c.Add("open.archive", "Archive manager: create, open, extract, split and test archives (ZIP, 7z, RAR, TAR, GZ)", "Open", null, () => OpenArchiveManager());
         c.Add("archive.open", "Archive manager: open an archive…", "Archives", null, () => Hub.Fire(OpenArchiveFromDialogAsync));
         c.Add("archive.new", "Archive manager: new archive…", "Archives", null, () => { var tab = OpenArchiveManager(); tab.NewArchiveCommand.Execute(null); });
@@ -541,6 +542,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand] private void OpenVaultTab() => OpenVault("credentials", null);
     [RelayCommand] public void OpenTftp() => OpenSingleton(() => new TftpViewModel(Hub));
     [RelayCommand] public void OpenSmbCopy() => OpenSingleton(() => new SmbCopyViewModel(Hub));
+    public UsbBootableViewModel OpenUsbBootable() => OpenSingleton(() => new UsbBootableViewModel(Hub));
     /// <summary>Opens (or focuses) the application log viewer tab.</summary>
     public LogsViewModel OpenLogs() => OpenSingleton(() => new LogsViewModel(Hub));
 
@@ -1589,6 +1591,7 @@ public sealed partial class MainViewModel : ObservableObject
         AdUserStatusViewModel => "aduser",
         PingViewModel => "ping",
         NetworkToolsViewModel => "nettools",
+        UsbBootableViewModel => "usb",
         ShortcutsViewModel => "shortcuts",
         LogsViewModel => "logs",
         ArchiveManagerViewModel => "archive",
@@ -1687,6 +1690,7 @@ public sealed partial class MainViewModel : ObservableObject
             case "aduser": OpenAdUserStatus(); break;
             case "ping": OpenPing(); break;
             case "nettools": OpenNetworkTools(); break;
+            case "usb": OpenUsbBootable(); break;
             case "shortcuts": OpenShortcuts(); break;
             case "logs": OpenLogs(); break;
             case "archive": OpenArchiveManager(); break;

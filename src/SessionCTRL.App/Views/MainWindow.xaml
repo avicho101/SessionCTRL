@@ -444,6 +444,7 @@
                                     <MenuItem Header="AD-UserStatus" Click="OnOpenAdUserStatus" c:Ui.Icon="{StaticResource Icon.AdUser}" ToolTip="Active Directory account inspector: lockout, password expiry, disabled users, sessions and domain-wide issue scans"/>
                                     <MenuItem Header="Ping monitor" Click="OnOpenPing" c:Ui.Icon="{StaticResource Icon.Ping}"/>
                                     <MenuItem Header="Network tools" Click="OnOpenNetworkTools" c:Ui.Icon="{StaticResource Icon.Globe}" ToolTip="Ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN in one diagnostics page"/>
+                                    <MenuItem Header="USB bootable media" Click="OnOpenUsbBootable" c:Ui.Icon="{StaticResource Icon.Drive}" ToolTip="Rufus-style USB tool: create bootable USB from ISO/DD image or format a USB drive"/>
                                     <MenuItem Header="Folder sync / mirror…" Click="OnOpenFolderSync" c:Ui.Icon="{StaticResource Icon.Transfer}" ToolTip="Copy new and changed files one way between a local folder and a server folder; preview first, optional mirror deletes"/>
                                     <MenuItem Header="Links and Shortcuts" Click="OnOpenShortcuts" c:Ui.Icon="{StaticResource Icon.Bookmark}"/>
                                     <MenuItem Header="Browser tab" Click="OnOpenBrowser" c:Ui.Icon="{StaticResource Icon.Globe}" ToolTip="Open the built-in Chromium browser as a new tab; saved SessionCTRL logins can fill matching sign-in pages"/>
@@ -541,6 +542,7 @@
                                     <MenuItem Header="AD-UserStatus" Click="OnOpenAdUserStatus" c:Ui.Icon="{StaticResource Icon.AdUser}" ToolTip="Active Directory account inspector: lockout, password expiry, disabled users, sessions and domain-wide issue scans"/>
                                     <MenuItem Header="Ping monitor" Click="OnOpenPing" c:Ui.Icon="{StaticResource Icon.Ping}"/>
                                     <MenuItem Header="Network tools" Click="OnOpenNetworkTools" c:Ui.Icon="{StaticResource Icon.Globe}" ToolTip="Ping, traceroute, TCP port check, DNS lookup and Wake-on-LAN in one diagnostics page"/>
+                                    <MenuItem Header="USB bootable media" Click="OnOpenUsbBootable" c:Ui.Icon="{StaticResource Icon.Drive}" ToolTip="Rufus-style USB tool: create bootable USB from ISO/DD image or format a USB drive"/>
                                     <Separator/>
                                     <MenuItem Header="Folder sync / mirror…" Click="OnOpenFolderSync" c:Ui.Icon="{StaticResource Icon.Transfer}" ToolTip="Copy new and changed files one way between a local folder and a server folder; preview first, optional mirror deletes"/>
                                     <MenuItem Header="Browser" Click="OnOpenBrowser" c:Ui.Icon="{StaticResource Icon.Globe}" ToolTip="Built-in Chromium browser with tabs and saved SessionCTRL logins"/>

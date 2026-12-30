@@ -46,6 +46,32 @@
             <Setter Property="Margin" Value="0,10,0,2"/>
             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
         </Style>
+        <Style x:Key="MainSectionTab" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource Brush.Surface}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="16,9"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="11" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.SurfaceAlt}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Text}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Brush.Pressed}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="ShortcutPill" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource Brush.Surface}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}"/>
@@ -94,14 +120,56 @@
                 </Grid>
             </Border>
 
+            <!-- Main page split: Sessions vs Tools -->
+            <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
+                <Button Command="{Binding ShowSessionsCommand}" AutomationProperties.Name="Show sessions on start page">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource MainSectionTab}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSessionsSection}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <StackPanel Orientation="Horizontal">
+                        <c:IconView Data="{StaticResource Icon.Plug}" Width="15" Height="15" Margin="0,0,8,0"/>
+                        <TextBlock Text="Sessions" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding ShowToolsCommand}" AutomationProperties.Name="Show tools on start page">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource MainSectionTab}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsToolsSection}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <StackPanel Orientation="Horizontal">
+                        <c:IconView Data="{StaticResource Icon.Template}" Width="15" Height="15" Margin="0,0,8,0"/>
+                        <TextBlock Text="Tools" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <TextBlock Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="10,0,0,0"
+                           Text="Sessions: connect and manage your saved hosts.  Tools: local utilities and workspaces."/>
+            </StackPanel>
+
             <!-- Primary actions -->
-            <DockPanel Margin="2,24,2,10">
+            <DockPanel Margin="2,24,2,10" Visibility="{Binding IsSessionsSection, Converter={StaticResource BoolToVis}}">
                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource Text.Small}" VerticalAlignment="Bottom" Margin="0,0,2,0">
                     <Run Text="Your workspace  ·  "/><Run Text="{Binding SessionCount, Mode=OneWay}"/><Run Text=" saved sessions  ·  "/><Run Text="{Binding FolderCount, Mode=OneWay}"/><Run Text=" folders"/>
                 </TextBlock>
                 <TextBlock Text="GET STARTED" Style="{StaticResource Text.Section}" Margin="0,0,0,0" VerticalAlignment="Bottom"/>
             </DockPanel>
-            <WrapPanel>
+            <WrapPanel Visibility="{Binding IsSessionsSection, Converter={StaticResource BoolToVis}}">
                 <Button Style="{StaticResource ActionCard}" Command="{Binding QuickConnectCommand}" AutomationProperties.Name="Quick connect">
                     <StackPanel>
                         <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Plug}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
@@ -133,8 +201,8 @@
             </WrapPanel>
 
             <!-- Tools -->
-            <TextBlock Text="TOOLS &amp; WORKSPACE" Style="{StaticResource Text.Section}" Margin="2,18,0,10"/>
-            <WrapPanel>
+            <TextBlock Text="TOOLS &amp; WORKSPACE" Style="{StaticResource Text.Section}" Margin="2,18,0,10" Visibility="{Binding IsToolsSection, Converter={StaticResource BoolToVis}}"/>
+            <WrapPanel Visibility="{Binding IsToolsSection, Converter={StaticResource BoolToVis}}">
                 <Button Style="{StaticResource ActionCard}" Command="{Binding OpenPowerShellCommand}" AutomationProperties.Name="PowerShell sessions">
                     <StackPanel>
                         <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.PowerShell}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
@@ -191,6 +259,13 @@
                         <TextBlock Text="Serve a folder to devices and GET/PUT files with the built-in TFTP client" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Button>
+                <Button Style="{StaticResource ActionCard}" Command="{Binding OpenUsbBootableCommand}" AutomationProperties.Name="USB bootable media">
+                    <StackPanel>
+                        <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Drive}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
+                        <TextBlock Text="USB bootable media" Style="{StaticResource ActionTitle}"/>
+                        <TextBlock Text="Rufus-style bootable USB from ISO/DD image, or format a USB drive (FAT32/NTFS/exFAT, MBR/GPT)" Style="{StaticResource Text.Small}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Button>
                 <Button Style="{StaticResource ActionCard}" Command="{Binding OpenVaultCommand}" AutomationProperties.Name="Vault and KeePass">
                     <StackPanel>
                         <Border Style="{StaticResource ActionTile}"><c:IconView Data="{StaticResource Icon.Shield}" Width="20" Height="20" Foreground="{DynamicResource Brush.Accent}"/></Border>
@@ -243,8 +318,8 @@
             </WrapPanel>
 
             <!-- Active sessions -->
-            <TextBlock Text="ACTIVE SESSIONS" Style="{StaticResource Text.Section}" Margin="2,20,0,8"/>
-            <Border Style="{StaticResource Card}" Padding="12,10">
+            <TextBlock Text="ACTIVE SESSIONS" Style="{StaticResource Text.Section}" Margin="2,20,0,8" Visibility="{Binding IsSessionsSection, Converter={StaticResource BoolToVis}}"/>
+            <Border Style="{StaticResource Card}" Padding="12,10" Visibility="{Binding IsSessionsSection, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
                     <TextBlock Text="No active sessions yet. Connected tabs and a running TFTP server appear here with their live status and quick actions." Style="{StaticResource Text.Muted}" Margin="2,2"
                                Visibility="{Binding HasActiveSessions, Converter={StaticResource BoolToVisInv}}"/>
@@ -289,7 +364,7 @@
             </Border>
 
             <!-- Recent / Favorites -->
-            <Grid Margin="0,16,0,0">
+            <Grid Margin="0,16,0,0" Visibility="{Binding IsSessionsSection, Converter={StaticResource BoolToVis}}">
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
                 <Border Style="{StaticResource Card}" Padding="14,12">
                     <StackPanel>

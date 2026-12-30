@@ -18,6 +18,7 @@
     <DataTemplate DataType="{x:Type vm:TftpViewModel}"><v:TftpView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:SmbCopyViewModel}"><v:SmbCopyView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:NetworkToolsViewModel}"><v:NetworkToolsView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:UsbBootableViewModel}"><v:UsbBootableView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:WelcomeViewModel}"><v:WelcomeView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:PowerShellViewModel}"><v:PowerShellView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ShortcutsViewModel}"><v:ShortcutsView/></DataTemplate>

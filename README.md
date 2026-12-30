@@ -3,7 +3,16 @@
 SessionCTRL is an offline-first Windows desktop app for **Remote Desktop (RDP)**, **SSH** and **SFTP/SCP** sessions in one tabbed workspace, with built-in **PowerShell consoles**, a **rich text/code editor** (with Hebrew and RTL support), a **Chromium browser**, **archive management**, **network and Windows administration tools**, a **professional password vault** and visual **shortcuts**. Everything stays on your PC: no account, cloud service or telemetry, and secrets stay encrypted.
 
 **Website:** [sessionctrl.pages.dev](https://sessionctrl.pages.dev) — what SessionCTRL does, screenshots and feature tour.  
-**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.6.3**) - Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+**Download:** [Latest release](https://github.com/avicho101/SessionCTRL/releases/latest) (currently **0.7.0**) - Windows installer (`.msi`) or standalone portable `.exe`. Free and open source under the [MIT license](LICENSE).
+
+**New in 0.7.0:** **Start page Sessions / Tools split + Rufus-style USB bootable media tool**
+- **Start page split:** the main page now has two clear sections switched by **Sessions** and **Tools** buttons. **Sessions** shows Quick connect, New SSH / Remote Desktop / File transfer, Active sessions, Recent and Favorites. **Tools** shows the workspace tools, including the new USB bootable media tool.
+- **USB bootable media (Rufus-style):** a new tool tab (Start page > Tools, *New* menu, *Tools* menu, command palette `open.usb`) creates bootable USB drives and formats USB media:
+  - **Non bootable (format only)**, **ISO image (extract files)** for ISO 9660 / UDF images (Windows setup, UEFI Linux ISOs), and **DD image (raw write)** for hybrid ISOs and raw `.img` / `.bin` / `.raw` files.
+  - **Target system:** BIOS or UEFI (MBR) / UEFI only (GPT); **File system:** FAT32, NTFS or exFAT; custom volume label; quick or full format.
+  - Only safe non-system, non-boot, writable USB/removable disks are listed and accepted. Internal disks are hidden by default and refused again inside the elevated helper (`SessionCTRL.exe --usb-helper` via UAC) before any destructive step.
+  - Shows detected image type (ISO 9660, UDF, raw, El Torito boot record), warns before erasing, checks FAT32's 4 GB per-file limit and available capacity, mounts ISO images through Windows, copies with progress and Cancel, writes DD images byte-for-byte to the physical USB disk, logs each operation, and asks for a final destructive-action confirmation.
+  - All 0.6.3 features (pin tabs, improved browser login saving, saved browser logins, smart top-bar search, reopen closed tabs, Cisco keep-alive, sign-in credential picker, tab filters), 0.5.2 editor/Quick create and earlier tools remain.
 
 **New in 0.6.3:** **pin tabs + more reliable browser login saving**
 - **Pin tab:** right-click any tab and choose **Pin tab** (or run `Pin or unpin tab` from the command palette). Pinned tabs move to the left of the tab strip, show a pin marker, hide their close button, stay pinned across workspace save/restore, and new tabs open after the pinned group. Dragging respects the pinned group.

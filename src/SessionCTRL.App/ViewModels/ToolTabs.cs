@@ -71,6 +71,9 @@ public sealed partial class WelcomeViewModel : TabViewModel
     public ObservableCollection<ActiveSessionRow> ActiveSessions { get; } = new();
     [ObservableProperty] private int _sessionCount;
     [ObservableProperty] private int _folderCount;
+    [ObservableProperty] private bool _isSessionsSection = true;
+    public bool IsToolsSection => !IsSessionsSection;
+    partial void OnIsSessionsSectionChanged(bool value) => OnPropertyChanged(nameof(IsToolsSection));
     public bool HasSessions => SessionCount > 0;
     public bool HasRecent => Recent.Count > 0;
     public bool HasFavorites => Favorites.Count > 0;
@@ -158,6 +161,9 @@ public sealed partial class WelcomeViewModel : TabViewModel
     [RelayCommand] private void OpenAdUserStatus() => _main.OpenAdUserStatus();
     [RelayCommand] private void OpenPing() => _main.OpenPing();
     [RelayCommand] private void OpenNetworkTools() => _main.OpenNetworkTools();
+    [RelayCommand] private void OpenUsbBootable() => _main.OpenUsbBootable();
+    [RelayCommand] private void ShowSessions() => IsSessionsSection = true;
+    [RelayCommand] private void ShowTools() => IsSessionsSection = false;
     [RelayCommand] private void OpenLogs() => _main.OpenLogs();
     [RelayCommand] private void OpenArchiveManager() => _main.OpenArchiveManager();
     [RelayCommand] private void OpenVault() => _main.OpenVault("credentials", null);
