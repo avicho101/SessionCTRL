@@ -122,7 +122,7 @@
                         </Border>
                     </StackPanel>
                     <TextBlock Style="{StaticResource Text.Muted}" Margin="0,6,0,0" TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left"
-                               Text="Links, files, folders and PowerShell commands in one visual deck. Categorize them into groups, and drag a link straight from your browser's address bar (or a .url shortcut) onto this page — SessionCTRL recognizes it as a Link and captures the title, favicon and a live screenshot."/>
+                               Text="Links, files, folders and PowerShell commands in one visual deck. Click a link to open it inside SessionCTRL's built-in browser; the external button (or right-click) opens it in your default browser. Categorize cards into groups, and drag a link straight from your browser's address bar (or a .url shortcut) onto this page - SessionCTRL recognizes it as a Link and captures the title, favicon and a live screenshot. Hover a link to enlarge its saved screenshot."/>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -154,12 +154,28 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Grid Width="254" Height="224" Margin="0,0,14,14">
-                                <Button Style="{StaticResource CardButton}" Command="{Binding OpenCommand}" ToolTip="{Binding Tooltip}" AutomationProperties.Name="{Binding Name, StringFormat='Open {0}'}">
+                                <Button Style="{StaticResource CardButton}" Command="{Binding OpenCommand}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="60000"
+                                        AutomationProperties.Name="{Binding Name, StringFormat='Open {0} in SessionCTRL browser'}">
+                                    <Button.ToolTip>
+                                        <ToolTip Padding="6" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                                 Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1">
+                                            <StackPanel MaxWidth="440">
+                                                <Border CornerRadius="8" ClipToBounds="True" Margin="0,0,0,5" Background="{DynamicResource Brush.SurfaceAlt}"
+                                                        Visibility="{Binding HasThumbnail, Converter={StaticResource BoolToVis}}">
+                                                    <Image Source="{Binding Thumbnail}" MaxWidth="420" MaxHeight="250" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                </Border>
+                                                <TextBlock Text="{Binding Tooltip}" TextWrapping="Wrap" FontSize="{DynamicResource Fs.11_5}" Margin="2,0,2,0"/>
+                                            </StackPanel>
+                                        </ToolTip>
+                                    </Button.ToolTip>
                                     <Button.ContextMenu>
                                         <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                                            <MenuItem Header="Open in default browser" Command="{Binding OpenCommand}" c:Ui.Icon="{StaticResource Icon.External}"/>
-                                            <MenuItem Header="Open in SessionCTRL browser" Command="{Binding OpenInAppCommand}" c:Ui.Icon="{StaticResource Icon.Globe}"
+                                            <MenuItem Header="Open in SessionCTRL browser" Command="{Binding OpenCommand}" c:Ui.Icon="{StaticResource Icon.Globe}"
                                                       Visibility="{Binding IsUrl, Converter={StaticResource BoolToVis}}"/>
+                                            <MenuItem Header="Open in default browser" Command="{Binding OpenExternalCommand}" c:Ui.Icon="{StaticResource Icon.External}"
+                                                      Visibility="{Binding IsUrl, Converter={StaticResource BoolToVis}}"/>
+                                            <MenuItem Header="Open" Command="{Binding OpenCommand}" c:Ui.Icon="{StaticResource Icon.External}"
+                                                      Visibility="{Binding IsUrl, Converter={StaticResource BoolToVisInv}}"/>
                                         </ContextMenu>
                                     </Button.ContextMenu>
                                     <Grid>
@@ -191,8 +207,8 @@
                                                 <!-- Action buttons -->
                                                 <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="7" CornerRadius="10" Background="#8C0B1220" Padding="2" Panel.ZIndex="2">
                                                     <StackPanel Orientation="Horizontal">
-                                                        <c:IconButton Style="{StaticResource CardAction}" Icon="{StaticResource Icon.Globe}" IconSize="11" ToolTip="Open in SessionCTRL browser (new in-app tab)" AutomationProperties.Name="Open in SessionCTRL browser"
-                                                                      Command="{Binding OpenInAppCommand}" Visibility="{Binding IsUrl, Converter={StaticResource BoolToVis}}"/>
+                                                        <c:IconButton Style="{StaticResource CardAction}" Icon="{StaticResource Icon.External}" IconSize="11" ToolTip="Open in default browser (external)" AutomationProperties.Name="Open in default browser"
+                                                                      Command="{Binding OpenExternalCommand}" Visibility="{Binding IsUrl, Converter={StaticResource BoolToVis}}"/>
                                                         <c:IconButton Style="{StaticResource CardAction}" Icon="{StaticResource Icon.Refresh}" IconSize="11" ToolTip="Refresh screenshot and title" AutomationProperties.Name="Refresh preview"
                                                                       Command="{Binding RefreshPreviewCommand}" Visibility="{Binding IsUrl, Converter={StaticResource BoolToVis}}"/>
                                                         <c:IconButton Style="{StaticResource CardAction}" Icon="{StaticResource Icon.Edit}" IconSize="11" ToolTip="Edit shortcut" AutomationProperties.Name="Edit shortcut" Command="{Binding EditCommand}"/>

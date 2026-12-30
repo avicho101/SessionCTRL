@@ -293,21 +293,24 @@ public sealed class TerminalControl : Border, ITerminalSurface
         {
             var result = await Hub.Dialogs.ShowAsync(new ConfirmDialog
             {
-                Title = "Open link in your browser?",
+                Title = "Open link?",
                 Message = u.ToString(),
-                Detail = "The link comes from text shown in the terminal. Check the address before opening it; you can also copy it instead.",
-                PrimaryText = "Open in browser",
-                SecondaryText = "Copy link",
+                Detail = "The link comes from text shown in the terminal. Check the address before opening it. Choose SessionCTRL's built-in browser or your default external browser.",
+                PrimaryText = "Open in SessionCTRL browser",
+                SecondaryText = "Open in default browser",
                 CancelText = "Cancel",
             });
             if (result == null) return;
             if (result.Secondary)
             {
-                if (TrySetClipboard(u.ToString())) Hub.Notify.Success("Link copied", "The link was copied to the clipboard.");
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u.ToString()) { UseShellExecute = true });
                 return;
             }
             if (result.Confirmed)
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u.ToString()) { UseShellExecute = true });
+            {
+                if (App.Services.GetService(typeof(MainViewModel)) is MainViewModel main) main.OpenBrowserTab(u.ToString());
+                else System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u.ToString()) { UseShellExecute = true });
+            }
         }, "Could not open the link");
     }
 

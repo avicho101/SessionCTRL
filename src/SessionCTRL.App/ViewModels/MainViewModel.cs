@@ -444,7 +444,7 @@ public sealed partial class MainViewModel : ObservableObject
             var n = i;
             c.Add($"tab.go{n}", $"Go to tab {n}", "Tabs", $"Ctrl+{n}", () => GoToTab(n), () => Tabs.Count >= (n == 9 ? 1 : n), palette: false);
         }
-        c.Add("tab.duplicate", "Duplicate tab", "Tabs", "Ctrl+Shift+D", () => { if (SelectedTab != null) Duplicate(SelectedTab); }, () => SelectedTab?.Session != null && SelectedTab.IsConnectionTab);
+        c.Add("tab.duplicate", "Duplicate tab", "Tabs", "Ctrl+Shift+D", () => { if (SelectedTab != null) Duplicate(SelectedTab); }, () => SelectedTab is BrowserTabViewModel or { Session: not null, IsConnectionTab: true });
         c.Add("tab.reconnect", "Reconnect", "Tabs", "Ctrl+Shift+R", ReconnectSelected, () => SelectedTab is TerminalTabViewModel or RdpTabViewModel or FilesTabViewModel);
         c.Add("tab.detach", "Detach tab to its own window", "Tabs", null, () => { if (SelectedTab is { CanDetach: true } t) MoveToNewWindow(t); }, () => SelectedTab?.CanDetach == true);
         c.Add("tab.fullscreen", "Full screen session (this monitor)", "Tabs", "Shift+F11", () => { if (SelectedTab is { CanSessionFullScreen: true } t) ShowSessionFullScreen(t, null); }, () => SelectedTab?.CanSessionFullScreen == true);
@@ -1792,6 +1792,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void Duplicate(TabViewModel tab)
     {
+        // Browser tabs duplicate the page they currently show; connection tabs reopen the same session.
+        if (tab is BrowserTabViewModel browser)
+        {
+            var url = !string.IsNullOrWhiteSpace(browser.CurrentUrl) ? browser.CurrentUrl : browser.RestoreUrl;
+            OpenBrowserTab(string.IsNullOrWhiteSpace(url) || browser.IsNewTab ? null : url);
+            return;
+        }
         if (tab.Session is not { } s) return;
         var latest = Hub.Store.GetSession(s.Id) ?? s;
         switch (tab)
@@ -1961,7 +1968,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void OpenVault(string section, string? filter)
     {
-        var tab = OpenSingleton(() => new VaultViewModel(Hub));
+        var tab = OpenSingleton(() => new VaultViewModel(Hub, this));
         tab.ShowSection(section, filter);
     }
 

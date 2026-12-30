@@ -1133,8 +1133,8 @@ public partial class MainWindow : Window
     private void OnTabMenuPin(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) _vm.TogglePinTab(t); }
     private void OnTabMenuDuplicate(object sender, RoutedEventArgs e)
     {
-        if (TabOf(sender) is { Session: not null, IsConnectionTab: true } t) _vm.Duplicate(t);
-        else _vm.Notify.Info("Only connection tabs can be duplicated");
+        if (TabOf(sender) is var t && (t is BrowserTabViewModel || t is { Session: not null, IsConnectionTab: true })) _vm.Duplicate(t!);
+        else _vm.Notify.Info("This tab can't be duplicated", "Connection and browser tabs can be duplicated.");
     }
     private void OnTabMenuDetach(object sender, RoutedEventArgs e)
     {

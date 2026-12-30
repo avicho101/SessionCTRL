@@ -169,7 +169,8 @@
                                                       IsEnabled="{Binding SelectedCredential.HasPassword}" ToolTip="Copy the saved password; the clipboard is cleared automatically after 30 seconds"/>
                                             <MenuItem Header="Copy user name" Command="{Binding CopyUsernameCommand}" CommandParameter="{Binding SelectedCredential}"/>
                                             <MenuItem Header="Copy URL" Command="{Binding CopyUrlCommand}" CommandParameter="{Binding SelectedCredential}" IsEnabled="{Binding SelectedCredential.HasUrl}"/>
-                                            <MenuItem Header="Open URL in browser" Command="{Binding OpenUrlCommand}" CommandParameter="{Binding SelectedCredential}" IsEnabled="{Binding SelectedCredential.HasUrl}"/>
+                                            <MenuItem Header="Open URL in SessionCTRL browser" Command="{Binding OpenUrlCommand}" CommandParameter="{Binding SelectedCredential}" IsEnabled="{Binding SelectedCredential.HasUrl}"/>
+                                            <MenuItem Header="Open URL in default browser" Command="{Binding OpenUrlExternalCommand}" CommandParameter="{Binding SelectedCredential}" IsEnabled="{Binding SelectedCredential.HasUrl}"/>
                                             <Separator/>
                                             <MenuItem Header="Toggle favorite" Command="{Binding ToggleFavoriteCommand}" CommandParameter="{Binding SelectedCredential}"/>
                                             <MenuItem Header="Move to folder…" Command="{Binding MoveSelectedToFolderCommand}"/>
@@ -293,7 +294,8 @@
                                                 <TextBlock Text="{Binding SelectedUrlText}" TextWrapping="Wrap" FontFamily="{StaticResource Font.Mono}" FontSize="{DynamicResource Fs.12}"/>
                                                 <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
                                                     <Button Content="Copy URL" Command="{Binding CopyUrlCommand}" Padding="9,3" MinHeight="26" Margin="0,0,6,0" AutomationProperties.Name="Copy URL"/>
-                                                    <Button Content="Open in browser" Command="{Binding OpenUrlCommand}" Padding="9,3" MinHeight="26" AutomationProperties.Name="Open URL in browser"/>
+                                                    <Button Content="Open in SessionCTRL browser" Command="{Binding OpenUrlCommand}" Padding="9,3" MinHeight="26" Margin="0,0,6,0" AutomationProperties.Name="Open URL in SessionCTRL browser"/>
+                                                    <Button Content="Open in default browser" Command="{Binding OpenUrlExternalCommand}" Padding="9,3" MinHeight="26" AutomationProperties.Name="Open URL in default browser"/>
                                                 </StackPanel>
                                             </StackPanel>
 

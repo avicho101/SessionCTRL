@@ -8,7 +8,7 @@
           artifacts\sessionctrl<digits>.zip (installer + portable folders) copied to H:\ when available.
   Signing: set $env:SESSIONCTRL_SIGN_THUMBPRINT to a code-signing certificate thumbprint (see README).
 #>
-param([string]$Version = "0.7.1", [switch]$SkipTests, [string]$ZipDestination = "H:\")
+param([string]$Version = "0.7.2", [switch]$SkipTests, [string]$ZipDestination = "H:\")
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 $publish = Join-Path $root "artifacts\publish"

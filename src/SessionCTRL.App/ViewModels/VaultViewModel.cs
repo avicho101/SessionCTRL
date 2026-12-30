@@ -206,13 +206,15 @@ public sealed partial class VaultViewModel : TabViewModel
     private const string AllFolders = "All folders";
     private const string AllTags = "All tags";
     private readonly Hub _hub;
+    private readonly MainViewModel? _main;
     private readonly List<CredentialRow> _all = new();
     private bool _bulkUpdating;
     private bool _loadingFilterLists;
 
-    public VaultViewModel(Hub hub)
+    public VaultViewModel(Hub hub, MainViewModel? main = null)
     {
         _hub = hub;
+        _main = main;
         Title = "Vault";
         HealthFilters = new ObservableCollection<VaultHealthFilterOption>();
         _selectedHealthFilter = new VaultHealthFilterOption("all", "All", "Show all credentials");
@@ -602,7 +604,13 @@ public sealed partial class VaultViewModel : TabViewModel
     }
 
     [RelayCommand]
-    private void OpenUrl(CredentialRow? row = null)
+    private void OpenUrl(CredentialRow? row = null) => OpenUrlCore(row, external: false);
+
+    [RelayCommand]
+    private void OpenUrlExternal(CredentialRow? row = null) => OpenUrlCore(row, external: true);
+
+    /// <summary>Opens the credential URL in SessionCTRL's built-in browser by default, or in the default external browser on request.</summary>
+    private void OpenUrlCore(CredentialRow? row, bool external)
     {
         var target = row ?? SelectedCredential;
         if (target == null || string.IsNullOrWhiteSpace(target.Url)) return;
@@ -611,6 +619,20 @@ public sealed partial class VaultViewModel : TabViewModel
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
             _hub.Notify.Warning("Cannot open URL", "Only http:// and https:// addresses can be opened.");
+            return;
+        }
+        if (!external && _main != null)
+        {
+            try
+            {
+                _main.OpenBrowserTab(uri.AbsoluteUri);
+                _hub.Credentials.MarkUsed(target.Profile.Id);
+                SetStatus($"Opened {uri.Host} in the SessionCTRL browser.");
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                _hub.Notify.Error("Could not open URL", ex.Message);
+            }
             return;
         }
         try

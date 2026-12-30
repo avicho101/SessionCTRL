@@ -23,12 +23,12 @@ public sealed partial class ShortcutCardViewModel : ObservableObject
 {
     private Shortcut _model;
 
-    public ShortcutCardViewModel(Shortcut model, Action<ShortcutCardViewModel> open, Action<ShortcutCardViewModel> openInApp, Action<ShortcutCardViewModel> edit,
+    public ShortcutCardViewModel(Shortcut model, Action<ShortcutCardViewModel> open, Action<ShortcutCardViewModel> openExternal, Action<ShortcutCardViewModel> edit,
         Action<ShortcutCardViewModel> toggleFavorite, Action<ShortcutCardViewModel> delete, Action<ShortcutCardViewModel> refresh)
     {
         _model = model;
         OpenCommand = new RelayCommand(() => open(this));
-        OpenInAppCommand = new RelayCommand(() => openInApp(this));
+        OpenExternalCommand = new RelayCommand(() => openExternal(this));
         EditCommand = new RelayCommand(() => edit(this));
         ToggleFavoriteCommand = new RelayCommand(() => toggleFavorite(this));
         DeleteCommand = new RelayCommand(() => delete(this));
@@ -46,7 +46,9 @@ public sealed partial class ShortcutCardViewModel : ObservableObject
         ShortcutKind.Command => _model.Target,
         _ => _model.Target,
     };
-    public string Tooltip => Kind == ShortcutKind.Url ? _model.Target : $"{_model.Target}\n{_model.Description}".Trim();
+    public string Tooltip => Kind == ShortcutKind.Url
+        ? $"{_model.Target}\nClick: open in SessionCTRL browser - right-click: open in default browser"
+        : $"{_model.Target}\n{_model.Description}".Trim();
     public string KindLabel => Kind switch { ShortcutKind.Url => "Link", ShortcutKind.File => "File", ShortcutKind.Folder => "Folder", _ => "Command" };
     public string IconKey => Kind switch { ShortcutKind.Url => "Icon.Globe", ShortcutKind.File => "Icon.File", ShortcutKind.Folder => "Icon.Folder", _ => "Icon.PowerShell" };
     public string Initial => string.IsNullOrWhiteSpace(Name) ? "?" : char.ToUpperInvariant(Name.Trim()[0]).ToString();
@@ -64,8 +66,8 @@ public sealed partial class ShortcutCardViewModel : ObservableObject
     [ObservableProperty] private ImageSource? _icon;
 
     public RelayCommand OpenCommand { get; }
-    /// <summary>Opens this URL inside SessionCTRL's built-in browser as a new tab (OpenCommand keeps the default browser).</summary>
-    public RelayCommand OpenInAppCommand { get; }
+    /// <summary>Opens this URL in the default external browser (OpenCommand opens URLs in SessionCTRL's built-in browser).</summary>
+    public RelayCommand OpenExternalCommand { get; }
     public RelayCommand EditCommand { get; }
     public RelayCommand ToggleFavoriteCommand { get; }
     public RelayCommand DeleteCommand { get; }
@@ -175,7 +177,7 @@ public sealed partial class ShortcutsViewModel : TabViewModel
     {
         _all.Clear();
         foreach (var s in _hub.Store.Shortcuts)
-            _all.Add(new ShortcutCardViewModel(s, Open, OpenInApp, Edit, ToggleFavorite, Delete, RefreshPreview));
+            _all.Add(new ShortcutCardViewModel(s, Open, OpenExternal, Edit, ToggleFavorite, Delete, RefreshPreview));
         OnPropertyChanged(nameof(TotalCount));
         OnPropertyChanged(nameof(CountLabel));
         OnPropertyChanged(nameof(HasAny));
@@ -517,13 +519,19 @@ public sealed partial class ShortcutsViewModel : TabViewModel
         else _hub.Notify.Warning("No link on the clipboard", "Copy a URL first, then try again.");
     }
 
+    /// <summary>Default action: URL cards open in SessionCTRL's built-in browser; files/folders/commands open as usual.</summary>
     private void Open(ShortcutCardViewModel card)
     {
         var s = _hub.Store.GetShortcut(card.Model.Id) ?? card.Model;
         switch (s.Kind)
         {
             case ShortcutKind.Url:
-                OpenTarget(s.Target, s.Name);
+                if (!ShortcutRules.TryNormalizeUrl(s.Target, out var uri))
+                {
+                    _hub.Notify.Warning("This shortcut has no valid web address", s.Target);
+                    return;
+                }
+                _main.OpenBrowserTab(uri.ToString());
                 break;
             case ShortcutKind.File:
             case ShortcutKind.Folder:
@@ -537,8 +545,8 @@ public sealed partial class ShortcutsViewModel : TabViewModel
         _hub.Store.MarkShortcutOpened(s.Id);
     }
 
-    /// <summary>Opens a URL card inside SessionCTRL's built-in Chromium browser as a new tab instead of the default browser.</summary>
-    private void OpenInApp(ShortcutCardViewModel card)
+    /// <summary>Secondary action for URL cards: opens the link in the user's default external browser.</summary>
+    private void OpenExternal(ShortcutCardViewModel card)
     {
         var s = _hub.Store.GetShortcut(card.Model.Id) ?? card.Model;
         if (s.Kind != ShortcutKind.Url) return;
@@ -547,7 +555,7 @@ public sealed partial class ShortcutsViewModel : TabViewModel
             _hub.Notify.Warning("This shortcut has no valid web address", s.Target);
             return;
         }
-        _main.OpenBrowserTab(uri.ToString());
+        OpenTarget(uri.ToString(), s.Name);
         _hub.Store.MarkShortcutOpened(s.Id);
     }
 
