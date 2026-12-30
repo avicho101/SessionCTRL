@@ -317,7 +317,11 @@ dotnet run --project src\SessionCTRL.App
 `build.ps1` runs the tests, makes a self-contained ReadyToRun publish in `artifacts\publish`, builds
 the standalone single-file `artifacts\portable\SessionCTRL.exe`, and builds
 `artifacts\installer\SessionCTRL-<version>-x64.msi`. The MSI's Windows version check reads the real build
-number from the registry, because Windows Installer reports Windows 10 and 11 as build 9600. Options: `-SkipTests` and `-Version 1.2.0`.
+number from the registry, because Windows Installer reports Windows 10 and 11 as build 9600. Options: `-SkipTests`, `-Version 1.2.0` and `-ZipDestination H:\`.
+It also writes `artifacts\installer\SHA256SUMS.txt`, packs the `installer` and `portable` folders into
+`artifacts\sessionctrl<version digits>.zip` (for example `sessionctrl070.zip` for 0.7.0), and copies
+that zip to `H:\` for the automatic test hand-off when the drive is available (set `-ZipDestination ""`
+to skip the copy).
 
 **SSH integration tests** start a real, throwaway OpenSSH server on 127.0.0.1 with generated keys.
 They need the Windows OpenSSH server binaries (`C:\Program Files\OpenSSH\sshd.exe`) and
