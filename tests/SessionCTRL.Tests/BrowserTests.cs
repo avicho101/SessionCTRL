@@ -187,6 +187,36 @@ public class BrowserTests
         Assert.Empty(BrowserRules.FindMatchingCredentials(profiles, "about:blank"));
     }
 
+    // ---------------------------------------------------------------- downloads
+
+    [Fact]
+    public void DownloadPathsSanitizeNamesAndNeverOverwriteExistingFiles()
+    {
+        using var dir = new TempDir("scdownload");
+        var first = BrowserDownloads.ChooseUniqueFilePath(Path.Combine(dir.Path, "report_final_.pdf"));
+        Assert.Equal(Path.Combine(dir.Path, "report_final_.pdf"), first);
+        File.WriteAllText(first, "one");
+        var second = BrowserDownloads.ChooseUniqueFilePath(Path.Combine(dir.Path, "report_final_.pdf"));
+        Assert.Equal(Path.Combine(dir.Path, "report_final_ (1).pdf"), second);
+        File.WriteAllText(second, "two");
+        var third = BrowserDownloads.ChooseUniqueFilePath(Path.Combine(dir.Path, "report_final_.pdf"));
+        Assert.Equal(Path.Combine(dir.Path, "report_final_ (2).pdf"), third);
+
+        Assert.Equal("report_final_.pdf", BrowserDownloads.SanitizeFileName("report:final?.pdf"));
+        Assert.Equal("_CON.txt", BrowserDownloads.SanitizeFileName("CON.txt"));
+        Assert.Equal("download", BrowserDownloads.SanitizeFileName("   "));
+        Assert.Equal("simple.txt", BrowserDownloads.SanitizeFileName(@"..\..\simple.txt"));
+    }
+
+    [Fact]
+    public void DownloadPathsWithABareNameUseTheDownloadsFolder()
+    {
+        var path = BrowserDownloads.ChooseUniqueFilePath("photo.jpg");
+        Assert.True(Path.IsPathRooted(path));
+        Assert.Equal(BrowserDownloads.DefaultDownloadsFolder(), Path.GetDirectoryName(path));
+        Assert.Equal("photo.jpg", Path.GetFileName(path));
+    }
+
     // ---------------------------------------------------------------- workspace persistence
 
     [Fact]

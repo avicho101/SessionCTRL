@@ -190,7 +190,7 @@
                                 <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap" Margin="0,0,0,5"
                                            Text="• Saved logins are offered only when the page's exact site (scheme, host and port) matches a Vault credential. Pick one from the key button to fill it; SessionCTRL never submits the form and never fills iframes."/>
                                 <TextBlock Style="{StaticResource Text.Small}" TextWrapping="Wrap"
-                                           Text="• Downloads, external protocols and site permission prompts (camera, microphone, location, notifications) are blocked. Open the page in your default browser when you need them."/>
+                                           Text="• Downloads are saved to your Downloads folder without overwriting existing files. External protocols and site permission prompts (camera, microphone, location, notifications) are blocked. Open the page in your default browser when you need them."/>
                             </StackPanel>
                         </Border>
 

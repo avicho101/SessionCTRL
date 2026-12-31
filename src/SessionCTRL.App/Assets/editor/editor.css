@@ -60,6 +60,15 @@ html, body {
   background: var(--cm-selection);
 }
 
+/*
+ * CodeMirror draws its custom selection layer behind the text (z-index -2). Keep the active-line highlight
+ * translucent (EditorControl.PostTheme appends an alpha channel) so an opaque active-line background can never
+ * cover the selection highlight on the line being selected.
+ */
+.cm-editor .cm-activeLine {
+  background-color: var(--cm-active-line);
+}
+
 /* Scrollbars follow the editor palette instead of the default bright Windows bars on dark themes. */
 .cm-scroller::-webkit-scrollbar { width: 12px; height: 12px; }
 .cm-scroller::-webkit-scrollbar-track { background: transparent; }

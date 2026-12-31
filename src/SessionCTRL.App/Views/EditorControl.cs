@@ -233,6 +233,7 @@ public sealed class EditorControl : Border, IEditorSurface
     {
         var theme = Hub.Theme;
         var bg = theme.BrushHex("Brush.Input");
+        var accent = theme.BrushHex("Brush.Accent");
         Post(new
         {
             t = "theme",
@@ -245,8 +246,10 @@ public sealed class EditorControl : Border, IEditorSurface
                 border = theme.BrushHex("Brush.Border"),
                 gutterBg = bg,
                 gutterFg = theme.BrushHex("Brush.TextMuted"),
-                activeLine = theme.BrushHex("Brush.Surface"),
-                activeGutter = theme.BrushHex("Brush.Hover"),
+                // Keep the active-line tint translucent: CodeMirror draws the selection layer behind the text, so an
+                // opaque active-line background would hide the selection highlight on the line the user is selecting.
+                activeLine = accent + (theme.IsDark ? "1F" : "14"),
+                activeGutter = accent + (theme.IsDark ? "33" : "24"),
                 inputBg = theme.BrushHex("Brush.Input"),
                 panelBg = theme.BrushHex("Brush.Surface"),
                 buttonBg = theme.BrushHex("Brush.SurfaceAlt"),

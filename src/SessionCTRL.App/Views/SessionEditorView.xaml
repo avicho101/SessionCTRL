@@ -98,9 +98,41 @@
                             </Grid>
                             <StackPanel Margin="0,12,0,0">
                                 <TextBlock Text="Credential profile (optional)" Style="{StaticResource Text.Label}"/>
-                                <ComboBox ItemsSource="{Binding QuickCredentials}" SelectedItem="{Binding QuickCredential}" Height="34" MinHeight="34"
-                                          AutomationProperties.Name="Credential profile"
-                                          AutomationProperties.HelpText="Optional. Pick a saved credential profile to reuse its login, or leave the default and type a user name and password."/>
+                                <Grid x:Name="QuickCredentialField">
+                                    <TextBox x:Name="QuickCredentialBox" Height="34" MinHeight="34" Padding="9,4,34,4"
+                                             Text="{Binding QuickCredentialSearch, UpdateSourceTrigger=PropertyChanged}"
+                                             c:Ui.Placeholder="Search saved credentials or pick Default"
+                                             AutomationProperties.Name="Credential profile"
+                                             AutomationProperties.HelpText="Type to search saved credential profiles by name, user name or type. Choose a profile from the list, or leave Default to inherit the folder default or be asked at connect."
+                                             GotKeyboardFocus="OnQuickCredentialGotFocus" LostKeyboardFocus="OnQuickCredentialLostFocus"
+                                             PreviewKeyDown="OnQuickCredentialKeyDown" TextChanged="OnQuickCredentialTextChanged"/>
+                                    <c:IconButton x:Name="QuickCredentialDropButton" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,0"
+                                                  Icon="{StaticResource Icon.ChevronDown}" IconSize="10" Width="28" Height="28" MinWidth="28" MinHeight="28" Padding="0"
+                                                  Focusable="False" Click="OnQuickCredentialDropClick" ToolTip="Show all saved credential profiles" AutomationProperties.Name="Show credential profiles"/>
+                                    <Popup x:Name="QuickCredentialPopup" PlacementTarget="{Binding ElementName=QuickCredentialField}" Placement="Bottom"
+                                           StaysOpen="False" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
+                                           IsOpen="{Binding IsQuickCredentialPopupOpen, Mode=TwoWay}">
+                                        <Border Margin="0,4,8,8" Width="{Binding ActualWidth, ElementName=QuickCredentialField}" MaxHeight="260"
+                                                Background="{DynamicResource Brush.SurfaceRaised}" BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="8" Padding="4">
+                                            <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.3" Color="{DynamicResource Color.Shadow}"/></Border.Effect>
+                                            <Grid>
+                                                <ScrollViewer MaxHeight="230" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                                    <ListBox x:Name="QuickCredentialList" ItemsSource="{Binding QuickCredentials}" BorderThickness="0" Background="Transparent"
+                                                             Focusable="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                             PreviewMouseLeftButtonDown="OnQuickCredentialListMouseDown" AutomationProperties.Name="Credential profile matches">
+                                                        <ListBox.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <TextBlock Text="{Binding Label}" TextWrapping="Wrap" FontSize="{DynamicResource Fs.12}"/>
+                                                            </DataTemplate>
+                                                        </ListBox.ItemTemplate>
+                                                    </ListBox>
+                                                </ScrollViewer>
+                                                <TextBlock Text="No saved credential profile matches." Style="{StaticResource Text.Small}" Margin="8,10"
+                                                           Visibility="{Binding HasNoQuickCredentialMatches, Converter={StaticResource BoolToVis}}"/>
+                                            </Grid>
+                                        </Border>
+                                    </Popup>
+                                </Grid>
                             </StackPanel>
                             <Grid Margin="0,12,0,0">
                                 <Grid.ColumnDefinitions>

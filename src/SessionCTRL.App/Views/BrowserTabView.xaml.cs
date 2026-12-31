@@ -308,33 +308,85 @@ public partial class BrowserTabView : UserControl, IBrowserSurface
 
     private void OnDownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
     {
-        e.Cancel = true;
+        var vm = _vm;
+        if (_disposed || vm == null) { e.Cancel = true; return; }
+        var operation = e.DownloadOperation;
+        string target;
+        try { target = BrowserDownloads.ChooseUniqueFilePath(e.ResultFilePath); }
+        catch (Exception)
+        {
+            // Unusual download folder/permission issue: let WebView2 keep its own safe default path.
+            target = e.ResultFilePath ?? "";
+        }
+        if (!string.IsNullOrWhiteSpace(target)) e.ResultFilePath = target;
+        // Handled keeps WebView2's own download chrome out of the tab; the download itself continues normally.
         e.Handled = true;
         var name = "";
-        try { name = Path.GetFileName(e.ResultFilePath ?? ""); } catch (ArgumentException) { }
-        var notice = string.IsNullOrWhiteSpace(name)
-            ? "Downloads are blocked in the built-in browser. Open the page in your default browser to download files."
-            : $"Download blocked: “{name}”. Open the page in your default browser to download files.";
-        _vm?.ReportStatus(notice);
-        // A canceled download navigation can leave core.Source pointing at the download URL while the old page is
-        // still displayed (and WebView2 may briefly fire another navigation when it reverts). After that settles,
-        // re-read the real document URL so the address bar and saved-login matching stay accurate, and keep the
-        // blocked-download notice visible instead of letting the revert navigation clear it.
-        Dispatcher.BeginInvoke(async () =>
+        try { name = Path.GetFileName(target); } catch (ArgumentException) { }
+        if (string.IsNullOrWhiteSpace(name)) name = "download";
+        var folder = "";
+        try { folder = Path.GetDirectoryName(target) ?? ""; } catch (ArgumentException) { }
+        vm.OnDownloadStarted(name, folder);
+
+        void StateChanged(object? s, object args)
         {
             try
             {
-                await Task.Delay(300);
-                var core = Web.CoreWebView2;
-                var vm = _vm;
-                if (core == null || vm == null || _disposed) return;
-                var live = JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync("location.href"));
-                if (BrowserRules.TryGetHttpUri(live, out var uri)) vm.OnSourceChanged(uri!.AbsoluteUri, core.DocumentTitle);
-                if (vm.StatusMessage != notice) vm.ReportStatus(notice);
+                if (operation.State == CoreWebView2DownloadState.Completed)
+                {
+                    operation.StateChanged -= StateChanged;
+                    var finalPath = string.IsNullOrWhiteSpace(operation.ResultFilePath) ? target : operation.ResultFilePath;
+                    var finalName = Path.GetFileName(finalPath);
+                    if (string.IsNullOrWhiteSpace(finalName)) finalName = name;
+                    Dispatcher.BeginInvoke(() => { if (!_disposed) vm.OnDownloadCompleted(finalName, finalPath); });
+                }
+                else if (operation.State == CoreWebView2DownloadState.Interrupted)
+                {
+                    operation.StateChanged -= StateChanged;
+                    var reason = DescribeDownloadInterrupt(operation.InterruptReason);
+                    var cancelled = operation.InterruptReason == CoreWebView2DownloadInterruptReason.UserCanceled;
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        if (_disposed) return;
+                        if (cancelled) vm.OnDownloadCancelled(name);
+                        else vm.OnDownloadFailed(name, reason);
+                    });
+                }
             }
-            catch (Exception) { }
-        });
+            catch (Exception ex) when (ex is COMException or InvalidOperationException or ObjectDisposedException) { }
+        }
+        if (operation != null) operation.StateChanged += StateChanged;
     }
+
+    private static string DescribeDownloadInterrupt(CoreWebView2DownloadInterruptReason reason) => reason switch
+    {
+        CoreWebView2DownloadInterruptReason.NetworkFailed => "network error",
+        CoreWebView2DownloadInterruptReason.NetworkTimeout => "network timeout",
+        CoreWebView2DownloadInterruptReason.NetworkDisconnected => "network disconnected",
+        CoreWebView2DownloadInterruptReason.NetworkServerDown => "server unavailable",
+        CoreWebView2DownloadInterruptReason.NetworkInvalidRequest => "invalid request",
+        CoreWebView2DownloadInterruptReason.ServerFailed => "server error",
+        CoreWebView2DownloadInterruptReason.ServerNoRange => "server does not support resuming",
+        CoreWebView2DownloadInterruptReason.ServerBadContent => "bad server content",
+        CoreWebView2DownloadInterruptReason.ServerUnauthorized => "server authorization required",
+        CoreWebView2DownloadInterruptReason.ServerCertificateProblem => "server certificate problem",
+        CoreWebView2DownloadInterruptReason.ServerForbidden => "server refused the download",
+        CoreWebView2DownloadInterruptReason.ServerUnexpectedResponse => "unexpected server response",
+        CoreWebView2DownloadInterruptReason.ServerContentLengthMismatch => "incomplete download",
+        CoreWebView2DownloadInterruptReason.ServerCrossOriginRedirect => "cross-origin redirect blocked",
+        CoreWebView2DownloadInterruptReason.FileAccessDenied => "access denied",
+        CoreWebView2DownloadInterruptReason.FileNoSpace => "not enough disk space",
+        CoreWebView2DownloadInterruptReason.FileNameTooLong => "file name too long",
+        CoreWebView2DownloadInterruptReason.FileTooLarge => "file too large",
+        CoreWebView2DownloadInterruptReason.FileMalicious => "blocked by the security check",
+        CoreWebView2DownloadInterruptReason.FileBlockedByPolicy => "blocked by policy",
+        CoreWebView2DownloadInterruptReason.FileSecurityCheckFailed => "security check failed",
+        CoreWebView2DownloadInterruptReason.FileHashMismatch => "file hash mismatch",
+        CoreWebView2DownloadInterruptReason.DownloadProcessCrashed => "download process stopped",
+        CoreWebView2DownloadInterruptReason.UserShutdown => "browser closed",
+        CoreWebView2DownloadInterruptReason.UserPaused => "paused",
+        _ => "interrupted",
+    };
 
     private void OnPermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs e)
     {

@@ -44,6 +44,14 @@ public partial class App : Application
             Shutdown(helperExit);
             return;
         }
+        // File Explorer "Extract here" / "Extract to folder": finish silently in this short-lived process,
+        // without a splash, main window or forwarding to a running instance.
+        var earlyArchive = SessionCTRL.Core.Archives.ArchiveCommandLine.TryParse(e.Args);
+        if (earlyArchive is { Kind: SessionCTRL.Core.Archives.ArchiveCommandKind.ExtractHere or SessionCTRL.Core.Archives.ArchiveCommandKind.ExtractToFolder })
+        {
+            Shutdown(await RunHeadlessArchiveExtractAsync(earlyArchive));
+            return;
+        }
         // --data-dir <folder>: run against a separate data folder (portable use, testing). Each folder is its own instance.
         _dataDirArg = ParseDataDir(e.Args);
         var instanceKey = _dataDirArg == null ? "" : "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(_dataDirArg.ToUpperInvariant())))[..16];
@@ -291,6 +299,42 @@ public partial class App : Application
             }
         }
         catch (Exception ex) { log?.Warn("archives", "Could not sync File Explorer integration: " + ex.Message); }
+    }
+
+    /// <summary>
+    /// Headless File Explorer extraction: no window is shown on success. A native message box appears only if
+    /// the archive is missing, damaged or password protected (which needs the Archive Manager dialog).
+    /// </summary>
+    private static async Task<int> RunHeadlessArchiveExtractAsync(SessionCTRL.Core.Archives.ArchiveCommandRequest request)
+    {
+        try
+        {
+            if (!File.Exists(request.ArchivePath))
+            {
+                MessageBox.Show("The archive file was not found.\n\n" + request.ArchivePath, "SessionCTRL", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return 1;
+            }
+            var outcome = await Infrastructure.Archives.ArchiveHeadlessExtractor.ExtractAsync(
+                request.ArchivePath, request.Kind == SessionCTRL.Core.Archives.ArchiveCommandKind.ExtractToFolder);
+            if (!outcome.Result.Success || outcome.Result.Failures > 0)
+            {
+                var detail = outcome.Result.Message;
+                if (outcome.Result.Warnings.Count > 0) detail += "\n" + string.Join("\n", outcome.Result.Warnings.Take(4));
+                MessageBox.Show("SessionCTRL could not extract all files.\n\n" + Core.Security.Redactor.Redact(detail), "SessionCTRL", MessageBoxButton.OK, MessageBoxImage.Error);
+                return 1;
+            }
+            return 0;
+        }
+        catch (SessionCTRL.Core.Archives.ArchivePasswordException)
+        {
+            MessageBox.Show("This archive is password protected.\n\nOpen it from SessionCTRL's Archive Manager to enter the password and extract it.", "SessionCTRL", MessageBoxButton.OK, MessageBoxImage.Information);
+            return 1;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("SessionCTRL could not extract the archive.\n\n" + Core.Security.Redactor.Redact(ex.Message), "SessionCTRL", MessageBoxButton.OK, MessageBoxImage.Error);
+            return 1;
+        }
     }
 
     private static bool TryRunUsbHelper(string[] args, out int exitCode)

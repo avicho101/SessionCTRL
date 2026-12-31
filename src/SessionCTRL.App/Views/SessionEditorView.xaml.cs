@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using SessionCTRL.App.ViewModels;
 
@@ -56,9 +58,10 @@ public partial class SessionEditorView : UserControl
         }
 
         // Quick create: Enter in any quick field (including the password box) is the primary "Save and connect"
-        // action. Buttons and open combo boxes keep their own Enter behaviour (keyboard navigation / selecting an item).
+        // action. The credential search field keeps Enter while its match list is open (it selects the match).
+        var credentialListOpen = ReferenceEquals(Keyboard.FocusedElement, QuickCredentialBox) && vm.IsQuickCredentialPopupOpen;
         if (vm.IsMinimalCreation && e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None
-            && Keyboard.FocusedElement is TextBox or PasswordBox)
+            && Keyboard.FocusedElement is TextBox or PasswordBox && !credentialListOpen)
         {
             CommitFocusedText();
             vm.SaveAndConnectCommand.Execute(null);
@@ -67,10 +70,11 @@ public partial class SessionEditorView : UserControl
         }
 
         // Esc cancels the editor (with the existing discard confirmation when changes were made), unless a
-        // drop-down is open — then Esc belongs to the drop-down.
+        // drop-down is open - then Esc belongs to the drop-down.
         if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None
             && Keyboard.FocusedElement is not ComboBoxItem
-            && !(Keyboard.FocusedElement is ComboBox { IsDropDownOpen: true }))
+            && !(Keyboard.FocusedElement is ComboBox { IsDropDownOpen: true })
+            && !credentialListOpen)
         {
             vm.CancelCommand.Execute(null);
             e.Handled = true;
@@ -86,5 +90,120 @@ public partial class SessionEditorView : UserControl
     {
         if (DataContext is SessionEditorViewModel vm && sender is PasswordBox box)
             vm.SetQuickPassword(box.Password);
+    }
+
+    // ------------------------------------------------------------- searchable credential field
+
+    private void OnQuickCredentialGotFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        Dispatcher.BeginInvoke(() => { if (QuickCredentialBox.IsKeyboardFocusWithin) QuickCredentialBox.SelectAll(); }, DispatcherPriority.Input);
+    }
+
+    private void OnQuickCredentialLostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (QuickCredentialBox.IsKeyboardFocusWithin) return;
+            if (DataContext is SessionEditorViewModel vm && vm.IsQuickCreate) vm.RestoreQuickCredentialText();
+        }, DispatcherPriority.Background);
+    }
+
+    private void OnQuickCredentialTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (DataContext is not SessionEditorViewModel vm || !vm.IsQuickCreate || !QuickCredentialBox.IsKeyboardFocused) return;
+        QuickCredentialBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+        if (!vm.IsQuickCredentialPopupOpen) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (!vm.IsQuickCredentialPopupOpen) return;
+            QuickCredentialList.SelectedIndex = vm.QuickCredentials.Count > 0 ? 0 : -1;
+            if (QuickCredentialList.SelectedItem != null) QuickCredentialList.ScrollIntoView(QuickCredentialList.SelectedItem);
+        }, DispatcherPriority.Input);
+    }
+
+    private void OnQuickCredentialDropClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SessionEditorViewModel vm) return;
+        if (vm.IsQuickCredentialPopupOpen)
+        {
+            vm.RestoreQuickCredentialText();
+            return;
+        }
+        vm.OpenQuickCredentialList();
+        QuickCredentialBox.Focus();
+        var selected = vm.QuickCredential != null && vm.QuickCredentials.Contains(vm.QuickCredential) ? vm.QuickCredential : null;
+        QuickCredentialList.SelectedItem = selected ?? vm.QuickCredentials.FirstOrDefault();
+        if (QuickCredentialList.SelectedItem != null) QuickCredentialList.ScrollIntoView(QuickCredentialList.SelectedItem);
+    }
+
+    private void OnQuickCredentialKeyDown(object sender, KeyEventArgs e)
+    {
+        if (DataContext is not SessionEditorViewModel vm) return;
+        if (e.Key == Key.Down && vm.IsQuickCredentialPopupOpen)
+        {
+            MoveQuickCredentialSelection(1);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Up && vm.IsQuickCredentialPopupOpen)
+        {
+            MoveQuickCredentialSelection(-1);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Down)
+        {
+            vm.OpenQuickCredentialList();
+            QuickCredentialList.SelectedItem = vm.QuickCredentials.FirstOrDefault();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter && vm.IsQuickCredentialPopupOpen)
+        {
+            var pick = QuickCredentialList.SelectedItem as QuickCredentialOption ?? vm.QuickCredentials.FirstOrDefault();
+            if (pick != null) CommitQuickCredential(vm, pick);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && vm.IsQuickCredentialPopupOpen)
+        {
+            vm.RestoreQuickCredentialText();
+            e.Handled = true;
+        }
+    }
+
+    private void MoveQuickCredentialSelection(int delta)
+    {
+        var count = QuickCredentialList.Items.Count;
+        if (count == 0) return;
+        var index = QuickCredentialList.SelectedIndex + delta;
+        if (index < 0) index = count - 1;
+        if (index >= count) index = 0;
+        QuickCredentialList.SelectedIndex = index;
+        if (QuickCredentialList.SelectedItem != null) QuickCredentialList.ScrollIntoView(QuickCredentialList.SelectedItem);
+    }
+
+    private void OnQuickCredentialListMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is not SessionEditorViewModel vm) return;
+        if (FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject)?.DataContext is QuickCredentialOption option)
+        {
+            CommitQuickCredential(vm, option);
+            e.Handled = true;
+        }
+    }
+
+    private void CommitQuickCredential(SessionEditorViewModel vm, QuickCredentialOption option)
+    {
+        vm.SelectQuickCredential(option);
+        QuickCredentialList.SelectedItem = option;
+        if (!QuickCredentialBox.IsKeyboardFocused) QuickCredentialBox.Focus();
+        QuickCredentialBox.CaretIndex = QuickCredentialBox.Text.Length;
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? source) where T : DependencyObject
+    {
+        while (source != null)
+        {
+            if (source is T match) return match;
+            source = VisualTreeHelper.GetParent(source);
+        }
+        return null;
     }
 }

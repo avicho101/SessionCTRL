@@ -239,6 +239,51 @@ public sealed partial class BrowserTabViewModel : TabViewModel
         StatusMessage = string.IsNullOrWhiteSpace(message) ? null : message;
     }
 
+    // ------------------------------------------------------------- downloads
+
+    public void OnDownloadStarted(string fileName, string folder)
+    {
+        if (_disposed) return;
+        StatusMessage = string.IsNullOrWhiteSpace(folder) ? $"Downloading {fileName}..." : $"Downloading {fileName} to {folder}...";
+    }
+
+    public void OnDownloadCompleted(string fileName, string path)
+    {
+        if (_disposed) return;
+        var folder = "";
+        try { folder = System.IO.Path.GetDirectoryName(path) ?? ""; } catch (ArgumentException) { }
+        StatusMessage = string.IsNullOrWhiteSpace(folder) ? $"Downloaded {fileName}." : $"Downloaded {fileName} to {folder}";
+        _hub.Log.Info("browser", $"Downloaded {fileName} to {folder}");
+        var file = path;
+        _hub.Notify.Success("Download complete", string.IsNullOrWhiteSpace(folder) ? fileName : $"{fileName} saved to {folder}", "Show in folder", () => RevealDownload(file));
+    }
+
+    public void OnDownloadCancelled(string fileName)
+    {
+        if (_disposed) return;
+        StatusMessage = $"Download cancelled: {fileName}.";
+        _hub.Notify.Info("Download cancelled", fileName);
+    }
+
+    public void OnDownloadFailed(string fileName, string reason)
+    {
+        if (_disposed) return;
+        StatusMessage = $"Download failed: {fileName} ({reason}).";
+        _hub.Notify.Error("Download failed", $"{fileName}: {reason}");
+    }
+
+    private static void RevealDownload(string path)
+    {
+        try
+        {
+            if (System.IO.File.Exists(path))
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+            else if (System.IO.Path.GetDirectoryName(path) is { Length: > 0 } folder && System.IO.Directory.Exists(folder))
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
+        }
+        catch (Exception) { }
+    }
+
     /// <summary>Opens a page requested by the page itself (target=_blank / window.open) as a new in-app browser tab.</summary>
     public void OpenNewTab(string url)
     {

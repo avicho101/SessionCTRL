@@ -80,6 +80,8 @@ public sealed partial class SessionEditorViewModel : TabViewModel
     private CancellationTokenSource? _testCts;
     private string _quickPassword = "";
     private bool _syncingQuickCredential;
+    private bool _settingQuickCredentialText;
+    private readonly List<QuickCredentialOption> _allQuickCredentials = new();
 
     public SessionEditorViewModel(MainViewModel main, Hub hub, Session session, bool isNew, bool quickCreate = false)
     {
@@ -162,10 +164,13 @@ public sealed partial class SessionEditorViewModel : TabViewModel
     [ObservableProperty] private bool _testSucceeded;
     [ObservableProperty] private QuickCredentialOption? _quickCredential;
     [ObservableProperty] private string? _quickCredentialError;
+    [ObservableProperty] private string _quickCredentialSearch = "";
+    [ObservableProperty] private bool _isQuickCredentialPopupOpen;
     [ObservableProperty] private PortForwardRule? _selectedForward;
 
-    /// <summary>Saved credential choices for the quick-create picker; the first option inherits the folder/global default.</summary>
-    public List<QuickCredentialOption> QuickCredentials { get; private set; } = new();
+    /// <summary>Saved credential choices matching the text typed into the credential profile field.</summary>
+    public ObservableCollection<QuickCredentialOption> QuickCredentials { get; } = new();
+    public bool HasNoQuickCredentialMatches => QuickCredentials.Count == 0;
 
     /// <summary>Quick-create User name, bound to the same Connection > Username setting row as the full editor.</summary>
     public string QuickUsername
@@ -226,11 +231,80 @@ public sealed partial class SessionEditorViewModel : TabViewModel
 
     partial void OnQuickCredentialChanged(QuickCredentialOption? value)
     {
-        if (_syncingQuickCredential || !IsQuickCreate || value == null) return;
+        if (value == null) return;
+        SetQuickCredentialSearchSilently(value.Label);
+        if (_syncingQuickCredential || !IsQuickCreate) return;
         var row = Editor[nameof(SettingsBag.CredentialId)];
         if (row == null) return;
         QuickCredentialError = null;
         row.OwnValue = value.Id is { } id && id != Guid.Empty ? id : null;
+    }
+
+    partial void OnQuickCredentialSearchChanged(string value)
+    {
+        if (_settingQuickCredentialText) return;
+        RefreshQuickCredentials(value);
+        IsQuickCredentialPopupOpen = true;
+    }
+
+    private void SetQuickCredentialSearchSilently(string text)
+    {
+        if (string.Equals(QuickCredentialSearch, text, StringComparison.Ordinal)) return;
+        _settingQuickCredentialText = true;
+        try { QuickCredentialSearch = text; }
+        finally { _settingQuickCredentialText = false; }
+    }
+
+    private void RefreshQuickCredentials(string query)
+    {
+        var trimmed = (query ?? "").Trim();
+        QuickCredentials.Clear();
+        foreach (var option in _allQuickCredentials)
+            if (QuickCredentialMatches(option, trimmed))
+                QuickCredentials.Add(option);
+        OnPropertyChanged(nameof(HasNoQuickCredentialMatches));
+    }
+
+    private static bool QuickCredentialMatches(QuickCredentialOption option, string query)
+    {
+        if (query.Length == 0) return true;
+        foreach (var word in query.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            if (!option.Label.Contains(word, StringComparison.CurrentCultureIgnoreCase)) return false;
+        return true;
+    }
+
+    /// <summary>Selects a profile from the searchable quick-create field and restores the complete list for the next open.</summary>
+    public void SelectQuickCredential(QuickCredentialOption? option)
+    {
+        if (option == null) return;
+        IsQuickCredentialPopupOpen = false;
+        if (!ReferenceEquals(QuickCredential, option)) QuickCredential = option;
+        else SetQuickCredentialSearchSilently(option.Label);
+        RefreshQuickCredentials("");
+    }
+
+    /// <summary>Opens the drop-down from the arrow: show every profile, or the current typed filter if the user is searching.</summary>
+    public void OpenQuickCredentialList()
+    {
+        var selectedLabel = QuickCredential?.Label ?? "";
+        if (string.IsNullOrWhiteSpace(QuickCredentialSearch) || string.Equals(QuickCredentialSearch, selectedLabel, StringComparison.Ordinal))
+        {
+            SetQuickCredentialSearchSilently(selectedLabel);
+            RefreshQuickCredentials("");
+        }
+        else
+        {
+            RefreshQuickCredentials(QuickCredentialSearch);
+        }
+        IsQuickCredentialPopupOpen = true;
+    }
+
+    /// <summary>Closes the search list and puts the currently selected profile label back in the field.</summary>
+    public void RestoreQuickCredentialText()
+    {
+        IsQuickCredentialPopupOpen = false;
+        SetQuickCredentialSearchSilently(QuickCredential?.Label ?? "");
+        RefreshQuickCredentials("");
     }
 
     /// <summary>Rebuilds the quick-create credential profile picker from the vault and the inherited default.</summary>
@@ -240,17 +314,17 @@ public sealed partial class SessionEditorViewModel : TabViewModel
         var inheritedId = row?.InheritedValue as Guid?;
         var inherited = inheritedId is { } ig && ig != Guid.Empty ? _hub.Store.GetCredential(ig) : null;
         var defaultLabel = inherited != null
-            ? $"Default — {inherited.Name} ({SettingsEditorModel.DescribeKind(inherited.Kind)})"
-            : "Default — no saved profile (ask at connect)";
-        var list = new List<QuickCredentialOption> { new(null, defaultLabel) };
+            ? $"Default - {inherited.Name} ({SettingsEditorModel.DescribeKind(inherited.Kind)})"
+            : "Default - no saved profile (ask at connect)";
+        _allQuickCredentials.Clear();
+        _allQuickCredentials.Add(new QuickCredentialOption(null, defaultLabel));
         foreach (var c in _hub.Store.Credentials.OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase))
         {
             var extra = SettingsEditorModel.DescribeKind(c.Kind);
-            if (!string.IsNullOrWhiteSpace(c.Username)) extra += " · " + c.Username;
-            list.Add(new QuickCredentialOption(c.Id, $"{c.Name} — {extra}"));
+            if (!string.IsNullOrWhiteSpace(c.Username)) extra += " - " + c.Username;
+            _allQuickCredentials.Add(new QuickCredentialOption(c.Id, $"{c.Name} - {extra}"));
         }
-        QuickCredentials = list;
-        OnPropertyChanged(nameof(QuickCredentials));
+        RefreshQuickCredentials(IsQuickCredentialPopupOpen ? QuickCredentialSearch : "");
     }
 
     /// <summary>Keeps the quick-create picker in step with the shared Credential profile setting row.</summary>
@@ -259,7 +333,7 @@ public sealed partial class SessionEditorViewModel : TabViewModel
         var row = Editor[nameof(SettingsBag.CredentialId)];
         var ownId = row?.OwnValue as Guid?;
         if (ownId is { } empty && empty == Guid.Empty) ownId = null;
-        var match = QuickCredentials.FirstOrDefault(o => o.Id == ownId) ?? QuickCredentials.FirstOrDefault();
+        var match = _allQuickCredentials.FirstOrDefault(o => o.Id == ownId) ?? _allQuickCredentials.FirstOrDefault();
         if (ReferenceEquals(QuickCredential, match)) return;
         _syncingQuickCredential = true;
         try { QuickCredential = match; }
